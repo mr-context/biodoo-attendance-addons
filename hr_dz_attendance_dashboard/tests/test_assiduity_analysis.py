@@ -120,9 +120,10 @@ class TestAssiduityAnalysis(TransactionCase):
         self._scenario()
         c = self._analyse()['comparison']
         self.assertEqual(c['scope'], 'Atelier assiduité')
-        self.assertEqual(c['peer_count'], 2)
+        # La moyenne est celle des COLLÈGUES, sans l'employé lui-même.
+        self.assertEqual(c['peer_count'], 1)
         self.assertEqual(c['employee']['late_count'], 3)
-        self.assertEqual(c['average']['late_count'], 1.5)
+        self.assertEqual(c['average']['late_count'], 0)
         self.assertEqual(c['late_rank'], 1)
 
     @freeze_time('2026-10-20 12:00:00')
@@ -230,3 +231,56 @@ class TestAssiduityAnalysis(TransactionCase):
         s = self.analysis.analyse(self.employee, date(2026, 10, 4), date(2026, 10, 4))['summary']
         self.assertEqual(s['break_days'], 0)
         self.assertEqual(s['break_over_count'], 0)
+
+
+    # ── Périmètre : celui des règles d'Odoo sur les présences ────────────────
+
+    def _user(self, login, group):
+        return self.env['res.users'].create({
+            'name': login, 'login': login,
+            'group_ids': [(6, 0, [self.env.ref('base.group_user').id, self.env.ref(group).id])],
+        })
+
+    @freeze_time('2026-10-20 12:00:00')
+    def test_officer_only_sees_employees_he_manages(self):
+        from odoo.exceptions import AccessError
+        self._scenario()
+        officer = self._user('resp_presences', 'hr_attendance.group_hr_attendance_officer')
+        self.employee.attendance_manager_id = officer
+        analysis = self.analysis.with_user(officer)
+        # Son employé : oui (même sans droits RH sur hr.employee)
+        self.assertTrue(analysis._can_view(self.employee))
+        result = analysis.sudo().analyse(self.employee.sudo(), date(2026, 10, 4), date(2026, 10, 15))
+        self.assertEqual(result['summary']['expected_days'], 10)
+        # Un employé qu'il ne gère pas : non — analyse, relevé PDF et bouton
+        self.assertFalse(analysis._can_view(self.colleague))
+        with self.assertRaises(AccessError):
+            analysis.check_employee_access(self.colleague)
+        with self.assertRaises(AccessError):
+            self.env['ir.actions.report'].with_user(officer)._render_qweb_html(
+                'hr_dz_attendance_dashboard.report_employee_assiduity', self.colleague.ids,
+                data={'date_from': '2026-10-04', 'date_to': '2026-10-15'})
+        # Le score du bouton de la fiche : rien pour un employé hors périmètre
+        self.assertEqual(self._button_level(officer, self.colleague), 'none')
+        self.assertNotEqual(self._button_level(officer, self.employee), 'none')
+
+    def _button_level(self, user, employee):
+        """Niveau affiché sur le bouton, calculé au nom de `user`."""
+        rec = self.env['hr.employee'].with_user(user).sudo().browse(employee.id)
+        rec.invalidate_recordset(['dz_assiduity_level', 'dz_assiduity_score', 'dz_assiduity_late_count'])
+        return rec.dz_assiduity_level
+
+    @freeze_time('2026-10-20 12:00:00')
+    def test_attendance_admin_sees_everyone_but_simple_user_nobody(self):
+        self._scenario()
+        admin = self._user('admin_presences', 'hr_attendance.group_hr_attendance_user')
+        self.assertTrue(self.analysis.with_user(admin)._can_view(self.colleague))
+        simple = self.env['res.users'].create({'name': 'simple', 'login': 'simple_user',
+                                               'group_ids': [(6, 0, [self.env.ref('base.group_user').id])]})
+        self.assertFalse(self.analysis.with_user(simple)._can_view(self.employee))
+
+    def test_invalid_date_is_refused_cleanly(self):
+        from odoo.exceptions import ValidationError
+        with self.assertRaises(ValidationError):
+            self.analysis.parse_date('2026-13-45')
+        self.assertIsNone(self.analysis.parse_date(''))

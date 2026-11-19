@@ -28,7 +28,13 @@ class HrEmployee(models.Model):
                 employee.dz_assiduity_level = 'none'
                 employee.dz_assiduity_late_count = 0
                 continue
-            summary = analysis.period_summary(employee)
+            # Hors périmètre (pas son responsable des présences) : rien.
+            if not analysis._can_view(employee):
+                employee.dz_assiduity_score = 0
+                employee.dz_assiduity_level = 'none'
+                employee.dz_assiduity_late_count = 0
+                continue
+            summary = analysis.sudo().period_summary(employee.sudo())
             employee.dz_assiduity_score = summary['score'] or 0
             employee.dz_assiduity_level = summary['level']
             employee.dz_assiduity_late_count = summary['late_count']

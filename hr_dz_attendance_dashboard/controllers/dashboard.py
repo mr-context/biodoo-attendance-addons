@@ -32,7 +32,7 @@ class AttendanceDashboardController(http.Controller):
         company = env.company
         tz = self._company_tz(company)
 
-        d = date.fromisoformat(date_str) if date_str else fields.Date.context_today(request.env.user)
+        d = env['hr.dz.assiduity.analysis'].parse_date(date_str) or fields.Date.context_today(request.env.user)
         start_local = tz.localize(datetime.combine(d, time.min))
         end_local = tz.localize(datetime.combine(d + timedelta(days=1), time.min))
         start_utc = start_local.astimezone(pytz.UTC).replace(tzinfo=None)
@@ -234,18 +234,23 @@ class AttendanceDashboardController(http.Controller):
 
     @http.route('/biodoo_attendance/employee_assiduity', type='jsonrpc', auth='user')
     def employee_assiduity(self, employee_id, date_from=None, date_to=None, **kw):
-        """Analyse d'assiduité d'un employé — voir models/assiduity_analysis.py."""
+        """Analyse d'assiduité d'un employé — voir models/assiduity_analysis.py.
+
+        Le périmètre est celui des règles d'Odoo sur les présences (responsable
+        des présences de l'employé, ou administrateur) : voir _can_view."""
         env = request.env
-        if not env.user.has_group('hr_attendance.group_hr_attendance_officer'):
-            return {'authorized': False}
-        employee = env['hr.employee'].browse(int(employee_id)).exists()
+        analysis = env['hr.dz.assiduity.analysis']
+        try:
+            employee = env['hr.employee'].sudo().browse(int(employee_id)).exists()
+        except (TypeError, ValueError):
+            return {'authorized': True, 'missing': True}
         if not employee:
             return {'authorized': True, 'missing': True}
-        employee.check_access('read')
-        result = env['hr.dz.assiduity.analysis'].analyse(
-            employee,
-            date.fromisoformat(date_from) if date_from else None,
-            date.fromisoformat(date_to) if date_to else None,
-        )
+        if not analysis._can_view(employee):
+            return {'authorized': False}
+        # Périmètre vérifié : l'analyse (lecture seule) lit ensuite avec les
+        # droits système — le moteur touche des champs RH (congés, versions)
+        # qu'un responsable des présences n'a pas à pouvoir lire lui-même.
+        result = analysis.sudo().analyse(employee, analysis.parse_date(date_from), analysis.parse_date(date_to))
         result['authorized'] = True
         return result

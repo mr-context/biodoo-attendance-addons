@@ -25,7 +25,11 @@ import pytz
 from dateutil.relativedelta import relativedelta
 
 from odoo import api, fields, models
+from odoo.exceptions import AccessError, ValidationError
 from odoo.tools.misc import format_date
+
+OFFICER = 'hr_attendance.group_hr_attendance_officer'
+ATTENDANCE_ADMIN = 'hr_attendance.group_hr_attendance_user'   # « Administrateur » des présences
 
 # Jours ouvrés d'un mois type : au-delà, les pénalités du score sont ramenées
 # à un mois pour qu'un score annuel reste comparable à un score mensuel.
@@ -49,6 +53,44 @@ STATUS_LABELS = {
 class HrDzAssiduityAnalysis(models.AbstractModel):
     _name = 'hr.dz.assiduity.analysis'
     _description = "Analyse d'assiduité d'un employé"
+
+    # ── Droits ───────────────────────────────────────────────────────────────
+
+    @api.model
+    def _can_view(self, employee):
+        """Même périmètre que les règles d'Odoo sur hr.attendance :
+        - administrateur des présences : tous les employés de ses sociétés ;
+        - responsable des présences : seulement les employés dont il est le
+          « responsable des présences » (attendance_manager_id).
+        L'analyse lit ensuite en sudo (retenues, historique, comparaison) : ce
+        contrôle est donc le SEUL rempart, il doit être fait avant tout."""
+        user = self.env.user
+        emp = employee.sudo()
+        if not user.has_group(OFFICER):
+            return False
+        if emp.company_id and emp.company_id not in self.env.companies:
+            return False
+        if user.has_group(ATTENDANCE_ADMIN):
+            return True
+        return emp.attendance_manager_id == user
+
+    @api.model
+    def check_employee_access(self, employees):
+        """Lève AccessError si l'un des employés est hors du périmètre."""
+        for emp in employees:
+            if not self._can_view(emp):
+                raise AccessError(self.env._(
+                    "Vous n'êtes pas responsable des présences de %s.", emp.sudo().name))
+
+    @api.model
+    def parse_date(self, value):
+        """Date ISO envoyée par l'écran ; une valeur invalide est refusée proprement."""
+        if not value:
+            return None
+        try:
+            return fields.Date.to_date(value)
+        except (TypeError, ValueError):
+            raise ValidationError(self.env._("Date invalide : %s", value))
 
     # ── Outils ───────────────────────────────────────────────────────────────
 
@@ -527,7 +569,9 @@ class HrDzAssiduityAnalysis(models.AbstractModel):
         mine = dict(stats[employee.id]) if employee.id in stats else {
             'late_count': 0, 'late_minutes': 0, 'early_count': 0,
             'early_minutes': 0, 'worked_hours': 0.0}
-        others = list(stats.values())
+        # La moyenne est celle des COLLÈGUES : l'y inclure tirerait la moyenne
+        # vers lui, fortement dans un petit service.
+        others = [s for emp_id, s in stats.items() if emp_id != employee.id]
         keys = ('late_count', 'late_minutes', 'early_count', 'early_minutes', 'worked_hours')
         average = {k: (round(sum(s[k] for s in others) / len(others), 1) if others else 0)
                    for k in keys}
