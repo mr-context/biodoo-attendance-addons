@@ -24,7 +24,10 @@ class TestResolution(TransactionCase):
         for d in ('6', '0', '1', '2', '3'):
             day_lines += [(0, 0, {'name': 'M', 'dayofweek': d, 'hour_from': 8, 'hour_to': 12, 'day_period': 'morning'}),
                           (0, 0, {'name': 'A', 'dayofweek': d, 'hour_from': 13, 'hour_to': 17, 'day_period': 'afternoon'})]
-            night_lines += [(0, 0, {'name': 'Nuit', 'dayofweek': d, 'hour_from': 22, 'hour_to': 30, 'day_period': 'afternoon'})]
+            # Saisie réelle d'Odoo (hour_to borné à 24) : 22-24 le soir, 0-6 le lendemain (T32).
+            night_lines += [(0, 0, {'name': 'Nuit', 'dayofweek': d, 'hour_from': 22, 'hour_to': 24, 'day_period': 'afternoon'}),
+                            (0, 0, {'name': 'Nuit (fin)', 'dayofweek': str((int(d) + 1) % 7), 'hour_from': 0, 'hour_to': 6,
+                                    'day_period': 'morning'})]
         Cal = cls.env['resource.calendar']
         cls.day_cal = Cal.create({'name': 'Jour', 'tz': 'Africa/Algiers', 'attendance_ids': day_lines})
         cls.night_cal = Cal.create({'name': 'Nuit', 'tz': 'Africa/Algiers', 'attendance_ids': night_lines})
@@ -74,3 +77,30 @@ class TestResolution(TransactionCase):
         self.assertEqual(self.Attlog._work_day_of(self.night_emp, utc(6, 5)).day, 5,
                          "la sortie de 5 h appartient à la nuit commencée la veille")
         self.assertEqual(self.Attlog._work_day_of(self.day_emp, utc(6, 5)).day, 6)
+
+
+@tagged('post_install', '-at_install', 'dz_attlog')
+class TestNuitPuisJour(TransactionCase):
+    """Passage nuit → jour sans repos : dimanche nuit (22-24 + lundi 0-6), puis
+    lundi de jour 8-17. La sortie de 06:00 reste à la nuit de dimanche, l'entrée
+    de 08:00 ouvre la journée de lundi : deux présences, aucun rejet."""
+
+    def test_sortie_de_nuit_puis_entree_de_jour(self):
+        cal = self.env['resource.calendar'].create({'name': 'Rotation', 'tz': 'Africa/Algiers', 'attendance_ids': [
+            (0, 0, {'name': 'Nuit', 'dayofweek': '6', 'hour_from': 22, 'hour_to': 24, 'day_period': 'afternoon'}),
+            (0, 0, {'name': 'Nuit (fin)', 'dayofweek': '0', 'hour_from': 0, 'hour_to': 6, 'day_period': 'morning'}),
+            (0, 0, {'name': 'Jour', 'dayofweek': '0', 'hour_from': 8, 'hour_to': 17, 'day_period': 'morning'}),
+        ]})
+        self.env['zkteco.device'].create({'serial_number': 'TEST0002', 'state': 'approved'})
+        emp = self.env['hr.employee'].create({'name': 'Rotation', 'zkteco_pin': '503', 'tz': 'Africa/Algiers',
+                                              'resource_calendar_id': cal.id})
+        Attlog = self.env['zkteco.device.attlog']
+        # 2026-10-04 est un dimanche
+        for ts in (utc(4, 22), utc(5, 6), utc(5, 8), utc(5, 17)):
+            Attlog._store_or_process('TEST0002', '503', ts, 255, '1')
+        self.assertEqual(Attlog._work_day_of(emp, utc(5, 6)).day, 4)
+        self.assertEqual(Attlog._work_day_of(emp, utc(5, 8)).day, 5)
+        atts = self.env['hr.attendance'].search([('employee_id', '=', emp.id)], order='check_in')
+        self.assertEqual([(a.check_in, a.check_out) for a in atts],
+                         [(utc(4, 22), utc(5, 6)), (utc(5, 8), utc(5, 17))])
+        self.assertFalse(Attlog.search([('employee_id', '=', emp.id), ('state', '=', 'anomaly')]))

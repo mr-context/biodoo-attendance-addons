@@ -111,11 +111,13 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         """
         if not calendar or getattr(calendar, 'flexible_hours', False):
             return []
-        lines = calendar.attendance_ids.filtered(
-            lambda a: a.dayofweek == str(day.weekday()) and a.day_period != 'lunch')
-        if calendar.two_weeks_calendar:
-            week_type = str(self.env['resource.calendar.attendance'].get_week_type(day))
-            lines = lines.filtered(lambda a: a.week_type == week_type)
+        lines = self._day_lines(calendar, day)
+        # Poste de nuit saisi comme Odoo l'impose (22-24 le jour J, 0-6 le jour
+        # J+1) : la ligne 0-6 du jour J appartient à la nuit de la veille, elle
+        # n'est pas un créneau du jour J (sinon : « prévu 00:00-24:00 », retard
+        # de 6 h et départ anticipé de 10 h sur chaque nuit — T32).
+        if any(l.hour_to >= 24 for l in self._day_lines(calendar, day - timedelta(days=1))):
+            lines = lines.filtered(lambda a: a.hour_from > 0)
         if not lines:
             return []
 
@@ -137,7 +139,26 @@ class HrDzWorkEntryEngine(models.AbstractModel):
                 r_to = calendar.ramadan_hour_to_female or r_to
             return [interval(r_from, r_to)]
 
-        return sorted(interval(line.hour_from, line.hour_to) for line in lines)
+        intervals = sorted(interval(line.hour_from, line.hour_to) for line in lines)
+        # … et la nuit commencée le jour J se prolonge sur la ligne 0-x du lendemain.
+        next_midnight = midnight + timedelta(days=1)
+        tail = self._day_lines(calendar, day + timedelta(days=1)).filtered(lambda a: a.hour_from == 0)
+        if tail:
+            intervals = [(start, next_midnight + timedelta(hours=max(tail.mapped('hour_to'))))
+                         if stop == next_midnight else (start, stop)
+                         for start, stop in intervals]
+        return intervals
+
+    @api.model
+    def _day_lines(self, calendar, day):
+        """Lignes de travail (hors pause déjeuner) du planning pour ce jour,
+        semaine paire/impaire comprise."""
+        lines = calendar.attendance_ids.filtered(
+            lambda a: a.dayofweek == str(day.weekday()) and a.day_period != 'lunch')
+        if calendar.two_weeks_calendar:
+            week_type = str(self.env['resource.calendar.attendance'].get_week_type(day))
+            lines = lines.filtered(lambda a: a.week_type == week_type)
+        return lines
 
     @api.model
     def _planned_hours(self, employee, calendar, day):

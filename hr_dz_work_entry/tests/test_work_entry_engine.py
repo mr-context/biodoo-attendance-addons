@@ -162,6 +162,23 @@ class TestWorkEntryEngine(TransactionCase):
         intervals = self.engine._planned_intervals(self.employee, night, day)
         self.assertEqual(intervals, [(datetime(2026, 10, 5, 22, 0), datetime(2026, 10, 6, 6, 0))])
 
+    def test_planned_intervals_nuit_saisie_odoo(self):
+        """T32 : la nuit saisie comme Odoo l'impose (lundi 22-24, mardi 0-6) est
+        UN créneau du lundi 22:00 au mardi 06:00 ; le mardi n'a pas de 00:00-06:00
+        à lui (sinon : prévu 00:00-24:00, 6 h de retard et 10 h de départ anticipé)."""
+        night = self.env['resource.calendar'].create({
+            'name': 'Nuit Odoo', 'tz': 'Africa/Algiers', 'attendance_ids': [
+                (0, 0, {'name': 'Nuit', 'dayofweek': d, 'hour_from': 22, 'hour_to': 24, 'day_period': 'afternoon'})
+                for d in ('0', '1')] + [
+                (0, 0, {'name': 'Nuit (fin)', 'dayofweek': d, 'hour_from': 0, 'hour_to': 6, 'day_period': 'morning'})
+                for d in ('1', '2')]})
+        monday, tuesday, wednesday = date(2026, 10, 5), date(2026, 10, 6), date(2026, 10, 7)
+        self.assertEqual(self.engine._planned_intervals(self.employee, night, monday),
+                         [(datetime(2026, 10, 5, 22, 0), datetime(2026, 10, 6, 6, 0))])
+        self.assertEqual(self.engine._planned_intervals(self.employee, night, tuesday),
+                         [(datetime(2026, 10, 6, 22, 0), datetime(2026, 10, 7, 6, 0))])
+        self.assertEqual(self.engine._planned_intervals(self.employee, night, wednesday), [])
+
     # ── Ce qui appartient aux RH ─────────────────────────────────────────────
 
     @freeze_time('2026-10-08 12:00:00')
