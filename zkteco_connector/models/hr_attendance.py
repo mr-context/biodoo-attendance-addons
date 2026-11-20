@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import pytz
+from datetime import timedelta
 
 from odoo import models, fields, api
 
@@ -151,6 +152,22 @@ class HrAttendance(models.Model):
         cal = self._get_employee_calendar()
         return bool(cal and cal.zkteco_use_punch_state)
 
+    def _zkteco_break_was_punched(self):
+        """La pause a-t-elle été pointée autour de cette présence : pause
+        enregistrée par la pointeuse, ou autre présence à moins de 3 h (le trou
+        entre les deux est la pause) ?"""
+        self.ensure_one()
+        emp_id = self.employee_id.id
+        if self.env['zkteco.attendance.break'].sudo().search_count([
+                ('employee_id', '=', emp_id), ('source', '=', 'device'),
+                ('break_start', '>=', self.check_in - timedelta(hours=1)),
+                ('break_start', '<', self.check_out + timedelta(hours=1))], limit=1):
+            return True
+        return bool(self.sudo().search_count([
+            ('employee_id', '=', emp_id), ('id', '!=', self._origin.id or 0),
+            ('check_in', '<', self.check_out + timedelta(hours=3)),
+            ('check_out', '>', self.check_in - timedelta(hours=3))], limit=1))
+
     @api.depends('check_in', 'check_out',
                  'break_ids.break_start', 'break_ids.break_end', 'break_ids.source')
     def _compute_worked_hours(self):
@@ -159,9 +176,14 @@ class HrAttendance(models.Model):
         le trou réel). En punch OFF : comportement natif inchangé.
         Dans les deux cas, on déduit les PAUSES MANUELLES (non pointées) saisies
         par le RH et qui tombent dans la fenêtre de présence."""
+        # Seulement si la pause a RÉELLEMENT été pointée ce jour-là (pause
+        # enregistrée par la pointeuse, ou journée coupée en plusieurs
+        # présences). Une présence d'un seul tenant qui couvre la pause de
+        # l'horaire garde la déduction native : chez un client qui ne pointe
+        # pas ses pauses, 30 min par jour passaient en heures sup (T33).
         punch_on = self.filtered(
             lambda a: a.check_in and a.check_out and a.employee_id
-            and a._zkteco_punch_state_on())
+            and a._zkteco_punch_state_on() and a._zkteco_break_was_punched())
         for att in punch_on:
             att.worked_hours = (att.check_out - att.check_in).total_seconds() / 3600.0
         super(HrAttendance, self - punch_on)._compute_worked_hours()

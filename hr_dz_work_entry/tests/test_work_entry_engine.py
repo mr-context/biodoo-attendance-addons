@@ -90,7 +90,7 @@ class TestWorkEntryEngine(TransactionCase):
         self.engine.sync(self.employee, day, day)
         self.assertEqual(self._codes(day), ['ABSENT'])
 
-        self._punch(day, 8, 16)  # arrivée tardive des pointages
+        self._punch(day, 8, 17)  # arrivée tardive des pointages (pause 12-13 non pointée : déduite)
         entries = self._entries(day)
         self.assertEqual(entries.mapped('code'), [self.work.code])
         self.assertAlmostEqual(entries.duration, 8.0)
@@ -132,7 +132,7 @@ class TestWorkEntryEngine(TransactionCase):
     def test_overtime_rate_comes_from_odoo_rules(self):
         """Heures sup. approuvées : une prestation par taux des règles d'Odoo."""
         day = date(2026, 10, 5)
-        self._punch(day, 8, 16)
+        self._punch(day, 8, 17)  # 8 h de travail, pause non pointée déduite
         Line = self.env['hr.attendance.overtime.line']
         Line.search([('employee_id', '=', self.employee.id)]).unlink()
         Line.create([
@@ -321,3 +321,30 @@ class TestWorkEntryEngine(TransactionCase):
         self.assertEqual(self.employee.version_id.ruleset_id, dz)
         self.assertEqual(other.version_id.ruleset_id, custom)
         self.assertEqual(self.env['hr.employee'].create({'name': 'Nouveau'}).version_id.ruleset_id, dz)
+
+
+@tagged('post_install', '-at_install')
+class TestJoursDeReposDuSalarie(TransactionCase):
+    """T33 : la société est restée sur l'horaire standard d'Odoo (lundi-vendredi),
+    le salarié travaille du dimanche au jeudi. Son dimanche n'est pas un jour de
+    repos ; son vendredi en est un."""
+
+    def test_dimanche_travaille_normal_vendredi_repos(self):
+        lines = []
+        for day in ('6', '0', '1', '2', '3'):
+            lines += [(0, 0, {'name': 'Matin', 'dayofweek': day, 'hour_from': 8, 'hour_to': 12, 'day_period': 'morning'}),
+                      (0, 0, {'name': 'Pause', 'dayofweek': day, 'hour_from': 12, 'hour_to': 13, 'day_period': 'lunch'}),
+                      (0, 0, {'name': 'Après-midi', 'dayofweek': day, 'hour_from': 13, 'hour_to': 17,
+                              'day_period': 'afternoon'})]
+        cal = self.env['resource.calendar'].create({'name': 'Dim-Jeu', 'tz': 'Africa/Algiers', 'attendance_ids': lines})
+        self.env.company.resource_calendar_id = self.env.ref('resource.resource_calendar_std')
+        emp = self.env['hr.employee'].create({'name': 'Dim-Jeu', 'tz': 'Africa/Algiers', 'resource_calendar_id': cal.id})
+        emp.version_id.write({'contract_date_start': date(2026, 1, 1), 'resource_calendar_id': cal.id,
+                              'ruleset_id': self.env.ref('hr_dz_work_entry.overtime_ruleset_dz').id})
+        Att, Line = self.env['hr.attendance'], self.env['hr.attendance.overtime.line']
+        Att.create({'employee_id': emp.id, 'check_in': datetime(2026, 10, 4, 7, 0), 'check_out': datetime(2026, 10, 4, 16, 0)})
+        Att.create({'employee_id': emp.id, 'check_in': datetime(2026, 10, 9, 7, 0), 'check_out': datetime(2026, 10, 9, 11, 0)})
+        sunday = sum(Line.search([('employee_id', '=', emp.id), ('date', '=', date(2026, 10, 4))]).mapped('duration'))
+        friday = sum(Line.search([('employee_id', '=', emp.id), ('date', '=', date(2026, 10, 9))]).mapped('duration'))
+        self.assertAlmostEqual(sunday, 0.0, places=2, msg="dimanche = jour ouvré du salarié")
+        self.assertAlmostEqual(friday, 4.0, places=2, msg="vendredi = son jour de repos")

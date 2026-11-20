@@ -104,3 +104,26 @@ class TestNuitPuisJour(TransactionCase):
         self.assertEqual([(a.check_in, a.check_out) for a in atts],
                          [(utc(4, 22), utc(5, 6)), (utc(5, 8), utc(5, 17))])
         self.assertFalse(Attlog.search([('employee_id', '=', emp.id), ('state', '=', 'anomaly')]))
+
+
+@tagged('post_install', '-at_install', 'dz_attlog')
+class TestPauseNonPointee(TransactionCase):
+    """T33 : horaire en « type de pointage obligatoire », pause 12:00-12:30 de
+    l'horaire, mais le salarié ne pointe pas sa pause (règlement intérieur) :
+    la pause est déduite. S'il la pointe (deux présences), rien n'est déduit en plus."""
+
+    def test_pause_deduite_si_non_pointee(self):
+        lines = []
+        for d in ('6', '0', '1', '2', '3'):
+            lines += [(0, 0, {'name': 'M', 'dayofweek': d, 'hour_from': 7.5, 'hour_to': 12, 'day_period': 'morning'}),
+                      (0, 0, {'name': 'P', 'dayofweek': d, 'hour_from': 12, 'hour_to': 12.5, 'day_period': 'lunch'}),
+                      (0, 0, {'name': 'A', 'dayofweek': d, 'hour_from': 12.5, 'hour_to': 16, 'day_period': 'afternoon'})]
+        cal = self.env['resource.calendar'].create({'name': 'Atelier', 'tz': 'Africa/Algiers', 'attendance_ids': lines,
+                                                    'zkteco_use_punch_state': True})
+        emp = self.env['hr.employee'].create({'name': 'Atelier', 'tz': 'Africa/Algiers', 'resource_calendar_id': cal.id})
+        Att = self.env['hr.attendance']
+        one = Att.create({'employee_id': emp.id, 'check_in': utc(5, 7, 30), 'check_out': utc(5, 16)})
+        self.assertAlmostEqual(one.worked_hours, 8.0, places=2)
+        morning = Att.create({'employee_id': emp.id, 'check_in': utc(6, 7, 30), 'check_out': utc(6, 12)})
+        afternoon = Att.create({'employee_id': emp.id, 'check_in': utc(6, 12, 30), 'check_out': utc(6, 16)})
+        self.assertAlmostEqual(morning.worked_hours + afternoon.worked_hours, 8.0, places=2)

@@ -9,3 +9,4 @@ from . import hr_leave_type
 from . import hr_dz_recovery
 from . import res_company
 from . import res_config_settings
+from . import hr_attendance_overtime_rule
