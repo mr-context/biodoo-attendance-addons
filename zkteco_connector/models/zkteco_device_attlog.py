@@ -339,7 +339,10 @@ class ZktecoDeviceAttlog(models.Model):
         for log in self:
             if not log.employee_id:
                 continue
-            to_resolve.add((log.employee_id.id, self._work_day_of(log.employee_id, log.timestamp)))
+            day = self._work_day_of(log.employee_id, log.timestamp)
+            # Un pointage du soir peut déplacer la frontière du lendemain (nuit
+            # réellement faite) : la journée suivante est résolue aussi.
+            to_resolve.update({(log.employee_id.id, day), (log.employee_id.id, day + timedelta(days=1))})
         Employee = self.env['hr.employee'].sudo()
         for emp_id, day in to_resolve:
             self._resolve_one_day(Employee.browse(emp_id), day)
@@ -363,9 +366,9 @@ class ZktecoDeviceAttlog(models.Model):
         return lines
 
     @api.model
-    def _night_end_hour(self, employee, day):
-        """Si un poste de nuit commence le jour `day`, l'heure (après le minuit
-        suivant) à laquelle il finit ; sinon None.
+    def _night_shift(self, employee, day):
+        """Si un poste de nuit commence le jour `day` : (heure de début, heure de
+        fin après le minuit suivant) ; sinon None.
 
         Odoo impose de saisir une nuit en deux lignes (22-24 le jour J, 0-6 le
         lendemain) : une ligne qui finit à 24 h ouvre une nuit, la ligne 0-x du
@@ -374,20 +377,24 @@ class ZktecoDeviceAttlog(models.Model):
         cal = self._calendar_on(employee, day)
         if not cal:
             return None
-        ends = []
+        starts, ends = [], []
         for line in self._calendar_lines(cal, day):
             if line.hour_from <= 0:
                 continue
             if line.hour_to > 24:
-                ends.append(line.hour_to - 24)
+                end = line.hour_to - 24
             elif line.hour_to <= line.hour_from:
-                ends.append(line.hour_to)
+                end = line.hour_to
             elif line.hour_to >= 24:
                 nxt = day + timedelta(days=1)
                 tail = self._calendar_lines(self._calendar_on(employee, nxt), nxt).filtered(
                     lambda a: a.hour_from == 0)
-                ends.append(max(tail.mapped('hour_to')) if tail else 0.0)
-        return max(ends) if ends else None
+                end = max(tail.mapped('hour_to')) if tail else 0.0
+            else:
+                continue
+            starts.append(line.hour_from)
+            ends.append(end)
+        return (min(starts), max(ends)) if ends else None
 
     @api.model
     def _day_offset_hours(self, employee, day):
@@ -398,15 +405,31 @@ class ZktecoDeviceAttlog(models.Model):
         22:00 de la veille), mais au plus tard 1 h avant la première prise de
         poste du jour (passage nuit → jour sans repos). Les journées se suivent
         sans se chevaucher : la journée D finit où commence D+1."""
-        night_end = self._night_end_hour(employee, day - timedelta(days=1))
-        if night_end is None:
+        prev = day - timedelta(days=1)
+        night = self._night_shift(employee, prev)
+        if night is None or not self._punched_in_evening(employee, prev, night[0]):
             return 0.0
-        offset = night_end + 3.0
+        offset = night[1] + 3.0
         cal = self._calendar_on(employee, day)
         starts = [l.hour_from for l in self._calendar_lines(cal, day) if l.hour_from > 0] if cal else []
         if starts:
             offset = min(offset, min(starts) - 1.0)
         return max(0.0, min(offset, 23.0))
+
+    @api.model
+    def _punched_in_evening(self, employee, day, night_start):
+        """La nuit prévue a-t-elle eu lieu : un pointage entre 4 h avant la prise
+        de poste et minuit ? Sinon (rotation non saisie, remplacement), la
+        journée suivante commence à minuit comme d'habitude : une équipe sur
+        l'horaire de nuit qui travaille le matin n'est pas coupée en deux."""
+        tz = self._employee_tz(employee)
+        start = tz.localize(datetime.combine(day, datetime.min.time())
+                            + timedelta(hours=max(0.0, night_start - 4.0)))
+        stop = tz.localize(datetime.combine(day + timedelta(days=1), datetime.min.time()))
+        return bool(self.sudo().search_count([
+            ('employee_id', '=', employee.id),
+            ('timestamp', '>=', start.astimezone(pytz.utc).replace(tzinfo=None)),
+            ('timestamp', '<', stop.astimezone(pytz.utc).replace(tzinfo=None))], limit=1))
 
     @api.model
     def _work_day_of(self, employee, timestamp):

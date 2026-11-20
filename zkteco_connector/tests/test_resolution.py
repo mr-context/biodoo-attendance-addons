@@ -74,6 +74,7 @@ class TestResolution(TransactionCase):
         self.assertEqual(dev, por)
 
     def test_work_day_of_night_punch(self):
+        self._device_punch(self.night_emp, utc(5, 22))   # la nuit a bien commencé
         self.assertEqual(self.Attlog._work_day_of(self.night_emp, utc(6, 5)).day, 5,
                          "la sortie de 5 h appartient à la nuit commencée la veille")
         self.assertEqual(self.Attlog._work_day_of(self.day_emp, utc(6, 5)).day, 6)
@@ -127,3 +128,29 @@ class TestPauseNonPointee(TransactionCase):
         morning = Att.create({'employee_id': emp.id, 'check_in': utc(6, 7, 30), 'check_out': utc(6, 12)})
         afternoon = Att.create({'employee_id': emp.id, 'check_in': utc(6, 12, 30), 'check_out': utc(6, 16)})
         self.assertAlmostEqual(morning.worked_hours + afternoon.worked_hours, 8.0, places=2)
+
+
+@tagged('post_install', '-at_install', 'dz_attlog')
+class TestNuitPrevueNonFaite(TransactionCase):
+    """Rotation non saisie : le salarié est resté sur l'horaire de nuit mais
+    travaille le matin (06:00-14:00) toute la semaine. Aucune nuit n'a eu lieu :
+    chaque matinée est une présence, rien n'est rejeté."""
+
+    def test_matin_sur_horaire_de_nuit(self):
+        lines = []
+        for d in ('6', '0', '1', '2', '3'):
+            lines += [(0, 0, {'name': 'Nuit', 'dayofweek': d, 'hour_from': 22, 'hour_to': 24, 'day_period': 'afternoon'}),
+                      (0, 0, {'name': 'Nuit (fin)', 'dayofweek': str((int(d) + 1) % 7), 'hour_from': 0, 'hour_to': 6,
+                              'day_period': 'morning'})]
+        cal = self.env['resource.calendar'].create({'name': 'Nuit', 'tz': 'Africa/Algiers', 'attendance_ids': lines})
+        self.env['zkteco.device'].create({'serial_number': 'TEST0003', 'state': 'approved'})
+        emp = self.env['hr.employee'].create({'name': 'Matin', 'zkteco_pin': '504', 'tz': 'Africa/Algiers',
+                                              'resource_calendar_id': cal.id})
+        Attlog = self.env['zkteco.device.attlog']
+        for day in (5, 6, 7):
+            Attlog._store_or_process('TEST0003', '504', utc(day, 5, 55), 255, '1')
+            Attlog._store_or_process('TEST0003', '504', utc(day, 14, 5), 255, '1')
+        atts = self.env['hr.attendance'].search([('employee_id', '=', emp.id)], order='check_in')
+        self.assertEqual([(a.check_in, a.check_out) for a in atts],
+                         [(utc(d, 5, 55), utc(d, 14, 5)) for d in (5, 6, 7)])
+        self.assertFalse(Attlog.search([('employee_id', '=', emp.id), ('state', '=', 'anomaly')]))
