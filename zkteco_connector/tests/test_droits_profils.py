@@ -68,3 +68,15 @@ class TestDroitsProfils(TransactionCase):
         self.assertFalse(emp.zkteco_pin)
         created = self.env['hr.employee'].create({'name': 'Créé à la main'})
         self.assertTrue(created.zkteco_pin)
+
+    def test_rattachement_sans_bridge(self):
+        """Bridge injoignable : le rattachement d'un badge s'enregistre, ses
+        pointages sont importés, l'ordre à la pointeuse part en outbox (09/10)."""
+        emp = self.env['hr.employee'].create({'name': 'Badge 1036', 'zkteco_pin': '36'})
+        du = self.env['zkteco.device.user'].search([('pin', '=', '1036')])
+        du._do_map(emp)          # aucun service NATS dans les tests
+        self.assertEqual(du.employee_id, emp)
+        self.assertEqual(
+            self.env['zkteco.device.attlog'].search([('pin', '=', '1036')]).mapped('state'), ['imported'])
+        self.assertIn('pending_publish', self.env['zkteco.device.cmd.log'].search(
+            [('device_id', '=', du.device_id.id)]).mapped('state'))

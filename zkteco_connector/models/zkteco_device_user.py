@@ -442,8 +442,12 @@ class ZktecoDeviceUser(models.Model):
         """
         self.ensure_one()
         device = self.device_id
-        employee._sync_to_device(device)                     # ENROLL_USER canonique + bio
-        device._send_command(f'DELETE_USER PIN={local_pin}')  # purge l'ancien PIN local
+        # soft=True : le rattachement est une décision RH enregistrée dans Odoo ;
+        # si le bridge est injoignable, les ordres à la pointeuse partent en
+        # outbox (republiés au retour du bridge) au lieu d'annuler le lien et
+        # l'import des pointages (simulation RH du 09/10).
+        employee._sync_to_device(device, soft=True)                     # ENROLL_USER canonique + bio
+        device._send_command(f'DELETE_USER PIN={local_pin}', soft=True)  # purge l'ancien PIN local
         _logger.warning(
             f"[zkteco] convergence PIN sur {device.serial_number} : "
             f"local {local_pin} → canonique {canonical} ({employee.name})"
