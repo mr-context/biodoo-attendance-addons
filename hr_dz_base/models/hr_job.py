@@ -26,6 +26,15 @@ class HrJobMission(models.Model):
 class HrJob(models.Model):
     _inherit = 'hr.job'
 
+    # Le recrutement ouvre ces compteurs à ses profils (hr_recruitment), mais leur
+    # calcul lit hr.employee, fermé au recrutement : la liste des postes plantait.
+    # Le calcul se fait donc avec les droits système (deux nombres, rien de privé).
+    expected_employees = fields.Integer(compute_sudo=True)
+    no_of_employee = fields.Integer(compute_sudo=True)
+    # Un poste créé n'est pas « à recruter » par défaut : chez un client qui
+    # saisit son organigramme, les 24 postes s'affichaient « 1 à recruter ».
+    no_of_recruitment = fields.Integer(default=0)
+
     code = fields.Char(
         string='Code poste',
         help='Code interne du poste'

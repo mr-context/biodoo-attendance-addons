@@ -47,6 +47,13 @@ class ZktecoDeviceAttlog(models.Model):
     # Touche envoyée par la pointeuse, JAMAIS modifiée = piste d'audit légale.
     original_status = fields.Integer(string="Touche d'origine (code)", readonly=True)
     status_label = fields.Char(string='Touche (lib.)', compute='_compute_status_label')
+    # Ce dont le chargé de pointage a besoin pour lire un pointage brut (et
+    # repérer une carte prêtée : une CARTE quelques secondes après une empreinte,
+    # sur la même pointeuse) : le mode en clair et qui est ce badge sur l'appareil,
+    # même tant qu'il n'est pas rattaché à un salarié.
+    verify_label = fields.Char(string='Mode', compute='_compute_verify_label')
+    device_user_name = fields.Char(string='Nom sur la pointeuse', compute='_compute_device_user_name',
+                                   compute_sudo=True)
     original_status_label = fields.Char(string="Touche d'origine",
                                         compute='_compute_status_label')
     # Sélecteur éditable par le RH (même jeu de touches que la pointeuse).
@@ -102,6 +109,20 @@ class ZktecoDeviceAttlog(models.Model):
             log.status_label = self._STATUS_LABELS.get(log.status, f'Code {log.status}')
             log.original_status_label = self._STATUS_LABELS.get(
                 log.original_status, f'Code {log.original_status}')
+
+    @api.depends('verify_mode')
+    def _compute_verify_label(self):
+        from .hr_attendance import _verify_label
+        for log in self:
+            log.verify_label = _verify_label(log.verify_mode)
+
+    @api.depends('pin', 'device_id')
+    def _compute_device_user_name(self):
+        users = self.env['zkteco.device.user'].search([
+            ('device_id', 'in', self.device_id.ids), ('pin', 'in', list(set(self.mapped('pin'))))])
+        names = {(u.device_id.id, u.pin): u.name_on_device or '' for u in users}
+        for log in self:
+            log.device_user_name = names.get((log.device_id.id, log.pin), '')
 
     @api.depends('status')
     def _compute_touche(self):

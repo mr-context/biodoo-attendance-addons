@@ -44,8 +44,13 @@ class HrVersion(models.Model):
     def _compute_display_name(self):
         """Affiche le numéro de contrat au lieu de la date"""
         for version in self:
-            if version.contract_reference:
-                version.display_name = version.contract_reference
+            # Le n° de contrat est réservé à « Employés / Administrateur », mais le
+            # NOM du contrat s'affiche sur toute fiche employé : sans sudo, la fiche
+            # plantait pour un RH (stagiaire, chargée de dossiers). Un numéro de
+            # contrat n'est pas une donnée sensible.
+            reference = version.sudo().contract_reference
+            if reference:
+                version.display_name = reference
             elif version.employee_id:
                 version.display_name = f"{version.employee_id.name} - {version.date_version}"
             else:

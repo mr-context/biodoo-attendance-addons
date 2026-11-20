@@ -1,0 +1,70 @@
+"""Droits des profils RH sur ce que le module ajoute (simulation RH du 01/10/2026).
+
+Chaque test rejoue un blocage réellement subi : un profil ouvre son écran et
+lit chaque champ affiché ; aucune erreur d'accès ne doit survenir.
+"""
+from lxml import etree
+
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install', 'droits_profils')
+class TestDroitsProfils(TransactionCase):
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.employee = cls.env['hr.employee'].create({'name': 'Salarié droits'})
+        device = cls.env['zkteco.device'].create({'serial_number': 'DROITS0001'})
+        cls.env['zkteco.device.user'].create({'device_id': device.id, 'pin': '1036', 'name_on_device': 'BADGE 1036'})
+        cls.env['zkteco.device.attlog'].create({
+            'device_id': device.id, 'pin': '1036', 'timestamp': '2026-10-05 07:58:19', 'status': 0,
+            'verify_mode': '4'})
+
+    def _user(self, *groups):
+        return self.env['res.users'].with_context(no_reset_password=True).create({
+            'name': 'Profil %s' % len(groups), 'login': 'profil_%s' % '_'.join(g.split('.')[-1] for g in groups),
+            'group_ids': [(6, 0, [self.env.ref(g).id for g in ('base.group_user',) + groups])]})
+
+    def _open(self, model, kind, user, record=None):
+        """Comme le navigateur : la vue, puis chaque champ du modèle lu (les champs
+        des sous-listes imbriquées appartiennent à un autre modèle : ignorés)."""
+        M = self.env[model].with_user(user)
+        arch = etree.fromstring(M.get_views([(False, kind)])['views'][kind]['arch'])
+        names = set()
+        for node in arch.iter('field'):
+            if any(a.tag in ('list', 'form', 'kanban') for a in list(node.iterancestors())[:-1]):
+                continue
+            if node.get('name') in M._fields:
+                names.add(node.get('name'))
+        recs = (record or M.search([], limit=3)).with_user(user)
+        recs.read(sorted(names))
+
+    def test_rh_sans_droit_pointeuses_ouvre_la_fiche_employe(self):
+        """T03 : la fiche employé plantait (zkteco_device_user_ids) pour un RH."""
+        for groups in (('hr.group_hr_user',),):
+            user = self._user(*groups)
+            self._open('hr.employee', 'form', user, self.employee)
+
+    def test_consultation_pointeuses_ouvre_les_utilisateurs_de_pointeuses(self):
+        """Les compteurs biométriques plantaient pour le profil Consultation."""
+        user = self._user('zkteco_connector.group_zkteco_user')
+        self._open('zkteco.device.user', 'list', user)
+        self._open('zkteco.device.user', 'form', user)
+        rec = self.env['zkteco.device.user'].with_user(user).search([], limit=1)
+        self.assertEqual(rec.biodata_count, 0)
+
+    def test_pointages_bruts_lisibles_mode_et_nom(self):
+        """Le chargé de pointage voit le mode en clair et le nom du badge."""
+        user = self._user('zkteco_connector.group_zkteco_user')
+        log = self.env['zkteco.device.attlog'].with_user(user).search([('pin', '=', '1036')])
+        self._open('zkteco.device.attlog', 'list', user)
+        self.assertEqual(log.verify_label, 'Carte')
+        self.assertEqual(log.device_user_name, 'BADGE 1036')
+
+    def test_import_ne_reserve_pas_de_pin(self):
+        """À l'import d'un fichier client, aucun PIN arbitraire n'est réservé."""
+        emp = self.env['hr.employee'].with_context(import_file=True).create({'name': 'Importé'})
+        self.assertFalse(emp.zkteco_pin)
+        created = self.env['hr.employee'].create({'name': 'Créé à la main'})
+        self.assertTrue(created.zkteco_pin)

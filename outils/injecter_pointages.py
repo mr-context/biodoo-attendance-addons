@@ -14,6 +14,9 @@ bridge) → sas des pointages bruts → présences → anomalies → prestations
 Scénario (JSON) :
     {"serial": "DEMO0001",
      "pointages": [{"pin": "1", "heure": "2026-10-04T08:02:00+01:00", "statut": 0}, …]}
+Chaque pointage peut préciser sa pointeuse (« serial ») et son mode
+d'identification (« mode ») : 1 empreinte (défaut), 4 carte, 15 visage,
+0 mot de passe, 25 paume — de quoi rejouer une carte prêtée à un collègue.
 ou, pour une semaine type :
     {"serial": "DEMO0001", "semaine": "2026-10-04",
      "employes": [{"pin": "1", "horaire": [["08:00", "12:00"], ["13:00", "17:00"]]},
@@ -38,7 +41,7 @@ TZ = scenario.get('fuseau', '+01:00')
 
 def punches():
     for p in scenario.get('pointages', []):
-        yield p['pin'], p['heure'], p.get('statut', 0)
+        yield p['pin'], p['heure'], p.get('statut', 0), p.get('serial', serial), str(p.get('mode', 1))
     if 'semaine' in scenario:
         start = date.fromisoformat(scenario['semaine'])
         for offset in scenario.get('jours', [0, 1, 2, 3, 4]):
@@ -49,15 +52,17 @@ def punches():
                     e = datetime.combine(day, datetime.strptime(end, '%H:%M').time())
                     if e <= b:                       # poste de nuit : sortie le lendemain
                         e += timedelta(days=1)
-                    yield emp['pin'], b.isoformat() + TZ, 0
-                    yield emp['pin'], e.isoformat() + TZ, 1
+                    mode = str(emp.get('mode', 1))
+                    yield emp['pin'], b.isoformat() + TZ, 0, emp.get('serial', serial), mode
+                    yield emp['pin'], e.isoformat() + TZ, 1, emp.get('serial', serial), mode
 
 
-count = 0
-for pin, when, status in punches():
-    handler.handle_nats_event('zkteco.ta.attendance.%s' % serial, {
-        'SerialNumber': serial, 'UserID': str(pin), 'Timestamp': when,
-        'Status': status, 'VerifyMode': '1'})
+count, devices = 0, set()
+for pin, when, status, sn, mode in punches():
+    handler.handle_nats_event('zkteco.ta.attendance.%s' % sn, {
+        'SerialNumber': sn, 'UserID': str(pin), 'Timestamp': when,
+        'Status': status, 'VerifyMode': mode})
     count += 1
+    devices.add(sn)
 env.cr.commit()                                                    # noqa: F821
-print('Injecté : %d pointage(s) pour la pointeuse %s.' % (count, serial))
+print('Injecté : %d pointage(s) pour %s.' % (count, ', '.join(sorted(devices)) or serial))

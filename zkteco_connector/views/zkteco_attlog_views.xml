@@ -11,14 +11,16 @@
                   decoration-muted="state in ('ignored','duplicate')"
                   decoration-success="state=='imported'"
                   decoration-warning="state=='pending'">
-                <field name="timestamp"/>
+                <field name="timestamp" options="{'show_seconds': true}"/>
                 <field name="employee_id"/>
                 <field name="pin"/>
+                <field name="device_user_name" optional="show"/>
                 <field name="device_id"/>
+                <field name="verify_label" optional="show"/>
                 <field name="touche" string="Touche"/>
                 <field name="is_corrected" optional="show" string="Corrigé"/>
                 <field name="source" optional="hide"/>
-                <field name="verify_mode" optional="hide" string="Vérif."/>
+                <field name="verify_mode" optional="hide" string="Code vérif."/>
                 <field name="state" widget="badge"
                        decoration-success="state=='imported'"
                        decoration-danger="state=='anomaly'"

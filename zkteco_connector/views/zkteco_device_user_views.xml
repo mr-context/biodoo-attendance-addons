@@ -179,7 +179,7 @@
                             </div>
 
                             <!-- Détail -->
-                            <field name="biodata_ids" readonly="1" string="Détail des templates"
+                            <field name="biodata_ids" readonly="1" string="Détail des templates" groups="base.group_system"
                                    invisible="biodata_count == 0">
                                 <list>
                                     <field name="bio_type"    string="Type"
@@ -235,7 +235,7 @@
                             <!-- Galerie photos -->
                             <div class="d-flex flex-wrap gap-4 p-2"
                                  invisible="biophoto_count == 0">
-                                <field name="biophoto_ids" readonly="1" nolabel="1">
+                                <field name="biophoto_ids" readonly="1" nolabel="1" groups="base.group_system">
                                     <list>
                                         <field name="photo"       string="Photo"
                                                widget="image"

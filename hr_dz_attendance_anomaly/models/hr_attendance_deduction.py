@@ -88,8 +88,10 @@ class HrAttendanceDeduction(models.Model):
         'hr.work.entry', string='Retenue de cumul',
         readonly=True, copy=False, ondelete='set null',
         help="Ce retard a franchi le seuil de la politique : la retenue du cumul lui est rattachée.")
+    # Calculé avec les droits système : le responsable des présences voit le
+    # total retenu sans avoir accès aux prestations (hr.work.entry) elles-mêmes.
     retained_hours = fields.Float(
-        string='Retenu (h)', compute='_compute_retained_hours',
+        string='Retenu (h)', compute='_compute_retained_hours', compute_sudo=True,
         help="Heures effectivement retenues sur la paie au titre de cet écart.")
 
     is_manager = fields.Boolean(compute='_compute_is_manager')

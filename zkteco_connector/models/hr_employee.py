@@ -62,9 +62,14 @@ class HrEmployee(models.Model):
         compute='_compute_available_devices',
         string='Pointeuses disponibles',
     )
+    # Réservés au groupe Pointeuses (qui seul lit zkteco.device.user) : sans ces
+    # groups, la fiche employé entière plantait (« Erreur d'accès ») pour un RH
+    # sans droit Pointeuses (Employés / Gestionnaire, stagiaire…). Odoo retire
+    # désormais ces champs de l'écran pour les autres profils.
     zkteco_device_user_ids = fields.One2many(
         'zkteco.device.user', 'employee_id',
         string="Enrôlements par pointeuse",
+        groups='zkteco_connector.group_zkteco_user',
         readonly=True,
         help="État d'enrôlement biométrique de l'employé sur chaque pointeuse "
              "(empreintes / paume / visage). La biométrie est propre à chaque device.",
@@ -72,6 +77,7 @@ class HrEmployee(models.Model):
 
     biometric_matrix_html = fields.Html(
         compute='_compute_biometric_matrix',
+        groups='zkteco_connector.group_zkteco_user',
         string='Biométrie réelle par pointeuse',
         sanitize=False,
         help="Vérité terrain : ce qui est RÉELLEMENT enrôlé sur chaque pointeuse "
@@ -262,6 +268,13 @@ class HrEmployee(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         reserved = None
+        # À l'IMPORT d'un fichier client, les salariés existent déjà sur les
+        # pointeuses avec leurs vrais badges : leur réserver un PIN arbitraire
+        # (2, 3, 4…) cassait tout rattachement, et pouvait même tomber sur le
+        # badge d'un collègue. Le PIN reste vide : il se renseigne dans le fichier,
+        # ou par « À rattacher à un employé » quand la pointeuse envoie ses badges.
+        if self.env.context.get('import_file'):
+            return super().create(vals_list)
         for vals in vals_list:
             if not vals.get('zkteco_pin'):
                 # incrémente dans le lot pour éviter les collisions multi-create

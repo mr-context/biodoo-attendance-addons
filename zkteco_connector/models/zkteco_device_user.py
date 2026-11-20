@@ -29,16 +29,22 @@ class ZktecoDeviceUser(models.Model):
 
     employee_id = fields.Many2one('hr.employee', string='Employé Odoo', index=True)
 
-    biodata_ids  = fields.One2many('zkteco.device.biodata',  'device_user_id', string='Templates biométriques')
-    biophoto_ids = fields.One2many('zkteco.device.biophoto', 'device_user_id', string="Photos d'enrôlement")
+    # Les templates et photos biométriques restent réservés à l'administrateur
+    # système (données sensibles) ; les profils Pointeuses n'en voient que les
+    # COMPTEURS, calculés avec les droits système. Sans cela, l'écran des
+    # utilisateurs de pointeuses plantait pour tout autre profil.
+    biodata_ids  = fields.One2many('zkteco.device.biodata',  'device_user_id', string='Templates biométriques',
+                                   groups='base.group_system')
+    biophoto_ids = fields.One2many('zkteco.device.biophoto', 'device_user_id', string="Photos d'enrôlement",
+                                   groups='base.group_system')
 
-    pending_attlog_count = fields.Integer(compute='_compute_counts', string='Pointages en attente')
-    biodata_count        = fields.Integer(compute='_compute_counts', string='Templates')
-    biophoto_count       = fields.Integer(compute='_compute_counts', string='Photos')
-    finger_grid_html     = fields.Html(compute='_compute_finger_grid', string='Empreintes', sanitize=False)
-    face_preview_html    = fields.Html(compute='_compute_face_preview',  string='Visage',     sanitize=False)
-    palm_preview_html    = fields.Html(compute='_compute_palm_preview',  string='Paume',      sanitize=False)
-    has_palm             = fields.Boolean(compute='_compute_palm_preview', string='Paume enrôlée')
+    pending_attlog_count = fields.Integer(compute='_compute_counts', compute_sudo=True, string='Pointages en attente')
+    biodata_count        = fields.Integer(compute='_compute_counts', compute_sudo=True, string='Templates')
+    biophoto_count       = fields.Integer(compute='_compute_counts', compute_sudo=True, string='Photos')
+    finger_grid_html     = fields.Html(compute='_compute_finger_grid', compute_sudo=True, string='Empreintes', sanitize=False)
+    face_preview_html    = fields.Html(compute='_compute_face_preview', compute_sudo=True, string='Visage',     sanitize=False)
+    palm_preview_html    = fields.Html(compute='_compute_palm_preview', compute_sudo=True, string='Paume',      sanitize=False)
+    has_palm             = fields.Boolean(compute='_compute_palm_preview', compute_sudo=True, string='Paume enrôlée')
 
     _unique_device_pin = models.Constraint(
         'UNIQUE(device_id, pin)', 'PIN unique par device')
@@ -173,7 +179,10 @@ class ZktecoDeviceUser(models.Model):
             fc = '#22c55e' if has_face else '#94a3b8'
             ft = '✓ Visage' if has_face else '— Visage'
 
-            photo = r.biophoto_ids.sorted('captured_at', reverse=True)[:1]
+            # La photo d'enrôlement est une donnée biométrique : seul
+            # l'administrateur système la voit ; les autres voient l'état seul.
+            photo = (r.biophoto_ids.sorted('captured_at', reverse=True)[:1]
+                     if self.env.user.has_group('base.group_system') else r.biophoto_ids.browse())
             if photo and photo.photo:
                 img_el = (
                     f'<defs><clipPath id="fpc{r.id}">'

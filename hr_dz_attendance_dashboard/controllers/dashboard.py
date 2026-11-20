@@ -38,11 +38,26 @@ class AttendanceDashboardController(http.Controller):
         start_utc = start_local.astimezone(pytz.UTC).replace(tzinfo=None)
         end_utc = end_local.astimezone(pytz.UTC).replace(tzinfo=None)
 
+        # Périmètre = celui des règles d'Odoo sur les présences : tout pour
+        # l'administrateur des présences, sinon les salariés dont l'utilisateur
+        # est « responsable des présences ». Il est fixé AVANT de lire en droits
+        # système : un responsable des présences n'a pas accès aux contrats ni
+        # aux fiches employé, et le bandeau plantait (simulation du 08/10).
+        user = env.user
+        can_read_contracts = env['hr.version'].has_access('read')
+        is_attendance_admin = user.has_group('hr_attendance.group_hr_attendance_user')
+        env = env(su=True)
+        scope_ids = env['hr.employee'].search(
+            [('company_id', '=', company.id)]
+            + ([] if is_attendance_admin else [('attendance_manager_id', '=', user.id)])).ids
+        in_scope = ('employee_id', 'in', scope_ids)
+
         Attendance = env['hr.attendance']
         Version = env['hr.version']
         Deduction = env['hr.attendance.deduction']
 
         today_attendances = Attendance.search([
+            in_scope,
             ('employee_id.company_id', '=', company.id),
             ('check_in', '>=', start_utc),
             ('check_in', '<', end_utc),
@@ -50,6 +65,7 @@ class AttendanceDashboardController(http.Controller):
         present_employee_ids = set(today_attendances.mapped('employee_id').ids)
 
         contract_versions = Version.search([
+            in_scope,
             ('company_id', '=', company.id),
             ('state', '=', 'active'),
             ('contract_date_start', '<=', d),
@@ -139,6 +155,7 @@ class AttendanceDashboardController(http.Controller):
         break_issue_ids = []
         if 'zkteco.attendance.break' in env.registry.models:
             break_issue_ids = env['zkteco.attendance.break'].search([
+                in_scope,
                 ('employee_id.company_id', '=', company.id),
                 ('date', '=', d),
                 ('compliance', 'in', ('over', 'under')),
@@ -147,6 +164,7 @@ class AttendanceDashboardController(http.Controller):
         leave_ids = []
         if 'hr.leave' in env.registry.models:
             leave_ids = env['hr.leave'].search([
+                in_scope,
                 ('employee_id.company_id', '=', company.id),
                 ('state', '=', 'validate'),
                 ('date_from', '<=', end_utc),
@@ -157,6 +175,7 @@ class AttendanceDashboardController(http.Controller):
         # le jour exact seul, pour ne rien perdre d'un arriéré, mais borné
         # par la date choisie pour rester cohérent avec les autres cartes.
         pending_deductions = Deduction.search([
+            in_scope,
             ('employee_id.company_id', '=', company.id),
             ('status', '=', 'to_validate'),
             ('date', '<=', d),
@@ -170,7 +189,10 @@ class AttendanceDashboardController(http.Controller):
         # pas une photo d'un jour passé. ────────────────────────────────────
         real_today = fields.Date.context_today(request.env.user)
 
-        trial_versions = Version.search([
+        # Alertes de contrat (fin d'essai, fin de CDD) : réservées à qui lit
+        # les contrats — ce sont des informations RH, pas de présence.
+        trial_versions = Version.browse() if not can_read_contracts else Version.search([
+            in_scope,
             ('company_id', '=', company.id),
             ('state', 'in', ('active', 'pending')),
             ('trial_date_end', '!=', False),
@@ -180,7 +202,8 @@ class AttendanceDashboardController(http.Controller):
             lambda v: v.trial_warning_level in ('warning', 'danger'))
 
         cdd_alert_date = real_today + timedelta(days=30)
-        cdd_alerts = Version.search([
+        cdd_alerts = Version.browse() if not can_read_contracts else Version.search([
+            in_scope,
             ('company_id', '=', company.id),
             ('state', '=', 'active'),
             ('is_cdd', '=', True),
@@ -192,7 +215,7 @@ class AttendanceDashboardController(http.Controller):
         # Erreurs à corriger (jamais cachées dans le journal seul).
         Employee = env['hr.employee']
         work_entry_error_ids = (Employee.search([
-            ('company_id', '=', company.id), ('dz_work_entry_error', '!=', False)]).ids
+            ('id', 'in', scope_ids), ('dz_work_entry_error', '!=', False)]).ids
             if 'dz_work_entry_error' in Employee._fields else [])
         rule_error_ids = env['hr.attendance.anomaly.type'].search(
             [('last_error', '!=', False)]).ids

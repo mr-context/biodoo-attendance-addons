@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- À l'installation ET à chaque mise à jour : la devise nationale. -->
+    <function model="res.company" name="_l10n_dz_set_currency"/>
+</odoo>

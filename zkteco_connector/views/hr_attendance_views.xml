@@ -10,7 +10,8 @@
             <xpath expr="//list" position="inside">
                 <field name="zkteco_device_id"  optional="hide" string="Pointeuse"/>
                 <field name="zkteco_device_sn"  optional="hide" string="N° de série de la pointeuse"/>
-                <field name="zkteco_verify_label" optional="hide" string="Mode vérif."/>
+                <field name="zkteco_verify_label" optional="show" string="Mode entrée"/>
+                <field name="zkteco_out_verify_label" optional="show" string="Mode sortie"/>
                 <field name="zkteco_imported"    optional="hide" string="ZKTeco"/>
                 <field name="attphoto_count"     optional="hide" string="Photos"/>
             </xpath>

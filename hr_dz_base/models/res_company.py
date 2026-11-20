@@ -10,10 +10,10 @@ class ResCompany(models.Model):
     # Les identifiants légaux (NIF, NIS, RC…) sont dans l10n_dz_company
     # =========================================================================
 
+    # Sans « size » (cf. l10n_dz_company) : il coupait en silence un numéro plus long.
     num_employeur_cnas = fields.Char(
         string='N° Employeur CNAS',
-        size=10,
-        help='10 chiffres : Wilaya(2) + Numéro(6) + Clé(2). Exemple : 1600123456',
+        help="Numéro d'employeur CNAS (chiffres uniquement)",
     )
     centre_payeur_cnas = fields.Char(
         string='Centre Payeur CNAS',
