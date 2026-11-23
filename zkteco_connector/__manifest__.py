@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'ZKTeco Connector',
-    'version': '19.0.3.1.2',
+    'version': '19.0.3.1.3',
     'category': 'Human Resources/Attendances',
     'summary': 'ZKTeco ADMS via NATS — device approval, enrollment, check-in/out',
     'author': 'MESSAOUDI ABDERRAOUF',

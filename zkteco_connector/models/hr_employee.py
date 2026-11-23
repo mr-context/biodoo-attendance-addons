@@ -77,6 +77,11 @@ class HrEmployee(models.Model):
 
     biometric_matrix_html = fields.Html(
         compute='_compute_biometric_matrix',
+        # Les gabarits sont réservés à l'administrateur système ; ce tableau n'en
+        # montre que la présence (quels doigts, quel visage) : calcul en droits
+        # système, sinon la fiche employé plante dès qu'un badge a des empreintes
+        # (T49, régression de 8c771c3).
+        compute_sudo=True,
         groups='zkteco_connector.group_zkteco_user',
         string='Biométrie réelle par pointeuse',
         sanitize=False,

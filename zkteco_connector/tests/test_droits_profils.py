@@ -80,3 +80,16 @@ class TestDroitsProfils(TransactionCase):
             self.env['zkteco.device.attlog'].search([('pin', '=', '1036')]).mapped('state'), ['imported'])
         self.assertIn('pending_publish', self.env['zkteco.device.cmd.log'].search(
             [('device_id', '=', du.device_id.id)]).mapped('state'))
+
+    def test_fiche_employe_avec_empreintes_badge(self):
+        """T49 : un RH du groupe Pointeuses ouvre la fiche d'un salarié dont le
+        badge porte des empreintes (gabarits réservés à l'administrateur)."""
+        emp = self.env['hr.employee'].create({'name': 'Avec empreintes', 'zkteco_pin': '1037'})
+        du = self.env['zkteco.device.user'].create({
+            'device_id': self.env['zkteco.device'].search([('serial_number', '=', 'DROITS0001')]).id,
+            'pin': '1037', 'employee_id': emp.id, 'state': 'mapped'})
+        self.env['zkteco.device.biodata'].create({
+            'device_user_id': du.id, 'employee_id': emp.id, 'bio_type': '1', 'finger_id': 6, 'valid': True})
+        user = self._user('hr.group_hr_user', 'zkteco_connector.group_zkteco_user')
+        self._open('hr.employee', 'form', user, emp)
+        self.assertTrue(emp.with_user(user).biometric_matrix_html, "le tableau s'affiche, sans erreur d'accès")
