@@ -45,8 +45,12 @@ class FaceService:
         # ── Modèle ArcFace (buffalo_s ~80MB, téléchargé au 1er appel) ──────
         # allowed_modules=['detection','recognition'] : charge uniquement les 2 modèles
         # nécessaires (skip landmarks 2D/3D et gender/age → ~3× moins de RAM)
+        # Emplacement du modèle : BIODOO_INSIGHTFACE_ROOT si défini (image Docker :
+        # modèle intégré hors du volume /var/lib/odoo, aucun téléchargement au
+        # démarrage), sinon le défaut d'insightface (~/.insightface).
         self.app = insightface.app.FaceAnalysis(
             name='buffalo_s',
+            root=os.environ.get('BIODOO_INSIGHTFACE_ROOT') or '~/.insightface',
             allowed_modules=['detection', 'recognition'],
             providers=['CPUExecutionProvider'],
         )
