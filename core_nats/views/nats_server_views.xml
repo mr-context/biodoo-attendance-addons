@@ -47,6 +47,9 @@
                         <group string="Connexion">
                             <field name="name"/>
                             <field name="url"/>
+                            <!-- Affichée seulement quand l'environnement ou odoo.conf
+                                 impose une autre adresse que le champ URL. -->
+                            <field name="effective_url" invisible="effective_url == url"/>
                             <field name="auth_token" password="True"/>
                         </group>
                         <group string="Réglages">

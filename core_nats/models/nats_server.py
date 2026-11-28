@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import os
 import threading
 import logging
 from odoo import models, fields, api
@@ -28,6 +29,13 @@ class NatsServer(models.Model):
              "utiliser celui que l'installeur a écrit dans odoo.conf (nats_token). "
              "Sans jeton valable, le bus refuse la connexion.",
     )
+    effective_url = fields.Char(
+        string='Adresse utilisée', compute='_compute_effective_url',
+        help="Adresse à laquelle Odoo se connecte réellement. Par ordre de priorité : "
+             "la variable d'environnement BIODOO_NATS_URL (déploiement en conteneurs : "
+             "le nom du service du bridge, ex. nats://biodoo-bridge:4222), puis nats_url "
+             "dans odoo.conf, puis le champ URL de cette fiche.",
+    )
     auto_start = fields.Boolean(
         default=True,
         help='Start automatically when Odoo starts.',
@@ -54,6 +62,28 @@ class NatsServer(models.Model):
     is_connected = fields.Boolean(
         compute='_compute_live_status', string='Connecté'
     )
+
+    def _compute_effective_url(self):
+        for rec in self:
+            rec.effective_url = rec._effective_url()
+
+    def _effective_url(self):
+        """Adresse du bus. En conteneurs, l'IP du bridge change à chaque
+        redémarrage mais pas son NOM : le déploiement fixe BIODOO_NATS_URL sur le
+        nom du service (Docker Compose, Service Kubernetes) et le DNS fait le
+        reste ; le client NATS se reconnecte seul et réinterroge le DNS. Aucune
+        découverte par balayage du réseau : elle pourrait joindre le bridge d'un
+        autre client. Sans variable : odoo.conf (nats_url), puis la fiche
+        (installations Windows et Linux : localhost)."""
+        self.ensure_one()
+        return os.environ.get('BIODOO_NATS_URL') or config.get('nats_url') or self.url
+
+    def _effective_token(self):
+        """Jeton du bus : BIODOO_NATS_TOKEN (conteneurs), sinon la fiche, sinon
+        nats_token dans odoo.conf (écrit par l'installeur)."""
+        self.ensure_one()
+        return (os.environ.get('BIODOO_NATS_TOKEN') or self.sudo().auth_token
+                or config.get('nats_token') or None)
 
     @api.depends('subscription_ids')
     def _compute_subscription_count(self):
@@ -89,11 +119,11 @@ class NatsServer(models.Model):
             _telemetry_register()
             return
 
+        url = self._effective_url()
         service = NatsService(
-            url=self.url,
+            url=url,
             registry=self.env.registry,
-            # Jeton de la fiche, sinon celui posé par l'installeur dans odoo.conf.
-            token=self.sudo().auth_token or config.get('nats_token') or None,
+            token=self._effective_token(),
         )
         for model_name, subjects in _handler_registry.items():
             for subject in subjects:
@@ -105,7 +135,7 @@ class NatsServer(models.Model):
         self._sync_subscriptions(_handler_registry)
         _telemetry_register()
         _logger.info(
-            f"NATS service started: {self.url} ({len(_handler_registry)} handlers)"
+            f"NATS service started: {url} ({len(_handler_registry)} handlers)"
         )
 
     def action_stop(self):
