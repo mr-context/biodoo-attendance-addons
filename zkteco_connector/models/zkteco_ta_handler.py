@@ -108,7 +108,7 @@ class ZktecoTaHandler(models.AbstractModel):
         sn = payload.get('SerialNumber') or subject.rsplit('.', 1)[-1]
         if not sn:
             return
-        self.env['zkteco.device']._upsert_device(sn, info=payload)
+        self.env['zkteco.device']._upsert_device(sn, info=payload, kind='ta')
 
     # ── attphoto — photo de vérification au pointage ──────────────
 

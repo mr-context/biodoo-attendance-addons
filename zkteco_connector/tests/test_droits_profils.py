@@ -14,7 +14,10 @@ class TestDroitsProfils(TransactionCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.employee = cls.env['hr.employee'].create({'name': 'Salarié droits'})
+        # PIN explicite : le PIN automatique (max des badges connus + 1) dépend
+        # des données de la base et pouvait tomber sur « 36 », réservé plus bas
+        # par test_rattachement_sans_bridge.
+        cls.employee = cls.env['hr.employee'].create({'name': 'Salarié droits', 'zkteco_pin': '9036'})
         device = cls.env['zkteco.device'].create({'serial_number': 'DROITS0001'})
         cls.env['zkteco.device.user'].create({'device_id': device.id, 'pin': '1036', 'name_on_device': 'BADGE 1036'})
         cls.env['zkteco.device.attlog'].create({

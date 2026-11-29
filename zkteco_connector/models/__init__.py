@@ -11,6 +11,7 @@ from . import hr_employee
 from . import hr_attendance
 from . import zkteco_device_cmd_log
 from . import zkteco_ta_handler
+from . import zkteco_ac_handler
 from . import zkteco_license_handler
 from . import zkteco_bridge_handler
 from . import zkteco_enroll_face_wizard

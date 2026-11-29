@@ -58,7 +58,7 @@ class ZktecoEnrollWizard(models.TransientModel):
     device_ids = fields.Many2many(
         'zkteco.device',
         string='Devices',
-        domain=[('state', 'in', ('approved', 'offline'))],
+        domain=[('state', 'in', ('approved', 'offline')), ('device_kind', '=', 'ta')],
     )
 
     # Display
@@ -69,7 +69,7 @@ class ZktecoEnrollWizard(models.TransientModel):
     def _onchange_all_devices(self):
         if self.all_devices:
             self.device_ids = self.env['zkteco.device'].search(
-                [('state', 'in', ('approved', 'offline'))]
+                [('state', 'in', ('approved', 'offline')), ('device_kind', '=', 'ta')]
             )
 
     def action_confirm(self):
@@ -82,7 +82,8 @@ class ZktecoEnrollWizard(models.TransientModel):
             )
 
         devices = (
-            self.env['zkteco.device'].search([('state', 'in', ('approved', 'offline'))])
+            self.env['zkteco.device'].search(
+                [('state', 'in', ('approved', 'offline')), ('device_kind', '=', 'ta')])
             if self.all_devices
             else self.device_ids
         )

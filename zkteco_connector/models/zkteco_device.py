@@ -97,6 +97,14 @@ class ZktecoDevice(models.Model):
 
     # ── Identity ──────────────────────────────────────────────────
     serial_number = fields.Char(string='N° Série', required=True, index=True, copy=False)
+    # Pointeuse (protocole ADMS) ou terminal de contrôle d'accès (Security PUSH,
+    # DeviceType=acc). Fixé par le bridge selon ce que l'appareil déclare à
+    # chaque connexion — jamais saisi. Un terminal A&C ne reçoit AUCUNE commande
+    # de pointeuse (voir _send_command) et n'apparaît pas parmi les pointeuses.
+    device_kind = fields.Selection(
+        [('ta', 'Pointeuse'), ('ac', "Contrôle d'accès")],
+        string="Type d'appareil", required=True, default='ta', index=True,
+        readonly=True, copy=False)
     custom_name   = fields.Char(
         string='Nom personnalisé', copy=False,
         help="Nom donné par l'utilisateur (ex: « Pointeuse salle de réunion »). "
@@ -492,6 +500,9 @@ class ZktecoDevice(models.Model):
         self.ensure_one()
         from odoo.exceptions import UserError
         from odoo.addons.core_nats.services.nats_service import get_service
+        if self.device_kind != 'ta':
+            raise UserError(_("Le fuseau d'un terminal de contrôle d'accès ne se "
+                              "règle pas encore depuis Odoo."))
         if not self.device_timezone:
             raise UserError("Choisissez d'abord un fuseau horaire.")
         svc = get_service()
@@ -527,6 +538,9 @@ class ZktecoDevice(models.Model):
         if not svc or not svc.is_running:
             return
         for d in self:
+            # SET_TZ est un réglage de pointeuse (bloc d'initialisation ADMS).
+            if d.device_kind != 'ta':
+                continue
             if d.serial_number and d.device_timezone:
                 svc.publish_js_sync(f'zkteco.ta.cmd.{d.serial_number}',
                                     {'cmd': f'SET_TZ TZ={d.device_timezone}'})
@@ -545,6 +559,19 @@ class ZktecoDevice(models.Model):
         import uuid as _uuid
         from odoo.addons.core_nats.services.nats_service import get_service
         from odoo.exceptions import UserError
+
+        # Garde-fou central : les commandes de pointeuse (utilisateurs,
+        # empreintes, pointages…) sont au format ADMS ; un terminal de contrôle
+        # d'accès ne les comprend pas, ou les interpréterait mal.
+        if self.device_kind == 'ac':
+            if soft:
+                _logger.info("[zkteco] commande de pointeuse ignorée pour le terminal "
+                             "de contrôle d'accès %s : %s", self.serial_number, cmd_str[:80])
+                return
+            raise UserError(_(
+                "%s est un terminal de contrôle d'accès : il ne reçoit pas les "
+                "commandes des pointeuses.", self.display_name))
+
         svc = get_service()
 
         client_uuid = str(_uuid.uuid4())
@@ -694,7 +721,13 @@ class ZktecoDevice(models.Model):
     # ── upsert (called from NATS handler) ─────────────────────────
 
     @api.model
-    def _upsert_device(self, serial_number: str, info: dict = None) -> 'ZktecoDevice':
+    def _upsert_device(self, serial_number: str, info: dict = None,
+                       kind: str = None) -> 'ZktecoDevice':
+        """Crée ou rafraîchit la fiche d'un appareil vu par le bridge.
+
+        kind : 'ta' (événement de pointeuse) ou 'ac' (terminal de contrôle
+        d'accès) quand l'événement le dit ; None = inchangé (ex. un pointage).
+        Un appareil repassé d'un firmware à l'autre change de type ici."""
         Device = self.sudo()
         now = fields.Datetime.now()
 
@@ -713,6 +746,8 @@ class ZktecoDevice(models.Model):
                         pass
                 else:
                     field_vals[odoo_field] = raw
+        if kind:
+            field_vals['device_kind'] = kind
 
         # Non-locking lookup first — the common case (a bare heartbeat on an
         # already-online device) must never take a row lock.

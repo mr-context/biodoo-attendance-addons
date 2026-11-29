@@ -32,7 +32,10 @@ class ZktecoApproveWizard(models.TransientModel):
         })
         _logger.info(f"[zkteco] device approved: {device.serial_number}")
 
-        device._send_command('INFO')
+        if device.device_kind == 'ta':
+            # Fiche complète d'une pointeuse ; un terminal A&C a déjà tout
+            # envoyé à sa connexion (enregistrement + options).
+            device._send_command('INFO')
 
         # Ask the bridge (the licence authority) for a slot. If the cap is full,
         # the bridge replies "held" and the verdict handler downgrades the state

@@ -91,6 +91,7 @@
                 <field name="is_online"      column_invisible="1"/>
                 <field name="display_name"   string="Pointeuse"/>
                 <field name="serial_number"  string="N° Série"/>
+                <field name="device_kind"    optional="hide"/>
                 <field name="ip_address"     string="IP"/>
                 <field name="platform"       optional="show"/>
                 <field name="firmware_version" optional="show" string="Firmware"/>
@@ -402,18 +403,22 @@
     </record>
 
     <!-- ── ACTIONS ───────────────────────────────────────────────── -->
+    <!-- Les terminaux de contrôle d'accès (device_kind='ac') ont leur propre
+         application (module biodoo_access) : jamais parmi les pointeuses. -->
     <record id="action_zkteco_device" model="ir.actions.act_window">
         <field name="name">Pointeuses</field>
         <field name="res_model">zkteco.device</field>
         <field name="view_mode">kanban,list,map,form</field>
+        <field name="domain">[('device_kind', '=', 'ta')]</field>
     </record>
 
     <record id="action_zkteco_device_pending" model="ir.actions.act_window">
         <field name="name">Pointeuses à approuver</field>
         <field name="res_model">zkteco.device</field>
         <field name="view_mode">kanban,list,form</field>
-        <field name="domain">[('state', '=', 'pending')]</field>
+        <field name="domain">[('state', '=', 'pending'), ('device_kind', '=', 'ta')]</field>
     </record>
+
 
     <!-- ── CMD LOG ───────────────────────────────────────────────── -->
     <record id="view_zkteco_cmd_log_list" model="ir.ui.view">

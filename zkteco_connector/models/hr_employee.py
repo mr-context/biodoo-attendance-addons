@@ -53,6 +53,7 @@ class HrEmployee(models.Model):
         'hr_employee_zkteco_device_rel',
         'employee_id', 'device_id',
         string='Pointeuses autorisées',
+        domain=[('device_kind', '=', 'ta')],
         help='L\'employé est enrôlé uniquement sur ces pointeuses. Ajouter une pointeuse déclenche la synchronisation biométrique automatiquement.',
     )
     zkteco_available_device_ids = fields.Many2many(
@@ -246,6 +247,7 @@ class HrEmployee(models.Model):
     def _compute_available_devices(self):
         all_approved = self.env['zkteco.device'].sudo().search([
             ('state', 'in', ('approved', 'offline')),
+            ('device_kind', '=', 'ta'),
         ])
         for emp in self:
             emp.zkteco_available_device_ids = all_approved - emp.zkteco_authorized_device_ids
@@ -464,7 +466,7 @@ class HrEmployee(models.Model):
         if not self.zkteco_pin:
             return
         devices = self.zkteco_authorized_device_ids or self.env['zkteco.device'].sudo().search(
-            [('state', 'in', ('approved', 'offline'))]
+            [('state', 'in', ('approved', 'offline')), ('device_kind', '=', 'ta')]
         )
         for device in devices:
             device._send_command(device._build_enroll_user_cmd(self))
@@ -485,7 +487,7 @@ class HrEmployee(models.Model):
         if not self.zkteco_pin:
             return
         devices = self.zkteco_authorized_device_ids or self.env['zkteco.device'].sudo().search(
-            [('state', 'in', ('approved', 'offline'))]
+            [('state', 'in', ('approved', 'offline')), ('device_kind', '=', 'ta')]
         )
         for device in devices:
             device._send_command(f'DELETE_USER PIN={self.zkteco_pin}')

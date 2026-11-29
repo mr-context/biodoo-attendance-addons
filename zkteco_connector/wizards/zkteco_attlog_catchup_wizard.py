@@ -18,7 +18,8 @@ class ZktecoAttlogCatchupWizard(models.TransientModel):
     _description = 'Récupérer les pointages d\'une période'
 
     device_ids = fields.Many2many('zkteco.device', string='Pointeuses', required=True,
-                                  domain=[('state', 'in', ('approved', 'offline'))])
+                                  domain=[('state', 'in', ('approved', 'offline')),
+                                          ('device_kind', '=', 'ta')])
     date_from = fields.Date(string='Du', required=True,
                             default=lambda self: fields.Date.context_today(self) - timedelta(days=30))
     date_to = fields.Date(string='Au', required=True, default=fields.Date.context_today)

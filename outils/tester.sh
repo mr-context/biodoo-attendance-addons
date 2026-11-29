@@ -22,13 +22,13 @@ if python3 "$HERE/verifier_code.py" > /tmp/biodoo_verif.txt; then step "Contrôl
 else tail -1 /tmp/biodoo_verif.txt; step "Contrôles de code" "ÉCHEC ($(tail -1 /tmp/biodoo_verif.txt))"; fi
 
 echo "== 2. Tests Odoo (Python)"
-MODULES=$(cd "$ODOO" && ls -d biodoo_attendance/*/ biodoo_payroll_dz/*/ | while read d; do
+MODULES=$(cd "$ODOO" && ls -d biodoo_attendance/*/ biodoo_payroll_dz/*/ biodoo_controle_acces/*/ 2>/dev/null | while read d; do
   m=$(basename "$d"); [ -f "$d/__manifest__.py" ] || continue
   case "$m" in payroll|web_enterprise|web_map|ai|ai_fields) continue;; esac
   [ -d "$d/tests" ] && printf "/%s," "$m"; done)
 LOG=/tmp/biodoo_odoo_tests.log
 ( cd "$ODOO" && .venv/bin/python odoo-bin -c odoo.conf \
-    --addons-path=addons,biodoo_attendance,biodoo_payroll_dz -d "$DB" --db-filter="^$DB\$" \
+    --addons-path=addons,biodoo_attendance,biodoo_payroll_dz,biodoo_controle_acces -d "$DB" --db-filter="^$DB\$" \
     --http-port 8199 --gevent-port 8198 --max-cron-threads=0 \
     --test-tags "${MODULES%,}" --stop-after-init ) > "$LOG" 2>&1
 SUMMARY=$(grep -E "of [0-9]+ tests" "$LOG" | tail -1 | sed 's/.*INFO [^:]*: //')
