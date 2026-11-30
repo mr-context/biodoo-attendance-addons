@@ -29,12 +29,21 @@ class ZktecoAcHandler(models.AbstractModel):
 
     _nats_subjects = [
         'zkteco.ac.device.>',
+        'zkteco.ac.presence.>',
     ]
 
     @api.model
     def handle_nats_event(self, subject: str, payload: dict):
         if '.device.' in subject:
             self._process_device_event(subject, payload)
+        elif '.presence.' in subject:
+            self._process_presence(subject, payload)
+
+    @api.model
+    def _process_presence(self, subject: str, payload: dict):
+        sn = (payload.get('SerialNumber') or subject.rsplit('.', 1)[-1] or '').strip()
+        if sn:
+            self.env['zkteco.device']._apply_presence(sn, bool(payload.get('Online')), payload.get('At'))
 
     @api.model
     def _process_device_event(self, subject: str, payload: dict):

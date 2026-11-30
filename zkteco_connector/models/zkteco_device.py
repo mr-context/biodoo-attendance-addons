@@ -823,6 +823,50 @@ class ZktecoDevice(models.Model):
 
         return device
 
+    # ── présence annoncée par le bridge ───────────────────────────
+
+    @api.model
+    def _apply_presence(self, serial_number, online, at=None):
+        """Présence décidée par le bridge (sujet zkteco.<ta|ac>.presence.<sn>) :
+        il voit chaque contact à la seconde et annonce « hors ligne » après un
+        silence (20 s pour l'accès, 60 s pour une pointeuse), « en ligne » dès le
+        retour. L'état bascule ici aussitôt ; le cron hors ligne reste le filet
+        de sécurité quand le bridge lui-même est arrêté.
+
+        at : instant du contact annoncé (RFC 3339, UTC). Une annonce « hors
+        ligne » plus ancienne qu'un contact déjà enregistré est ignorée."""
+        device = self.sudo().search([('serial_number', '=', serial_number)], limit=1)
+        if not device or device.state not in ('approved', 'offline'):
+            return device  # inconnu, en attente ou rejeté : rien à basculer
+        quand = fields.Datetime.now()
+        if at:
+            try:
+                from datetime import datetime, timezone
+                dt = datetime.fromisoformat(str(at).replace('Z', '+00:00'))
+                quand = dt.astimezone(timezone.utc).replace(tzinfo=None) if dt.tzinfo else dt
+            except (TypeError, ValueError):
+                pass
+        if online:
+            vals = {}
+            if device.state == 'offline':
+                vals['state'] = 'approved'
+            if not device.last_seen or quand > device.last_seen:
+                vals['last_seen'] = quand
+            if vals:
+                device.write(vals)
+            if vals.get('state'):
+                device._notify_status_change()
+                device._close_offline_alert()
+        elif device.state == 'approved':
+            # last_seen est noté au traitement (avec un anti-rebond) : on tolère
+            # cet écart avant de conclure qu'un contact plus récent est arrivé.
+            marge = timedelta(seconds=LAST_SEEN_DEBOUNCE_SECONDS + 15)
+            if not device.last_seen or device.last_seen <= quand + marge:
+                device.write({'state': 'offline'})
+                _logger.info(f"[zkteco] offline (bridge): {serial_number}")
+                device._notify_status_change()
+        return device
+
     # ── offline cron ──────────────────────────────────────────────
 
     @api.model

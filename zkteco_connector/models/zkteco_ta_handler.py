@@ -59,12 +59,14 @@ class ZktecoTaHandler(models.AbstractModel):
         'zkteco.ta.biodata.>',
         'zkteco.ta.cmdresult.>',
         'zkteco.ta.errorlog.>',
+        'zkteco.ta.presence.>',
     ]
 
     @api.model
     def handle_nats_event(self, subject: str, payload: dict):
         try:
-            if 'attphoto'   in subject: self._process_attphoto(subject, payload)
+            if '.presence.' in subject: self._process_presence(subject, payload)
+            elif 'attphoto'   in subject: self._process_attphoto(subject, payload)
             elif 'attendance'  in subject: self._process_attendance(subject, payload)
             elif 'device'      in subject: self._process_device_event(subject, payload)
             elif 'userinfo'    in subject: self._process_userinfo(subject, payload)
@@ -102,6 +104,13 @@ class ZktecoTaHandler(models.AbstractModel):
             raise
 
     # ── device heartbeat ──────────────────────────────────────────
+
+    @api.model
+    def _process_presence(self, subject: str, payload: dict):
+        """Présence annoncée par le bridge (en ligne / hors ligne, à la seconde)."""
+        sn = (payload.get('SerialNumber') or subject.rsplit('.', 1)[-1] or '').strip()
+        if sn:
+            self.env['zkteco.device']._apply_presence(sn, bool(payload.get('Online')), payload.get('At'))
 
     @api.model
     def _process_device_event(self, subject: str, payload: dict):
