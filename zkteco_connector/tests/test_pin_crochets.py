@@ -42,3 +42,19 @@ class TestPinCrochets(TransactionCase):
         attendu = self.env['hr.employee']._next_zkteco_pin()
         emp = self.env['hr.employee'].create({'name': 'Crochet PIN'})
         self.assertEqual(emp.zkteco_pin, attendu)
+
+    def test_lot_sans_plafond_pins_consecutifs(self):
+        premier = int(self.env['hr.employee']._next_zkteco_pin())
+        emps = self.env['hr.employee'].create(
+            [{'name': 'Lot %d' % i} for i in range(3)])
+        self.assertEqual([int(p) for p in emps.mapped('zkteco_pin')],
+                         [premier, premier + 1, premier + 2])
+
+    def test_lot_franchit_le_plafond(self):
+        Emp = type(self.env['hr.employee'])
+        base = int(self.env['hr.employee']._next_zkteco_pin())
+        # plafond juste au-dessus : seuls base et base+1 tiennent, le 3e déborde
+        with mock.patch.object(Emp, '_zkteco_pin_upper_bound', lambda s: base + 2), \
+             self.assertRaises(UserError):
+            self.env['hr.employee'].create(
+                [{'name': 'Plafond %d' % i} for i in range(3)])

@@ -287,7 +287,7 @@ class HrEmployee(models.Model):
         used = self._zkteco_pins_in_use()
         if plafond is not None:
             used = {p for p in used if p < plafond}
-        suivant = max(used) + 1
+        suivant = max(used, default=0) + 1
         if plafond is not None and suivant >= plafond:
             raise UserError(_("Plus aucun PIN libre sous %s.", plafond))
         return str(suivant)
@@ -302,11 +302,14 @@ class HrEmployee(models.Model):
         # ou par « À rattacher à un employé » quand la pointeuse envoie ses badges.
         if self.env.context.get('import_file'):
             return super().create(vals_list)
+        plafond = self._zkteco_pin_upper_bound()  # calculé une seule fois
         for vals in vals_list:
             if not vals.get('zkteco_pin'):
                 # incrémente dans le lot pour éviter les collisions multi-create
                 reserved = (int(self._next_zkteco_pin()) if reserved is None
                             else reserved + 1)
+                if plafond is not None and reserved >= plafond:
+                    raise UserError(_("Plus aucun PIN libre sous %s.", plafond))
                 vals['zkteco_pin'] = str(reserved)
         return super().create(vals_list)
 
