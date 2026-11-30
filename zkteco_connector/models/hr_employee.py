@@ -2,7 +2,8 @@
 import base64
 import binascii
 import logging
-from odoo import models, fields, api
+from odoo import _, api, fields, models
+from odoo.exceptions import UserError
 
 _logger = logging.getLogger(__name__)
 
@@ -255,14 +256,9 @@ class HrEmployee(models.Model):
     # ── attribution du PIN canonique (modèle BioTime : Odoo = maître) ──
 
     @api.model
-    def _next_zkteco_pin(self):
-        """Retourne le prochain PIN libre = max(PINs employés ∪ PINs sas) + 1.
-
-        On considère À LA FOIS les zkteco_pin déjà attribués aux employés ET tous
-        les zkteco.device.user.pin remontés des pointeuses (le sas contient déjà
-        tous les PIN existant physiquement sur les devices). Garantit un empcode
-        libre PARTOUT sans interroger les pointeuses en direct.
-        """
+    def _zkteco_pins_in_use(self):
+        """PIN déjà pris : employés ∪ sas (zkteco.device.user). Crochet : un
+        module privé (contrôle d'accès) y ajoute les PIN de ses contacts."""
         used = {0}
         self.env.cr.execute(
             "SELECT zkteco_pin FROM hr_employee WHERE zkteco_pin ~ '^[0-9]+$'")
@@ -270,7 +266,31 @@ class HrEmployee(models.Model):
         for p in self.env['zkteco.device.user'].sudo().search([]).mapped('pin'):
             if p and str(p).isdigit():
                 used.add(int(p))
-        return str(max(used) + 1)
+        return used
+
+    @api.model
+    def _zkteco_pin_upper_bound(self):
+        """Plafond exclusif des PIN attribués (None = aucun). Crochet : le
+        contrôle d'accès réserve au-dessus une plage de PIN jetables (tickets)."""
+        return None
+
+    @api.model
+    def _next_zkteco_pin(self):
+        """Retourne le prochain PIN libre = max(PIN utilisés sous le plafond) + 1.
+
+        On considère À LA FOIS les zkteco_pin déjà attribués aux employés ET tous
+        les zkteco.device.user.pin remontés des pointeuses (le sas contient déjà
+        tous les PIN existant physiquement sur les devices). Garantit un empcode
+        libre PARTOUT sans interroger les pointeuses en direct.
+        """
+        plafond = self._zkteco_pin_upper_bound()
+        used = self._zkteco_pins_in_use()
+        if plafond is not None:
+            used = {p for p in used if p < plafond}
+        suivant = max(used) + 1
+        if plafond is not None and suivant >= plafond:
+            raise UserError(_("Plus aucun PIN libre sous %s.", plafond))
+        return str(suivant)
 
     @api.model_create_multi
     def create(self, vals_list):
