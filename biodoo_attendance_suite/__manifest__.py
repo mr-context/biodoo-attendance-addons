@@ -1,6 +1,6 @@
 {
     "name": "BioDoo Attendance Suite",
-    "version": "19.0.1.8.1",
+    "version": "19.0.1.8.2",
     "category": "Human Resources/Attendances",
     "summary": "Méta-module : installe le produit Présence/Pointage ZKTeco (sans paie)",
     "description": """
