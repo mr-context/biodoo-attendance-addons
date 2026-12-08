@@ -36,6 +36,12 @@ class FaceAttendancePortal(CustomerPortal):
 
     def _prepare_home_portal_values(self, counters):
         values = super()._prepare_home_portal_values(counters)
+        if counters:
+            # Appel de /my/counters : le JS du portail cherche une case
+            # [data-placeholder_count] pour CHAQUE clé renvoyée ; ces valeurs ne
+            # sont pas des compteurs, elles ne servent qu'au rendu de /my/home
+            # (appelé avec counters=[]).
+            return values
         employee = request.env['hr.employee'].sudo().search(
             [('user_id', '=', request.env.user.id)], limit=1
         )
