@@ -33,6 +33,10 @@ _MAX_NATS_TRIES = 5
 # {model_name: [subject, ...]}
 _handler_registry: dict[str, list[str]] = {}
 _registry_lock = threading.Lock()
+# Questions avec réponse (requête-réponse NATS hors JetStream) : sujet → (modèle,
+# méthode). Un seul worker répond (groupe « odoo-responders »).
+_responder_registry: dict[str, tuple[str, str]] = {}
+RESPONDER_QUEUE = 'odoo-responders'
 
 
 def nats_subject_matches(pattern: str, subject: str) -> bool:
@@ -108,6 +112,18 @@ def register_handler_subject(model_name: str, subjects: list[str]) -> None:
             svc.register_handler(subject, model_name)
 
 
+def register_responder(subject: str, model_name: str, method: str) -> None:
+    """Répond aux requêtes NATS sur `subject` par env[model_name].<method>(subject, payload),
+    qui rend un dict (envoyé en JSON). Pour une question dont quelqu'un attend la réponse
+    (terminal devant une personne) : la méthode doit être rapide."""
+    with _registry_lock:
+        _responder_registry[subject] = (model_name, method)
+    _logger.info(f"NATS responder: {subject} → {model_name}.{method}")
+    svc = get_service()
+    if svc and svc.is_running:
+        svc.register_responder(subject)
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 
 
@@ -146,6 +162,7 @@ class NatsService:
         # second et chaque message est traité deux fois.
         self._subs: dict[str, object] = {}
         self._subscribing: set[str] = set()   # garde contre deux _subscribe concurrents
+        self._responders: dict[str, object] = {}  # sujet → abonnement du répondeur
 
         self._stats: dict[str, dict] = {}
         self._stat_lock = threading.Lock()
@@ -186,6 +203,52 @@ class NatsService:
             _logger.info(f"NATS replay triggered for '{subject}'")
 
         asyncio.run_coroutine_threadsafe(_do_replay(), self._loop)
+
+    def register_responder(self, subject: str) -> None:
+        if self._running and self._loop:
+            asyncio.run_coroutine_threadsafe(self._subscribe_responder(subject), self._loop)
+
+    async def _subscribe_responder(self, subject: str) -> None:
+        if subject in self._responders or not self._nc or self._nc.is_closed:
+            return
+        self._responders[subject] = await self._nc.subscribe(
+            subject, queue=RESPONDER_QUEUE, cb=self._on_request)
+        _logger.info(f"NATS responder subscribed: {subject}")
+
+    async def _on_request(self, msg) -> None:
+        loop = asyncio.get_event_loop()
+        reply = await loop.run_in_executor(None, self._answer, msg.subject, msg.data)
+        if msg.reply:
+            await msg.respond(json.dumps(reply).encode())
+
+    def _answer(self, subject: str, data: bytes) -> dict:
+        """Exécute la méthode du répondeur dans sa propre transaction ; toute erreur
+        rend {'error': …} (l'appelant traite l'absence de réponse utile)."""
+        with _registry_lock:
+            cible = _responder_registry.get(subject)
+        if not cible:
+            return {'error': 'no responder'}
+        model_name, method = cible
+        try:
+            payload = json.loads(data.decode() or '{}')
+        except (ValueError, UnicodeDecodeError):
+            return {'error': 'invalid json'}
+        from odoo import api, SUPERUSER_ID
+        for tryno in range(1, _MAX_NATS_TRIES + 1):
+            try:
+                with self._registry.cursor() as cr:
+                    env = api.Environment(cr, SUPERUSER_ID, {})
+                    reply = getattr(env[model_name], method)(subject, payload)
+                    cr.commit()
+                    return reply if isinstance(reply, dict) else {'error': 'invalid reply'}
+            except _PG_RETRY_ERRORS:
+                if tryno >= _MAX_NATS_TRIES:
+                    return {'error': 'concurrency'}
+                time.sleep(random.uniform(0.0, 0.05 * tryno))
+            except Exception as exc:  # biodoo: except-ok la question attend une réponse ; erreur journalisée et rendue
+                _logger.error(f"NATS responder [{model_name}.{method}@{subject}]: {exc}", exc_info=True)
+                return {'error': str(exc)[:200]}
+        return {'error': 'unreachable'}
 
     def register_handler(self, subject: str, model_name: str) -> None:
         with self._lock:
@@ -382,6 +445,13 @@ class NatsService:
                 # worker répond à chaque sonde.
                 from . import probe
                 await self._nc.subscribe(probe.SUBJECT, queue='odoo-probe', cb=self._on_probe)
+
+                # Questions avec réponse déclarées par les modules (_nats_responders).
+                self._responders.clear()
+                with _registry_lock:
+                    questions = list(_responder_registry)
+                for subject in questions:
+                    await self._subscribe_responder(subject)
 
                 with self._lock:
                     subjects = list(self._handlers.keys())

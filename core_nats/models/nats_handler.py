@@ -35,6 +35,12 @@ class NatsHandler(models.AbstractModel):
     # au lieu d'être rejoué indéfiniment.
     _nats_schema: dict = {}
 
+    # Questions avec réponse : {sujet: nom de méthode}. La méthode reçoit
+    # (subject, payload) et rend un dict, envoyé en réponse (requête-réponse NATS,
+    # hors JetStream). Exemple : biodoo_access décide d'un passage demandé par un
+    # terminal en identification à distance.
+    _nats_responders: dict = {}
+
     @api.model
     def _nats_validate(self, subject: str, payload) -> str | None:
         """→ None si le message est exploitable, sinon la raison du refus."""
@@ -56,10 +62,12 @@ class NatsHandler(models.AbstractModel):
         super()._register_hook()
         if self._name == 'nats.handler':
             return
+        from odoo.addons.core_nats.services.nats_service import register_handler_subject, register_responder
+        for subject, method in (getattr(self, '_nats_responders', None) or {}).items():
+            register_responder(subject, self._name, method)
         subjects = getattr(self, '_nats_subjects', [])
         if not subjects:
             return
-        from odoo.addons.core_nats.services.nats_service import register_handler_subject
         register_handler_subject(self._name, subjects)
 
     @api.model
