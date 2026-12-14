@@ -37,6 +37,7 @@ automatiquement les dépendances.
         # Connecteur ZKTeco (bridge NATS)
         "core_nats",
         "zkteco_connector",
+        "biodoo_methodes",
         # Backend
         "web_enterprise",
     ],

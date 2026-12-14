@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Kanban des employés : colonne des méthodes d'identification, à droite. -->
+    <record id="hr_kanban_view_employees_methodes" model="ir.ui.view">
+        <field name="name">hr.employee.kanban.methodes</field>
+        <field name="model">hr.employee</field>
+        <field name="inherit_id" ref="hr.hr_kanban_view_employees"/>
+        <field name="arch" type="xml">
+            <xpath expr="//t[@t-name='card']/main" position="after">
+                <aside class="o_biodoo_methodes_col">
+                    <field name="biodoo_methodes" widget="biodoo_methodes"/>
+                </aside>
+            </xpath>
+        </field>
+    </record>
+</odoo>

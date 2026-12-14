@@ -1,0 +1,76 @@
+.o_biodoo_methodes {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 4px;
+
+    &.o_biodoo_methodes_h {
+        flex-direction: row;
+        flex-wrap: wrap;
+        padding: 0;
+    }
+}
+
+.o_biodoo_methode_bloc {
+    position: relative;
+}
+
+.o_biodoo_methode {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: $o-gray-100;
+    color: $o-gray-500;
+    font-size: 14px;
+    cursor: default;
+
+    .o_biodoo_methode_point {
+        position: absolute;
+        right: -1px;
+        bottom: -1px;
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        border: 2px solid $o-view-background-color;
+        background: $o-gray-400;
+    }
+
+    &.o_biodoo_methode_cliquable {
+        cursor: pointer;
+        &:hover { box-shadow: 0 0 0 2px $o-action; color: $o-action; }
+    }
+    &.o_biodoo_methode_green {
+        color: $o-gray-800;
+        .o_biodoo_methode_point { background: $success; }
+    }
+    &.o_biodoo_methode_orange {
+        color: $o-gray-800;
+        .o_biodoo_methode_point { background: $warning; }
+    }
+    &.o_biodoo_methode_grey { opacity: .6; }
+}
+
+.o_biodoo_methode_menu {
+    position: absolute;
+    top: 0;
+    right: calc(100% + 6px);
+    z-index: 20;
+    min-width: 14rem;
+}
+
+// Kanban des employés : la colonne à droite de la carte.
+.o_hr_employee_kanban .o_biodoo_methodes_col {
+    flex: none;
+    display: flex;
+    align-items: center;
+    margin-left: auto;
+    padding-left: .4rem;
+    border-left: 1px solid $o-gray-200;
+}

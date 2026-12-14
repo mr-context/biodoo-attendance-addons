@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="biodoo_methodes.Methodes">
+        <div class="o_biodoo_methodes" t-att-class="{'o_biodoo_methodes_h': props.horizontal}" t-ref="racine"
+             t-on-click.stop="() => {}">
+            <div t-foreach="methodes" t-as="m" t-key="m.cle" class="o_biodoo_methode_bloc">
+                <button type="button" t-attf-class="o_biodoo_methode o_biodoo_methode_{{m.state}}"
+                        t-att-class="{'o_biodoo_methode_cliquable': m.actions.length}"
+                        t-att-title="m.titre" t-att-aria-label="m.titre" t-on-click="(ev) => this.clic(m, ev)">
+                    <i t-attf-class="fa {{m.icon}}" aria-hidden="true"/>
+                    <span class="o_biodoo_methode_point"/>
+                </button>
+                <div t-if="state.menu === m.cle" class="o_biodoo_methode_menu dropdown-menu show">
+                    <div class="dropdown-header" t-esc="m.label"/>
+                    <button t-foreach="m.actions" t-as="a" t-key="a.id" type="button" class="dropdown-item"
+                            t-on-click.stop="() => this.lancer(m, a)">
+                        <i t-if="a.icon" t-attf-class="fa fa-fw me-2 {{a.icon}}" aria-hidden="true"/>
+                        <t t-esc="a.label"/>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </t>
+</templates>
