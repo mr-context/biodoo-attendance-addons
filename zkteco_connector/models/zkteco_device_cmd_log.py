@@ -19,6 +19,7 @@ class ZktecoDeviceCmdLog(models.Model):
     is_error      = fields.Boolean(string='Erreur', compute='_compute_is_error', store=True)
     # F-1 : motif d'échec remonté par le device via ERRORLOG (code hex Annexe 9 +
     # message), corrélé par bridge_cmd_id. Ex. "D01E0001 face detection failed".
+    # PAS SÛR : error_detail est écrit mais affiché nulle part (vérifié le 25/12/2026). Sans effet ; à afficher plutôt ?
     error_detail  = fields.Char(string='Détail erreur', readonly=True,
                                 help='Code + message ERRORLOG remontés par le device (Annexe 9)')
 
@@ -35,6 +36,7 @@ class ZktecoDeviceCmdLog(models.Model):
                                help='UUID de corrélation entre Odoo et le bridge')
     requested_by = fields.Many2one('res.users', string='Demandé par', readonly=True, ondelete='set null')
     requested_at = fields.Datetime(string='Demandée le', readonly=True)
+    # PAS SÛR : published_at est écrit mais jamais lu ni affiché (vérifié le 25/12/2026). Sans effet ; à supprimer ?
     published_at = fields.Datetime(string='Publiée le', readonly=True)
     result_at    = fields.Datetime(string='Résultat le', readonly=True)
     create_date  = fields.Datetime(string='Date', readonly=True)

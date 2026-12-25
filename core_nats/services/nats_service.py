@@ -292,6 +292,7 @@ class NatsService:
                 if isinstance(payload, dict) else payload.encode())
         asyncio.run_coroutine_threadsafe(self._publish(subject, data), self._loop)
 
+    # PAS SÛR : publish_js n'est jamais appelé, publish_js_sync l'a remplacé (vérifié le 25/12/2026). Sans effet ; à supprimer ?
     def publish_js(self, subject: str, payload: dict | str) -> None:
         """JetStream publish — server-acknowledged, persisted in stream. Fire-and-forget."""
         if not self._running or not self._loop or not self._js:

@@ -48,6 +48,7 @@ class ZktecoDeviceAttlog(models.Model):
     status      = fields.Integer(help='0=In 1=Out 2=Break Out 3=Break In 4=OT In 5=OT Out 255=sans touche')
     # Touche envoyée par la pointeuse, JAMAIS modifiée = piste d'audit légale.
     original_status = fields.Integer(string="Touche d'origine (code)", readonly=True)
+    # PAS SÛR : status_label n'est affiché nulle part (vérifié le 25/12/2026). Sans effet ; à supprimer ?
     status_label = fields.Char(string='Touche (lib.)', compute='_compute_status_label')
     # Ce dont le chargé de pointage a besoin pour lire un pointage brut (et
     # repérer une carte prêtée : une CARTE quelques secondes après une empreinte,
