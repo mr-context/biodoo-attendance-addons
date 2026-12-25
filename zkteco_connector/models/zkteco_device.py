@@ -983,6 +983,7 @@ class ZktecoDevice(models.Model):
             'disque_bas': _('Serveur de pointage : disque presque plein'),
             'bus_bloque': _('Serveur de pointage : transmission bloquée'),
             'mis_de_cote': _('Serveur de pointage : pointages à rejouer'),
+            'pointage_illisible': _('Pointages illisibles reçus de la pointeuse'),
             'adresse_double': _('Numéro de série utilisé à deux adresses'),
         }
         if alerte.get('sn'):

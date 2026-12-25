@@ -58,25 +58,47 @@
                     La pointeuse oubliera tous ses pointages. Ceux qu'Odoo n'a pas reçus seront perdus.
                 </div>
 
+                <field name="compte_connu" invisible="1"/>
                 <group string="Pointeuse">
                     <field name="device_serial" string="N° Série"/>
                     <field name="pointages_device" string="Pointages dans la pointeuse"/>
-                    <field name="pointages_odoo" string="Pointages reçus par Odoo"/>
+                    <field name="pointages_odoo" string="Reçus par Odoo depuis le dernier effacement"/>
                 </group>
 
                 <group string="1. Relire les pointages">
                     <field name="relecture_le" string="Relus le" invisible="not relecture_le"/>
                     <div colspan="2" invisible="relecture_le">
                         <p class="text-muted">
-                            Odoo doit d'abord relire les 30 derniers jours. Une fois la commande « OK »
-                            (onglet des commandes), rouvrez cette fenêtre.
+                            La pointeuse doit d'abord renvoyer ses 30 derniers jours et son compte. Une fois les
+                            deux commandes « OK » (onglet des commandes), rouvrez cette fenêtre.
                         </p>
                         <button name="action_relire_pointages" type="object" class="btn-primary"
                                 string="Relire les pointages"/>
                     </div>
                 </group>
 
-                <group string="2. Confirmer" invisible="not relecture_le">
+                <group string="2. Vérifier" invisible="not relecture_le or (compte_connu and not manquants)">
+                    <div colspan="2">
+                        <p invisible="not compte_connu" class="text-danger">
+                            Il manque <field name="manquants" class="oe_inline"/> pointage(s) dans Odoo. S'ils viennent
+                            d'être relus, attendez qu'Odoo les ait traités et rouvrez cette fenêtre. Sinon, relisez
+                            tout l'historique : cela peut durer longtemps.
+                        </p>
+                        <p invisible="compte_connu" class="text-danger">
+                            La pointeuse n'a pas dit combien de pointages elle contient : impossible de vérifier
+                            qu'Odoo les a tous.
+                        </p>
+                        <button name="action_relire_tout" type="object" class="btn-secondary"
+                                string="Relire tout l'historique"/>
+                    </div>
+                    <div colspan="2">
+                        <field name="accepte_perte" class="oe_inline"/>
+                        <label for="accepte_perte" string="Effacer quand même : les pointages manquants seront perdus"/>
+                    </div>
+                </group>
+
+                <group string="Confirmer"
+                       invisible="not relecture_le or ((manquants or not compte_connu) and not accepte_perte)">
                     <field name="confirmation" string="N° Série"
                            placeholder="Saisir le N° Série exact pour activer le bouton"/>
                 </group>
@@ -84,7 +106,7 @@
                 <footer>
                     <button name="action_effacer_pointages" type="object" class="btn-danger"
                             string="Effacer les pointages"
-                            invisible="not relecture_le or not is_confirmed"/>
+                            invisible="not relecture_le or not is_confirmed or ((manquants or not compte_connu) and not accepte_perte)"/>
                     <button class="btn-secondary" special="cancel" string="Annuler"/>
                 </footer>
             </form>
