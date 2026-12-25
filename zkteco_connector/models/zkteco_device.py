@@ -44,6 +44,13 @@ OFFLINE_ALERT_MINUTES = 30
 # the same row under REPEATABLE READ.
 LAST_SEEN_DEBOUNCE_SECONDS = 30
 
+# Fenêtre des pointages redemandés aux pointeuses après un redémarrage du bridge.
+# C'est aussi celle du filet _cron_resolve_recent, qui recalcule ces journées
+# toutes les 15 min : les deux doivent rester égales.
+RATTRAPAGE_JOURS = 3
+# Dernier démarrage du bridge pour lequel le rattrapage a été demandé.
+_ICP_DEMARRAGE_BRIDGE = 'zkteco_connector.bridge_started_at'
+
 # Integer-typed device fields (parsed from the ADMS info map).
 _INT_FIELDS = frozenset({
     'user_count', 'fp_count', 'face_count', 'admin_count',
@@ -431,15 +438,18 @@ class ZktecoDevice(models.Model):
     def action_query_attlog(self):
         """QUERY_ATTLOG — demande au device de renvoyer ses pointages sur les 30 derniers jours."""
         self.ensure_one()
-        from datetime import timedelta
-        # La pointeuse raisonne en heure locale : la plage est exprimée dans
-        # son fuseau, pas dans celui du serveur.
+        self._send_command(self._cmd_query_attlog(30))
+        return self._notif('Pointages demandés', f'{self.display_name} va renvoyer ses pointages des 30 derniers jours.')
+
+    def _cmd_query_attlog(self, jours):
+        """Commande « renvoie tes pointages des N derniers jours ». La pointeuse
+        raisonne en heure locale : la plage est exprimée dans son fuseau, pas
+        dans celui du serveur."""
+        self.ensure_one()
         tz = pytz.timezone(self.device_timezone or 'UTC')
         now = pytz.utc.localize(fields.Datetime.now()).astimezone(tz).replace(tzinfo=None)
-        start = (now - timedelta(days=30)).strftime('%Y-%m-%dT%H:%M:%S')
-        end   = now.strftime('%Y-%m-%dT%H:%M:%S')
-        self._send_command(f'QUERY_ATTLOG START={start} END={end}')
-        return self._notif('Pointages demandés', f'{self.display_name} va renvoyer ses pointages des 30 derniers jours.')
+        start = (now - timedelta(days=jours)).strftime('%Y-%m-%dT%H:%M:%S')
+        return f"QUERY_ATTLOG START={start} END={now.strftime('%Y-%m-%dT%H:%M:%S')}"
 
     def action_clear_logs(self):
         """CLEAR LOG — efface les logs de pointage sur le device."""
@@ -464,9 +474,12 @@ class ZktecoDevice(models.Model):
                 d.device_time_preview = ''
 
     def write(self, vals):
+        fuseau_change = (self.filtered(lambda d: d.device_timezone != vals['device_timezone'])
+                         if 'device_timezone' in vals else self.browse())
         res = super().write(vals)
         if 'device_timezone' in vals:
             self._push_device_timezone()
+            fuseau_change._noter_changement_fuseau()
         if {'latitude', 'longitude', 'location_address', 'custom_name'} & set(vals):
             self._sync_map_partner()
         return res
@@ -524,6 +537,20 @@ class ZktecoDevice(models.Model):
             'Fuseau appliqué',
             "%s : fuseau %s vérifié côté bridge (%s) — redémarrage envoyé." % (
                 self.display_name, self.device_timezone, self.device_time_preview))
+
+    def _noter_changement_fuseau(self):
+        """Trace le changement de fuseau dans le journal des commandes : les
+        pointages déjà reçus ont été lus dans l'ancien fuseau (voir
+        _rattrapage_possible). Ligne close d'office : la pointeuse ne répond rien."""
+        now = fields.Datetime.now()
+        self.env['zkteco.device.cmd.log'].sudo().create([{
+            'device_id':    d.id,
+            'cmd':          f"SET_TZ TZ={d.device_timezone or ''}",
+            'state':        'ok',
+            'requested_by': self.env.uid,
+            'requested_at': now,
+            'result_at':    now,
+        } for d in self if d.device_kind == 'ta'])
 
     def _push_device_timezone(self):
         """F-8 — pousse le fuseau de chaque device au bridge (SET_TZ).
@@ -874,6 +901,7 @@ class ZktecoDevice(models.Model):
         """Rafraîchit le cache de l'expiration de la licence biodoo (ICP
         'biodoo.license_expiration') depuis le bridge, pour que « Paramètres →
         À propos » affiche la vraie date sans dépendre de l'ouverture du dashboard.
+        Le même statut dit si le bridge a redémarré (_rattraper_apres_redemarrage).
         Silencieux si NATS/bridge indisponible (garde la dernière valeur connue)."""
         from odoo.addons.core_nats.services.nats_service import get_service
         svc = get_service()
@@ -889,6 +917,61 @@ class ZktecoDevice(models.Model):
                 'biodoo.license_expiration', dt.strftime('%Y-%m-%d %H:%M:%S'))
         except (ValueError, TypeError):
             pass
+        self._rattraper_apres_redemarrage(status.get('started_at'))
+
+    # ── rattrapage après un redémarrage du bridge ─────────────────
+
+    @api.model
+    def _rattraper_apres_redemarrage(self, started_at):
+        """Le bridge a redémarré depuis la dernière fois : redemander aux
+        pointeuses leurs pointages récents.
+
+        Un arrêt brutal (coupure de courant) peut lui faire perdre des pointages
+        qu'il venait d'acquitter ; la pointeuse les a encore. L'heure de démarrage
+        est lue dans son statut, toutes les 15 min : l'annonce bridge.online n'est
+        pas conservée, Odoo la manque s'il démarre après le bridge.
+
+        Une demande par démarrage. Au premier contact, on note seulement. Bridge
+        antérieur (pas de started_at) : rien."""
+        if not started_at:
+            return
+        ICP = self.env['ir.config_parameter'].sudo()
+        connu = ICP.get_param(_ICP_DEMARRAGE_BRIDGE)
+        if connu == started_at:
+            return
+        try:
+            with self.env.cr.savepoint():
+                # Noté AVANT l'envoi : si la tâche et l'annonce arrivent en même
+                # temps, la seconde échoue ici et ne redemande rien.
+                ICP.set_param(_ICP_DEMARRAGE_BRIDGE, started_at)
+                ICP.flush_model()
+                if connu:
+                    self.sudo().search([
+                        ('device_kind', '=', 'ta'), ('state', 'in', ('approved', 'offline')),
+                    ])._redemander_pointages_recents()
+        except Exception:   # biodoo: except-ok la réconciliation des créneaux prime ; journalisé, retenté dans 15 min
+            _logger.exception("[zkteco] rattrapage après redémarrage du bridge impossible")
+
+    def _redemander_pointages_recents(self):
+        demandees = self.filtered(lambda d: d._rattrapage_possible())
+        for d in demandees:
+            d._send_command(d._cmd_query_attlog(RATTRAPAGE_JOURS), soft=True)
+        _logger.info("[zkteco] bridge redémarré : %d jours de pointages redemandés à %d pointeuse(s)",
+                     RATTRAPAGE_JOURS, len(demandees))
+        if self - demandees:
+            _logger.warning("[zkteco] rattrapage automatique écarté (fuseau absent ou modifié récemment) : %s",
+                            ', '.join((self - demandees).mapped('serial_number')))
+
+    def _rattrapage_possible(self):
+        """Faux si le fuseau est absent ou vient de changer : les pointages relus
+        seraient convertis autrement que la première fois, donc décalés, donc en
+        double. Un jour de marge : le bridge peut apprendre le fuseau plus tard."""
+        self.ensure_one()
+        if not self.device_timezone:
+            return False
+        limite = fields.Datetime.now() - timedelta(days=RATTRAPAGE_JOURS + 1)
+        return not self.env['zkteco.device.cmd.log'].sudo().search_count([
+            ('device_id', '=', self.id), ('cmd', '=like', 'SET_TZ %'), ('create_date', '>=', limite)], limit=1)
 
     def _cron_mark_offline(self):
         threshold = fields.Datetime.now() - timedelta(minutes=OFFLINE_THRESHOLD_MINUTES)

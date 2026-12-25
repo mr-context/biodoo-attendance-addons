@@ -7,6 +7,8 @@ import pytz
 
 from odoo import models, fields, api
 
+from .zkteco_device import RATTRAPAGE_JOURS
+
 _logger = logging.getLogger(__name__)
 
 # Fenêtre d'anti-rebond : plusieurs pointages d'un même employé dans cet
@@ -256,8 +258,17 @@ class ZktecoDeviceAttlog(models.Model):
             self.env['zkteco.device.user'].sudo()._upsert(serial_number, pin, '', 0, '')
             return
 
-        if log:
+        if log and not log._deja_traite_recemment():
             log._resolve_days_for_logs()
+
+    def _deja_traite_recemment(self):
+        """Pointage renvoyé par la pointeuse, déjà traité, dans la fenêtre que la
+        tâche _cron_resolve_recent recalcule toutes les 15 min : inutile de refaire
+        sa journée ici. Sans cela, un rattrapage (des milliers de doublons)
+        retarderait les pointages en direct. Un pointage nouveau est « pending »."""
+        self.ensure_one()
+        return self.state != 'pending' and self.timestamp >= (
+            fields.Datetime.now() - timedelta(days=RATTRAPAGE_JOURS))
 
     def _stage(self, device, pin, timestamp, status, verify_mode, employee=None):
         """Crée le pointage brut (avec dédup). Retourne le record (ou existant)."""
@@ -774,7 +785,7 @@ class ZktecoDeviceAttlog(models.Model):
     # ── cron : filet de sécurité (rejeu des journées récentes) ────────
 
     @api.model
-    def _cron_resolve_recent(self, days_back=3):
+    def _cron_resolve_recent(self, days_back=RATTRAPAGE_JOURS):
         """Re-résout les N derniers jours pour les employés ayant des bruts
         récents : rattrape les pointages tardifs, les changements de toggle,
         et nettoie les présences ouvertes périmées."""
