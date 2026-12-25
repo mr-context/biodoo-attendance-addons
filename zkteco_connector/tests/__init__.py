@@ -6,3 +6,5 @@ from . import test_terminal_acces
 from . import test_pin_crochets
 from . import test_presence
 from . import test_rattrapage_redemarrage
+from . import test_alertes_bridge
+from . import test_effacer_pointages

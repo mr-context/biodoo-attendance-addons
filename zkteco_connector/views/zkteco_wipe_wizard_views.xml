@@ -42,4 +42,53 @@
         </field>
     </record>
 
+    <!-- Même assistant, autre vue : effacer les pointages. Priorité basse : la vue par
+         défaut du modèle reste « Vider le device ». -->
+    <record id="view_zkteco_clear_logs_wizard_form" model="ir.ui.view">
+        <field name="name">zkteco.wipe.wizard.clear.logs.form</field>
+        <field name="model">zkteco.wipe.wizard</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <form string="Effacer les pointages de la pointeuse">
+                <field name="device_id" invisible="1"/>
+                <field name="is_confirmed" invisible="1"/>
+
+                <div class="alert alert-danger mb-3" role="alert">
+                    <strong>Action irréversible.</strong>
+                    La pointeuse oubliera tous ses pointages. Ceux qu'Odoo n'a pas reçus seront perdus.
+                </div>
+
+                <group string="Pointeuse">
+                    <field name="device_serial" string="N° Série"/>
+                    <field name="pointages_device" string="Pointages dans la pointeuse"/>
+                    <field name="pointages_odoo" string="Pointages reçus par Odoo"/>
+                </group>
+
+                <group string="1. Relire les pointages">
+                    <field name="relecture_le" string="Relus le" invisible="not relecture_le"/>
+                    <div colspan="2" invisible="relecture_le">
+                        <p class="text-muted">
+                            Odoo doit d'abord relire les 30 derniers jours. Une fois la commande « OK »
+                            (onglet des commandes), rouvrez cette fenêtre.
+                        </p>
+                        <button name="action_relire_pointages" type="object" class="btn-primary"
+                                string="Relire les pointages"/>
+                    </div>
+                </group>
+
+                <group string="2. Confirmer" invisible="not relecture_le">
+                    <field name="confirmation" string="N° Série"
+                           placeholder="Saisir le N° Série exact pour activer le bouton"/>
+                </group>
+
+                <footer>
+                    <button name="action_effacer_pointages" type="object" class="btn-danger"
+                            string="Effacer les pointages"
+                            invisible="not relecture_le or not is_confirmed"/>
+                    <button class="btn-secondary" special="cancel" string="Annuler"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
 </odoo>

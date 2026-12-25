@@ -33,6 +33,9 @@
                                         </span>
                                     </t>
                                 </span>
+                                <span t-if="state.bridge and (state.bridge.alertes || []).length" class="badge text-bg-danger">
+                                    <t t-esc="state.bridge.alertes.length"/> alerte(s)
+                                </span>
                                 <small class="text-muted">rafraîchi toutes les 30 s</small>
                             </span>
                         </div>
@@ -84,6 +87,16 @@
                                         <div t-if="lic.detail" class="mt-1 small text-muted">
                                             Motif transmis par le serveur : « <t t-esc="lic.detail"/> »
                                         </div>
+                                    </div>
+                                </div>
+
+                                <!-- Alertes du bridge (absentes d'un bridge antérieur). -->
+                                <div t-foreach="state.bridge.alertes || []" t-as="a" t-key="a.code + (a.sn || '')"
+                                     role="alert" class="alert alert-danger d-flex gap-3 align-items-start mb-3">
+                                    <i class="fa fa-exclamation-triangle fa-lg mt-1"/>
+                                    <div>
+                                        <div t-if="a.sn" class="fw-semibold">Pointeuse <t t-esc="a.sn"/></div>
+                                        <div t-esc="a.message"/>
                                     </div>
                                 </div>
 

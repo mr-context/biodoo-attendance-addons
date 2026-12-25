@@ -326,8 +326,8 @@
                                         <button name="action_clear_logs"
                                                 type="object"
                                                 class="btn btn-outline-danger btn-sm"
-                                                confirm="Effacer les logs de pointage du device ?">
-                                            <i class="fa fa-eraser me-1"/> Effacer logs
+                                                groups="base.group_system">
+                                            <i class="fa fa-eraser me-1"/> Effacer les pointages…
                                         </button>
                                         <button name="action_purge_commands"
                                                 type="object"

@@ -6,9 +6,11 @@ from datetime import timedelta
 
 import pytz
 
+from markupsafe import Markup
 from psycopg2 import IntegrityError
 
 from odoo import _, api, fields, models
+from odoo.exceptions import UserError
 
 _logger = logging.getLogger(__name__)
 
@@ -50,6 +52,8 @@ LAST_SEEN_DEBOUNCE_SECONDS = 30
 RATTRAPAGE_JOURS = 3
 # Dernier démarrage du bridge pour lequel le rattrapage a été demandé.
 _ICP_DEMARRAGE_BRIDGE = 'zkteco_connector.bridge_started_at'
+# Alertes du bridge déjà signalées : {« code|n° de série »: id de l'activité}.
+_ICP_ALERTES_BRIDGE = 'zkteco_connector.alertes_bridge'
 
 # Integer-typed device fields (parsed from the ADMS info map).
 _INT_FIELDS = frozenset({
@@ -452,10 +456,23 @@ class ZktecoDevice(models.Model):
         return f"QUERY_ATTLOG START={start} END={now.strftime('%Y-%m-%dT%H:%M:%S')}"
 
     def action_clear_logs(self):
-        """CLEAR LOG — efface les logs de pointage sur le device."""
+        """Ouvre l'assistant d'effacement des pointages : il exige une relecture
+        récente et le numéro de série (zkteco.wipe.wizard)."""
         self.ensure_one()
-        self._send_command('CLEAR LOG')
-        return self._notif('Logs effacés', f'{self.display_name} : logs supprimés du device.', 'warning')
+        vue = self.env.ref('zkteco_connector.view_zkteco_clear_logs_wizard_form', raise_if_not_found=False)
+        if not vue:
+            # Fichiers à jour, module pas encore : l'assistant s'ouvrirait sur
+            # « Vider le device », qui supprime les utilisateurs.
+            raise UserError(_("Mettez à jour le module ZKTeco avant d'effacer les pointages."))
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Effacer les pointages de la pointeuse'),
+            'res_model': 'zkteco.wipe.wizard',
+            'view_mode': 'form',
+            'views': [(vue.id, 'form')],
+            'target': 'new',
+            'context': {'default_device_id': self.id},
+        }
 
     # ── fuseau horaire (F-8) ──────────────────────────────────────
 
@@ -908,6 +925,8 @@ class ZktecoDevice(models.Model):
         if not svc or not svc.is_running:
             return
         status = svc.request_sync('zkteco.ta.bridge.status', b'', timeout=3.0)
+        if isinstance(status, dict):
+            self._traiter_alertes_bridge(status.get('alertes'))
         if not (isinstance(status, dict) and status.get('active') and status.get('expires_at')):
             return
         from datetime import datetime
@@ -918,6 +937,76 @@ class ZktecoDevice(models.Model):
         except (ValueError, TypeError):
             pass
         self._rattraper_apres_redemarrage(status.get('started_at'))
+
+    # ── alertes du bridge ─────────────────────────────────────────
+
+    @api.model
+    def _traiter_alertes_bridge(self, alertes):
+        """Une activité par problème signalé par le bridge (disque plein, numéro
+        de série utilisé à deux adresses…), close quand il ne le signale plus.
+
+        Bridge antérieur (pas de liste) : rien, et rien n'est clos."""
+        if not isinstance(alertes, list):
+            return
+        try:
+            with self.env.cr.savepoint():
+                self.sudo()._synchroniser_alertes_bridge(alertes)
+        except Exception:   # biodoo: except-ok la licence et le rattrapage priment ; journalisé, retenté dans 15 min
+            _logger.exception("[zkteco] alertes du bridge non traitées")
+
+    @api.model
+    def _synchroniser_alertes_bridge(self, alertes):
+        ICP = self.env['ir.config_parameter']
+        # Noter ce qui est déjà signalé : une activité marquée comme faite ne doit
+        # pas revenir tant que le bridge répète le même problème.
+        connues = json.loads(ICP.get_param(_ICP_ALERTES_BRIDGE) or '{}')
+        avant = dict(connues)
+        actuelles = {'%s|%s' % (a['code'], a.get('sn') or ''): a
+                     for a in alertes if isinstance(a, dict) and a.get('code')}
+        for cle, alerte in actuelles.items():
+            if cle not in connues:
+                activite = self._signaler_alerte_bridge(alerte)
+                if activite:
+                    connues[cle] = activite.id
+        for cle in set(connues) - set(actuelles):
+            activite = self.env['mail.activity'].browse(connues.pop(cle)).exists()
+            activite.filtered('active').action_feedback(feedback=_("Le problème a cessé."))
+        if connues != avant:
+            ICP.set_param(_ICP_ALERTES_BRIDGE, json.dumps(connues))
+
+    @api.model
+    def _signaler_alerte_bridge(self, alerte):
+        """Sur la pointeuse concernée ; à défaut (problème du serveur), sur la
+        première pointeuse en service : il faut une fiche pour porter l'activité."""
+        titres = {
+            'disque_plein': _('Serveur de pointage : disque plein'),
+            'disque_bas': _('Serveur de pointage : disque presque plein'),
+            'bus_bloque': _('Serveur de pointage : transmission bloquée'),
+            'mis_de_cote': _('Serveur de pointage : pointages à rejouer'),
+            'adresse_double': _('Numéro de série utilisé à deux adresses'),
+        }
+        if alerte.get('sn'):
+            device = self.search([('serial_number', '=', alerte['sn'])], limit=1)
+        else:
+            device = self.search([('state', 'in', ('approved', 'offline'))], order='id', limit=1)
+        if not device:
+            return self.env['mail.activity']
+        _logger.warning("[zkteco] alerte du bridge %s (%s) : %s",
+                        alerte['code'], alerte.get('sn') or 'serveur', alerte.get('message'))
+        return device.activity_schedule(
+            'mail.mail_activity_data_todo',
+            summary=titres.get(alerte['code'], _('Alerte du serveur de pointage')),
+            user_id=device._destinataire_alerte().id,
+            note=Markup('<p>%s</p>') % (alerte.get('message') or ''))
+
+    def _destinataire_alerte(self):
+        """Un gestionnaire des pointeuses de la société, sinon l'administrateur."""
+        self.ensure_one()
+        groupe = self.env.ref('zkteco_connector.group_zkteco_manager', raise_if_not_found=False)
+        users = groupe.all_user_ids.filtered(
+            lambda u: not u.share and u.active and not u._is_superuser()
+            and self.company_id in u.company_ids) if groupe else self.env['res.users']
+        return users[:1] or self.env.ref('base.user_admin')
 
     # ── rattrapage après un redémarrage du bridge ─────────────────
 
@@ -995,16 +1084,11 @@ class ZktecoDevice(models.Model):
         panne ; elle est close automatiquement au retour en ligne."""
         limit = fields.Datetime.now() - timedelta(minutes=OFFLINE_ALERT_MINUTES)
         summary = _('Pointeuse hors ligne')
-        manager_group = self.env.ref('zkteco_connector.group_zkteco_manager', raise_if_not_found=False)
         for device in self.sudo().search([('state', '=', 'offline'), ('last_seen', '<', limit)]):
             if device.activity_ids.filtered(lambda a: a.summary == summary):
                 continue
-            users = manager_group.all_user_ids.filtered(
-                lambda u: not u.share and u.active and not u._is_superuser()
-                and device.company_id in u.company_ids) if manager_group else self.env['res.users']
-            user = users[:1] or self.env.ref('base.user_admin')
             device.activity_schedule(
-                'mail.mail_activity_data_todo', summary=summary, user_id=user.id,
+                'mail.mail_activity_data_todo', summary=summary, user_id=device._destinataire_alerte().id,
                 note=_('%(name)s ne communique plus depuis le %(when)s. Les pointages '
                        'restent dans la pointeuse et arriveront à son retour ; vérifiez '
                        'l\'alimentation, le câble réseau et l\'adresse du serveur.',
