@@ -142,7 +142,8 @@ class HrContractAvenant(models.Model):
     def create(self, vals_list):
         for vals in vals_list:
             if not vals.get('name'):
-                vals['name'] = self.env['ir.sequence'].next_by_code('hr.contract.avenant')
+                company = self.env['hr.version'].browse(vals.get('version_id')).company_id or self.env.company
+                vals['name'] = self.env['ir.sequence'].with_company(company).next_by_code('hr.contract.avenant')
         return super().create(vals_list)
 
     # =========================================================================

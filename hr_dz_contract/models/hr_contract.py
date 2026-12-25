@@ -495,7 +495,7 @@ class HrVersion(models.Model):
             return company.contract_sequence_id._next()
 
         # Sinon, utiliser la sequence par defaut avec le pattern configure
-        sequence = self.env['ir.sequence'].next_by_code('hr.contract.dz') or '00001'
+        sequence = self.env['ir.sequence'].with_company(company).next_by_code('hr.contract.dz') or '00001'
 
         pattern = company.contract_pattern or 'seq_only'
         separator = company.contract_separator or '-'

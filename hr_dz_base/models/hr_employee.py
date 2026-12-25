@@ -1,6 +1,6 @@
 
 from odoo import models, fields, api, _
-from odoo.exceptions import ValidationError
+from odoo.exceptions import UserError, ValidationError
 from lxml import etree
 import re
 
@@ -308,7 +308,11 @@ class HrEmployee(models.Model):
         if company.employee_sequence_id:
             sequence = company.employee_sequence_id._next()
         else:
-            sequence = self.env['ir.sequence'].next_by_code('hr.employee.matricule') or '0001'
+            sequence = self.env['ir.sequence'].with_company(company).next_by_code('hr.employee.matricule')
+            if not sequence:
+                raise UserError(_(
+                    "Aucune séquence de matricule pour %s : choisissez-en une dans la fiche de la société "
+                    "(Séquence Matricule).", company.name))
 
         pattern = company.matricule_pattern or 'prefix_seq'
         separator = company.matricule_separator or '-'

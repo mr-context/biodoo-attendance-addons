@@ -5,6 +5,7 @@
         <record id="seq_hr_employee_matricule" model="ir.sequence">
             <field name="name">Matricule Employé</field>
             <field name="code">hr.employee.matricule</field>
+            <field name="company_id" eval="False"/>
             <field name="prefix">%(year)s</field>
             <field name="padding">4</field>
             <field name="number_next">1</field>
