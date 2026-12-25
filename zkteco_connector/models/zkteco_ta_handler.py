@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 import logging
 import re
+import unicodedata
 from datetime import datetime, timedelta, timezone
 
 from psycopg2 import OperationalError
@@ -61,6 +62,24 @@ class ZktecoTaHandler(models.AbstractModel):
         'zkteco.ta.errorlog.>',
         'zkteco.ta.presence.>',
     ]
+
+    @api.model
+    def _nats_validate(self, subject, payload):
+        """Un pointage qu'Odoo ne saura pas enregistrer est rangé dans « Messages en
+        échec ». Le bridge l'écarte déjà ; il a pu être publié par une version antérieure."""
+        raison = super()._nats_validate(subject, payload)
+        if raison or not subject.startswith('zkteco.ta.attendance.'):
+            return raison
+        try:
+            quand = datetime.fromisoformat(payload['Timestamp'].replace('Z', '+00:00'))
+        except ValueError:
+            return 'Horodatage illisible : %.40r' % payload['Timestamp']
+        if not 2000 <= quand.year < 2100:
+            return 'Horodatage hors limites : %.40r' % payload['Timestamp']
+        pin = str(payload['UserID'])
+        if not pin.strip() or any(unicodedata.category(c) == 'Cc' for c in pin):
+            return 'Matricule illisible : %.40r' % pin
+        return None
 
     @api.model
     def handle_nats_event(self, subject: str, payload: dict):

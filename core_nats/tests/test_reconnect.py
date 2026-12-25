@@ -12,6 +12,7 @@ règle du vrai serveur qui compte ici — un consommateur durable déjà lié à
 abonnement refuse le suivant.
 """
 import asyncio
+from types import SimpleNamespace
 
 try:  # sous Odoo
     from odoo.tests.common import BaseCase, tagged
@@ -179,6 +180,8 @@ class _LegacyJS(_FakeJS):
 
     async def consumer_info(self, stream, durable):
         from types import SimpleNamespace
+        if durable.startswith('odoo-pull-'):   # le nouveau n'existe pas encore
+            return await super().consumer_info(stream, durable)
         return SimpleNamespace(ack_floor=SimpleNamespace(stream_seq=41))
 
     async def delete_consumer(self, stream, durable):
@@ -201,3 +204,68 @@ class TestLegacyConsumerHandover(BaseCase):
         asyncio.run(svc._subscribe(JS_SUBJECT))
         cfg = _LegacyJS.configs[0]
         self.assertEqual(cfg.opt_start_seq, 42, "pas de rejeu de tout le flux")
+
+
+class _AncienneLimite(_FakeJS):
+    """Le consommateur existe déjà, créé par une version qui bornait les essais."""
+    maj = []
+
+    async def consumer_info(self, stream, durable):
+        from types import SimpleNamespace
+        from nats.js.api import ConsumerConfig
+        if not durable.startswith('odoo-pull-'):
+            return await super().consumer_info(stream, durable)
+        return SimpleNamespace(config=ConsumerConfig(
+            durable_name=durable, opt_start_seq=42, max_deliver=8, filter_subject=JS_SUBJECT))
+
+    async def add_consumer(self, stream, config=None):
+        _AncienneLimite.maj.append((stream, config))
+
+
+@tagged('post_install', '-at_install')
+class TestEssaisSansLimite(BaseCase):
+    """Le bus cesse de relivrer après max_deliver essais : un message que Odoo n'a
+    pu ni traiter ni ranger y resterait sans jamais revenir."""
+
+    def _abonner(self, js):
+        nc = _FakeNC(stream_subjects=[JS_SUBJECT])
+        svc = NatsService('nats://test', _NoDatabase())
+        svc._nc, svc._js, svc._connected = nc, js(nc), True
+        svc._handlers = {JS_SUBJECT: ['fake.model']}
+        asyncio.run(svc._subscribe(JS_SUBJECT))
+        self.assertEqual(nc.active(JS_SUBJECT), ['js'])
+
+    def test_consommateur_neuf(self):
+        _LegacyJS.configs.clear()
+        self._abonner(_LegacyJS)
+        self.assertEqual(_LegacyJS.configs[0].max_deliver, -1)
+
+    def test_consommateur_existant(self):
+        _AncienneLimite.maj.clear()
+        self._abonner(_AncienneLimite)
+        [(stream, cfg)] = _AncienneLimite.maj
+        self.assertEqual((stream, cfg.max_deliver, cfg.opt_start_seq), ('TA_EVENTS', -1, 42),
+                         "seule la limite change : le reste refuserait la mise à jour")
+
+
+class TestNonLus(BaseCase):
+    """Combien de messages Odoo n'a pas encore traités : en attente, et en cours."""
+
+    def _service(self, js):
+        svc = NatsService('nats://test', _NoDatabase())
+        svc._js = js
+        return svc
+
+    def test_en_attente_et_en_cours(self):
+        class _JS:
+            async def find_stream_name_by_subject(self, subject):
+                return 'TA_EVENTS'
+
+            async def consumer_info(self, stream, durable):
+                assert (stream, durable) == ('TA_EVENTS', NatsService._durable_name(JS_SUBJECT))
+                return SimpleNamespace(num_pending=3, num_ack_pending=2)
+        self.assertEqual(asyncio.run(self._service(_JS())._non_lus(JS_SUBJECT)), 5)
+
+    def test_inconnu_quand_on_ne_peut_pas_demander(self):
+        """None, surtout pas zéro : l'appelant en conclurait que tout est lu."""
+        self.assertIsNone(self._service(None).non_lus(JS_SUBJECT))

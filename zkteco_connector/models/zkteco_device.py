@@ -2,7 +2,7 @@
 import json
 import logging
 import os
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytz
 
@@ -54,6 +54,11 @@ RATTRAPAGE_JOURS = 3
 _ICP_DEMARRAGE_BRIDGE = 'zkteco_connector.bridge_started_at'
 # Alertes du bridge déjà signalées : {« code|n° de série »: id de l'activité}.
 _ICP_ALERTES_BRIDGE = 'zkteco_connector.alertes_bridge'
+# Elles signalent un événement passé : le bridge cesse d'en parler au bout d'un
+# temps, sans que rien n'ait été réparé.
+_ALERTES_EVENEMENT = ('pointage_illisible', 'adresse_double')
+
+DEBUT_POINTEUSES = datetime(2000, 1, 1)   # leur horloge ne connaît rien avant
 
 # Integer-typed device fields (parsed from the ADMS info map).
 _INT_FIELDS = frozenset({
@@ -445,15 +450,33 @@ class ZktecoDevice(models.Model):
         self._send_command(self._cmd_query_attlog(30))
         return self._notif('Pointages demandés', f'{self.display_name} va renvoyer ses pointages des 30 derniers jours.')
 
-    def _cmd_query_attlog(self, jours):
-        """Commande « renvoie tes pointages des N derniers jours ». La pointeuse
-        raisonne en heure locale : la plage est exprimée dans son fuseau, pas
-        dans celui du serveur."""
+    def _cmd_query_attlog(self, jours=None):
+        """Commande « renvoie tes pointages des N derniers jours » ; sans `jours`,
+        tous ceux qui peuvent être relus (_debut_historique)."""
         self.ensure_one()
+        now = self._heure_locale(fields.Datetime.now())
+        start = now - timedelta(days=jours) if jours else self._debut_historique()
+        return f"QUERY_ATTLOG START={start:%Y-%m-%dT%H:%M:%S} END={now:%Y-%m-%dT%H:%M:%S}"
+
+    def _heure_locale(self, quand):
+        """La pointeuse raisonne en heure locale : une plage est exprimée dans son
+        fuseau, pas dans celui du serveur."""
         tz = pytz.timezone(self.device_timezone or 'UTC')
-        now = pytz.utc.localize(fields.Datetime.now()).astimezone(tz).replace(tzinfo=None)
-        start = (now - timedelta(days=jours)).strftime('%Y-%m-%dT%H:%M:%S')
-        return f"QUERY_ATTLOG START={start} END={now.strftime('%Y-%m-%dT%H:%M:%S')}"
+        return pytz.utc.localize(quand).astimezone(tz).replace(tzinfo=None)
+
+    def _debut_historique(self):
+        """À partir de quand les pointages peuvent être relus, à l'heure de la
+        pointeuse. Ceux reçus avant un changement de fuseau ont été lus dans l'ancien :
+        relus, ils seraient décalés, donc en double. Un jour de marge, comme
+        _rattrapage_possible."""
+        self.ensure_one()
+        changement = self.env['zkteco.device.cmd.log'].sudo().search(
+            [('device_id', '=', self.id), ('cmd', '=like', 'SET_TZ %')], order='create_date desc', limit=1)
+        if changement and self.env['zkteco.device.attlog'].sudo().search_count([
+                ('device_id', '=', self.id), ('source', '=', 'device'),
+                ('create_date', '<', changement.create_date)], limit=1):
+            return self._heure_locale(changement.create_date) + timedelta(days=1)
+        return DEBUT_POINTEUSES
 
     def action_clear_logs(self):
         """Ouvre l'assistant d'effacement des pointages : il exige une relecture
@@ -959,18 +982,29 @@ class ZktecoDevice(models.Model):
         ICP = self.env['ir.config_parameter']
         # Noter ce qui est déjà signalé : une activité marquée comme faite ne doit
         # pas revenir tant que le bridge répète le même problème.
-        connues = json.loads(ICP.get_param(_ICP_ALERTES_BRIDGE) or '{}')
-        avant = dict(connues)
+        # Le bridge date chaque alerte : une date plus récente est un nouveau problème.
+        connues = {cle: vu if isinstance(vu, dict) else {'id': vu}   # version précédente : le numéro seul
+                   for cle, vu in json.loads(ICP.get_param(_ICP_ALERTES_BRIDGE) or '{}').items()}
+        avant = {cle: dict(vu) for cle, vu in connues.items()}
+        Activite = self.env['mail.activity']
         actuelles = {'%s|%s' % (a['code'], a.get('sn') or ''): a
                      for a in alertes if isinstance(a, dict) and a.get('code')}
         for cle, alerte in actuelles.items():
-            if cle not in connues:
-                activite = self._signaler_alerte_bridge(alerte)
-                if activite:
-                    connues[cle] = activite.id
+            vu, depuis, message = connues.get(cle), alerte.get('depuis') or '', alerte.get('message') or ''
+            ouverte = Activite.browse(vu['id']).exists().filtered('active') if vu else Activite
+            if ouverte:
+                if message != vu.get('message'):
+                    ouverte.note = self._note_alerte(alerte)
+            elif not vu or depuis > vu.get('depuis', depuis):
+                ouverte = self._signaler_alerte_bridge(alerte)
+                if not ouverte:
+                    continue
+            connues[cle] = {'id': ouverte.id or vu['id'], 'depuis': depuis, 'message': message}
         for cle in set(connues) - set(actuelles):
-            activite = self.env['mail.activity'].browse(connues.pop(cle)).exists()
-            activite.filtered('active').action_feedback(feedback=_("Le problème a cessé."))
+            if cle.split('|')[0] in _ALERTES_EVENEMENT:
+                continue
+            Activite.browse(connues.pop(cle)['id']).exists().filtered('active').action_feedback(
+                feedback=_("Le problème a cessé."))
         if connues != avant:
             ICP.set_param(_ICP_ALERTES_BRIDGE, json.dumps(connues))
 
@@ -983,6 +1017,7 @@ class ZktecoDevice(models.Model):
             'disque_bas': _('Serveur de pointage : disque presque plein'),
             'bus_bloque': _('Serveur de pointage : transmission bloquée'),
             'mis_de_cote': _('Serveur de pointage : pointages à rejouer'),
+            'lecture_arretee': _('Odoo ne lit plus les pointages'),
             'pointage_illisible': _('Pointages illisibles reçus de la pointeuse'),
             'adresse_double': _('Numéro de série utilisé à deux adresses'),
         }
@@ -998,7 +1033,11 @@ class ZktecoDevice(models.Model):
             'mail.mail_activity_data_todo',
             summary=titres.get(alerte['code'], _('Alerte du serveur de pointage')),
             user_id=device._destinataire_alerte().id,
-            note=Markup('<p>%s</p>') % (alerte.get('message') or ''))
+            note=self._note_alerte(alerte))
+
+    @api.model
+    def _note_alerte(self, alerte):
+        return Markup('<p>%s</p>') % (alerte.get('message') or '')
 
     def _destinataire_alerte(self):
         """Un gestionnaire des pointeuses de la société, sinon l'administrateur."""

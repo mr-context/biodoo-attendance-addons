@@ -81,10 +81,12 @@ _STAT_SYNC_INTERVAL = 30
 # silencieux sur un abonnement sans acquittement.
 ACK_WAIT_S = 120          # délai d'acquittement (traitements lents : photos)
 MAX_DELIVER = 8           # au-delà, le message part dans « Messages en échec »
+SANS_LIMITE = -1          # côté bus : sinon il cesse de relivrer un message qu'Odoo n'a pas pu ranger
 MAX_ACK_PENDING = 256
 FETCH_BATCH = 16
 FETCH_TIMEOUT_S = 5
 NAK_DELAY_MAX_S = 300     # délai de relivraison croissant, plafonné
+NAK_NON_RANGE_S = 30      # ni traité ni rangé (PostgreSQL arrêté) : jamais acquitté
 
 # Période (secondes) à laquelle le service tente de repasser en JetStream les
 # sujets abonnés en simple « core » alors qu'un flux les couvre (voir
@@ -351,6 +353,23 @@ class NatsService:
         msg = await self._nc.request(subject, data, timeout=timeout)
         return json.loads(msg.data.decode())
 
+    def non_lus(self, subject: str, timeout: float = 3.0) -> Optional[int]:
+        """Messages du sujet qu'Odoo n'a pas encore traités ; None si on ne peut pas
+        le savoir (service arrêté, bus muet, pas de consommateur)."""
+        if not self._running or not self._loop or not self._js:
+            return None
+        future = asyncio.run_coroutine_threadsafe(self._non_lus(subject), self._loop)
+        try:
+            return future.result(timeout=timeout)
+        except Exception as exc:   # biodoo: except-ok None est documenté et traité par l'appelant ; journalisé
+            _logger.warning(f"NATS : messages non lus de {subject} inconnus : {exc}")
+            return None
+
+    async def _non_lus(self, subject: str) -> int:
+        stream = await self._js.find_stream_name_by_subject(subject)
+        info = await self._js.consumer_info(stream, self._durable_name(subject))
+        return (info.num_pending or 0) + (info.num_ack_pending or 0)
+
     def get_dashboard_data(self) -> dict:
         """Return a snapshot of current service state for the live dashboard."""
         stats = self.get_stats()
@@ -544,15 +563,22 @@ class NatsService:
                 durable_name=durable, deliver_policy=DeliverPolicy.BY_START_SEQUENCE,
                 opt_start_seq=start_seq,
                 ack_policy=AckPolicy.EXPLICIT, ack_wait=ACK_WAIT_S,
-                max_deliver=MAX_DELIVER, max_ack_pending=MAX_ACK_PENDING,
+                max_deliver=SANS_LIMITE, max_ack_pending=MAX_ACK_PENDING,
             )
         else:
             # Installation neuve (aucun ancien consommateur) : tout le flux.
             cfg = ConsumerConfig(
                 durable_name=durable, deliver_policy=DeliverPolicy.ALL,
                 ack_policy=AckPolicy.EXPLICIT, ack_wait=ACK_WAIT_S,
-                max_deliver=MAX_DELIVER, max_ack_pending=MAX_ACK_PENDING,
+                max_deliver=SANS_LIMITE, max_ack_pending=MAX_ACK_PENDING,
             )
+        try:
+            existant = (await self._js.consumer_info(stream, durable)).config
+        except NotFoundError:
+            existant = None
+        if existant and existant.max_deliver != SANS_LIMITE:   # créé par une version précédente
+            existant.max_deliver = SANS_LIMITE
+            await self._js.add_consumer(stream, config=existant)
         psub = await self._js.pull_subscribe(subject, durable=durable, stream=stream, config=cfg)
         self._subs[subject] = psub
         self._subscribed.add(subject)
@@ -577,46 +603,52 @@ class NatsService:
                 await asyncio.sleep(2)
                 continue
             for msg in msgs:
-                await self._handle_js_msg(subject, msg)
+                try:
+                    await self._handle_js_msg(subject, msg)
+                except Exception:   # biodoo: except-ok non acquitté, donc relivré par le bus ; la lecture continue
+                    _logger.exception(f"NATS : message de '{subject}' laissé sur le bus, il sera relivré")
 
     async def _handle_js_msg(self, pattern: str, msg) -> None:
         """Traite un message JetStream : acquitte, redemande plus tard (délai
         croissant), ou le met à l'écart dans « Messages en échec »."""
+        delivered = getattr(getattr(msg, 'metadata', None), 'num_delivered', 1) or 1
         try:
             payload = json.loads(msg.data.decode())
         except (ValueError, UnicodeDecodeError):
-            await self._run(self._dead_letter, msg.subject, msg.data, 'Message illisible (JSON invalide)', 1)
-            await msg.ack()
-            return
-        ok, poison = await self._run(self._dispatch, msg.subject, payload, pattern)
+            ok, poison = False, 'Message illisible (JSON invalide)'
+        else:
+            ok, poison = await self._run(self._dispatch, msg.subject, payload, pattern)
         if ok:
             await msg.ack()
-            return
-        delivered = getattr(getattr(msg, 'metadata', None), 'num_delivered', 1) or 1
-        if poison or delivered >= MAX_DELIVER:
-            reason = poison or f"Échec après {delivered} essais"
-            await self._run(self._dead_letter, msg.subject, msg.data, reason, delivered)
+        elif not poison and delivered < MAX_DELIVER:
+            await msg.nak(delay=min(2 ** delivered, NAK_DELAY_MAX_S))
+        elif await self._run(self._dead_letter, msg.subject, msg.data,
+                             poison or f"Échec après {delivered} essais", delivered):
             await msg.ack()
         else:
-            await msg.nak(delay=min(2 ** delivered, NAK_DELAY_MAX_S))
+            await msg.nak(delay=NAK_NON_RANGE_S)
 
     async def _run(self, func, *args):
         return await asyncio.get_event_loop().run_in_executor(None, func, *args)
 
-    def _dead_letter(self, subject: str, data: bytes, reason: str, deliveries: int) -> None:
-        """Enregistre un message mis à l'écart (visible par l'administrateur)."""
+    def _dead_letter(self, subject: str, data: bytes, reason: str, deliveries: int) -> bool:
+        """Range un message mis à l'écart (visible par l'administrateur). Rend
+        False s'il n'a pas pu l'être : il ne faut alors pas l'acquitter."""
         from odoo import api, SUPERUSER_ID
         try:
             with self._registry.cursor() as cr:
                 env = api.Environment(cr, SUPERUSER_ID, {})
                 env['nats.dead.letter'].create({
                     'subject': subject,
-                    'payload': data.decode(errors='replace')[:100000],
+                    # PostgreSQL refuse l'octet nul.
+                    'payload': data.decode(errors='replace').replace('\x00', '\ufffd')[:100000],
                     'reason': reason[:500],
                     'deliveries': deliveries,
                 })
+            return True
         except Exception:   # biodoo: except-ok ne doit pas bloquer la lecture ; journalisé avec le contenu
             _logger.exception("NATS : message en échec non enregistré [%s] %s", subject, data[:500])
+            return False
 
     async def _unsubscribe(self, subject: str) -> None:
         """Résilie l'abonnement vivant du sujet et l'oublie. Le consommateur
@@ -804,10 +836,10 @@ class NatsService:
                         "last_message_at = %s WHERE subject = %s AND state = 'active'",
                         (delta, OdooDatetime.now(), stat_key))
                     cr.commit()
-            except _PG_RETRY_ERRORS:   # biodoo: except-ok statistiques : on les rajoute au prochain envoi
+            except Exception as exc:   # biodoo: except-ok statistiques : on les rajoute au prochain envoi
                 with self._stat_lock:
                     self._stat_delta[stat_key] = self._stat_delta.get(stat_key, 0) + delta
-                _logger.debug("NATS : statistiques reportées (accès concurrent) pour %s", stat_key)
+                _logger.debug("NATS : statistiques reportées pour %s : %s", stat_key, exc)
 
         return success, None
 

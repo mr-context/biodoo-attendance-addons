@@ -57,6 +57,43 @@ class TestAlertesBridge(TransactionCase):
         self._statut(alertes=[DISQUE])
         self.assertEqual(len((self.a | self.b).activity_ids), 1, "un nouveau problème est signalé")
 
+    def test_evenement_passe_jamais_dit_resolu(self):
+        """Le bridge cesse de signaler ces alertes au bout d'un temps, mais les
+        pointages manquent toujours : personne n'a rien réparé."""
+        illisible = {**_double('ALERTE0002'), 'code': 'pointage_illisible'}
+        self._statut(alertes=[illisible, _double('ALERTE0002')])
+        self._statut(alertes=[])
+        self.assertEqual(len(self.b.activity_ids), 2)
+        self._statut(alertes=[illisible])  # revient : pas en double
+        self.assertEqual(len(self.b.activity_ids), 2)
+
+    def test_reapparait_si_le_bridge_signale_du_nouveau(self):
+        """Traitée, puis d'autres lignes arrivent : il faut le dire de nouveau."""
+        illisible = {**_double('ALERTE0002'), 'code': 'pointage_illisible'}
+        self._statut(alertes=[illisible])
+        self.b.activity_ids.action_feedback(feedback='vu')
+        self._statut(alertes=[{**illisible, 'depuis': '2026-12-26T09:00:00Z', 'message': '5 lignes'}])
+        self.assertEqual(len(self.b.activity_ids), 1)
+        self.assertIn('5 lignes', self.b.activity_ids.note)
+
+    def test_message_mis_a_jour(self):
+        """Activité encore ouverte : son texte suit, sans en créer une autre."""
+        self._statut(alertes=[_double('ALERTE0002')])
+        self._statut(alertes=[{**_double('ALERTE0002'), 'depuis': '2026-12-26T09:00:00Z', 'message': '14 envois'}])
+        self.assertEqual(len(self.b.activity_ids), 1)
+        self.assertIn('14 envois', self.b.activity_ids.note)
+
+    def test_memoire_de_la_version_precedente(self):
+        """Elle ne notait que le numéro de l'activité."""
+        self._statut(alertes=[DISQUE])
+        activite = (self.a | self.b).activity_ids
+        self.env['ir.config_parameter'].set_param(
+            'zkteco_connector.alertes_bridge', '{"disque_plein|": %d}' % activite.id)
+        self._statut(alertes=[DISQUE])
+        self.assertEqual((self.a | self.b).activity_ids, activite)
+        self._statut(alertes=[])
+        self.assertFalse((self.a | self.b).activity_ids)
+
     def test_signalee_meme_licence_inactive(self):
         self._statut(active=False, alertes=[DISQUE])
         self.assertEqual(len((self.a | self.b).activity_ids), 1)

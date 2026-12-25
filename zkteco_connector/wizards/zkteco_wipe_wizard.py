@@ -6,16 +6,18 @@ from datetime import timedelta
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 
+from ..models.zkteco_device import DEBUT_POINTEUSES
+
 _logger = logging.getLogger(__name__)
 
-# Effacer les pointages exige de les avoir relus : depuis moins d'une heure, et
-# sur 30 jours (le rattrapage automatique de 3 jours ne suffit pas).
-RELECTURE_VALABLE = timedelta(hours=1)
-RELECTURE_JOURS = 30
-TOUT_L_HISTORIQUE = 20 * 365
+# Effacer les pointages exige de les avoir TOUS relus à l'instant : ceux faits
+# depuis ne seraient pas vérifiés.
+RELECTURE_VALABLE = timedelta(minutes=15)
+ECART_HORLOGE = timedelta(minutes=5)
+SUJET_POINTAGES = 'zkteco.ta.attendance.'
 
-# Alertes du bridge qui veulent dire : des pointages ne sont pas arrivés.
-ALERTES_BLOQUANTES = ('disque_plein', 'bus_bloque', 'mis_de_cote', 'pointage_illisible')
+# Alertes du bridge qui veulent dire : des pointages n'arrivent pas dans Odoo.
+ALERTES_BLOQUANTES = ('disque_plein', 'bus_bloque', 'mis_de_cote', 'lecture_arretee')
 
 
 class ZktecoWipeWizard(models.TransientModel):
@@ -41,32 +43,29 @@ class ZktecoWipeWizard(models.TransientModel):
     # ── effacement des pointages (vue view_zkteco_clear_logs_wizard_form) ──
     #
     # La réponse « OK » de la pointeuse à une relecture ne prouve pas qu'Odoo a ses
-    # pointages : elle dit seulement qu'elle les a envoyés. Trois contrôles
-    # indépendants, donc : le bridge a tout accepté pendant la relecture (sinon il
-    # rend -9998), il est en état d'en recevoir, et Odoo en compte au moins autant
-    # que la pointeuse. Limite : si les pointages ont été effacés sur la pointeuse
-    # elle-même, Odoo l'ignore et son compte est trop grand ; restent les deux
-    # premiers contrôles, sur 30 jours.
+    # pointages : elle dit seulement qu'elle les a envoyés. L'ordre ne part donc que si
+    # tout l'historique vient d'être relu, que le bridge a tout accepté (sinon il rend
+    # -9998) et est en état d'en recevoir, et qu'Odoo a tout lu sur le bus. Le reste
+    # (`reserves`) peut être accepté par la case « Effacer quand même » : des pointages
+    # connus comme manquants, ou ce qu'on ne peut pas vérifier.
+    #
+    # Le compte de la pointeuse peut bloquer, pas prouver : des pointages effacés sur
+    # l'appareil lui-même rendent celui d'Odoo trop grand.
 
     pointages_device = fields.Integer(compute='_compute_pointages')
     pointages_odoo = fields.Integer(compute='_compute_pointages')
-    manquants = fields.Integer(compute='_compute_pointages')
-    compte_connu = fields.Boolean(compute='_compute_pointages')
     relecture_le = fields.Datetime(compute='_compute_pointages')
+    reserves = fields.Text(compute='_compute_pointages')
     accepte_perte = fields.Boolean(string='Effacer quand même')
 
     @api.depends('device_id')
     def _compute_pointages(self):
         for w in self:
-            device = w.device_id
-            relecture = w._derniere_relecture()
-            w.relecture_le = relecture.result_at
+            w.relecture_le = w._derniere_relecture().result_at
             # Selon le firmware, le compte est dans l'un ou dans l'autre.
-            w.pointages_device = max(device.attlog_count, device.transaction_count)
+            w.pointages_device = max(w.device_id.attlog_count, w.device_id.transaction_count)
             w.pointages_odoo = w._compter_dans_odoo()
-            w.compte_connu = bool(relecture and w.pointages_device and w._derniere_commande(
-                'INFO', [('result_at', '>=', relecture.requested_at or relecture.result_at)]))
-            w.manquants = max(0, w.pointages_device - w.pointages_odoo)
+            w.reserves = w.relecture_le and '\n'.join(w._reserves(w._statut_bridge())) or False
 
     def _derniere_commande(self, cmd, domaine=()):
         """Un code de retour positif est un succès : certains firmwares rendent le
@@ -78,17 +77,18 @@ class ZktecoWipeWizard(models.TransientModel):
             order='result_at desc')
 
     def _derniere_relecture(self):
-        """La dernière relecture complète réussie, si elle est encore valable."""
-        now = fields.Datetime.now()
-        # Un jour de marge : la plage est exprimée à l'heure de la pointeuse.
-        debut_max = (now - timedelta(days=RELECTURE_JOURS - 1)).strftime('%Y-%m-%d')
+        """La dernière relecture réussie de tout l'historique, jusqu'à l'instant de la
+        demande, si elle est encore valable."""
+        device = self.device_id
+        debut_max = device._debut_historique().strftime('%Y-%m-%dT%H:%M:%S')
 
         def complete(commande):
-            debut = re.match(r'QUERY_ATTLOG START=(\d{4}-\d{2}-\d{2})', commande.cmd)
-            return debut and debut.group(1) <= debut_max
+            plage = re.match(r'QUERY_ATTLOG START=(\S+) END=(\S+)$', commande.cmd)
+            fin_min = device._heure_locale((commande.requested_at or commande.result_at) - ECART_HORLOGE)
+            return plage and plage[1] <= debut_max and plage[2] >= fin_min.strftime('%Y-%m-%dT%H:%M:%S')
 
-        return self._derniere_commande(
-            'QUERY_ATTLOG START=%', [('result_at', '>=', now - RELECTURE_VALABLE)]).filtered(complete)[:1]
+        return self._derniere_commande('QUERY_ATTLOG START=%', [
+            ('result_at', '>=', fields.Datetime.now() - RELECTURE_VALABLE)]).filtered(complete)[:1]
 
     def _compter_dans_odoo(self):
         """Pointages reçus de cette pointeuse depuis son dernier effacement : les
@@ -99,12 +99,43 @@ class ZktecoWipeWizard(models.TransientModel):
             domaine.append(('timestamp', '>', effacement.result_at))
         return self.env['zkteco.device.attlog'].sudo().search_count(domaine)
 
-    def _verifier_bridge(self):
-        """Refuse si le bridge n'est pas, maintenant, en état de recevoir les
-        pointages de cette pointeuse."""
+    def _reserves(self, statut):
+        """Ce qui manque ou ne peut pas être vérifié : une phrase par point."""
+        device, relecture, reserves = self.device_id, self._derniere_relecture(), []
+        if not self.pointages_device or not self._derniere_commande(
+                'INFO', [('result_at', '>=', relecture.result_at)]):
+            reserves.append(_("La pointeuse n'a pas dit combien de pointages elle contient depuis la relecture : "
+                              "redemandez son compte."))
+        elif self.pointages_device > self.pointages_odoo:
+            reserves.append(_("Il manque %(manquants)s pointage(s) dans Odoo : la pointeuse en contient %(device)s, "
+                              "Odoo en a reçu %(odoo)s.", manquants=self.pointages_device - self.pointages_odoo,
+                              device=self.pointages_device, odoo=self.pointages_odoo))
+        if device._debut_historique() != DEBUT_POINTEUSES:
+            reserves.append(_("Le fuseau de la pointeuse a changé : ses pointages d'avant le %s n'ont pas été relus.",
+                              device._debut_historique().strftime('%d/%m/%Y')))
+        echecs = self.env['nats.dead.letter'].sudo().search_count([
+            ('subject', '=', SUJET_POINTAGES + device.serial_number), ('state', '=', 'new')])
+        if echecs:
+            reserves.append(_("%s pointage(s) reçu(s) n'ont pas pu être enregistrés : voyez « Messages en échec ».", echecs))
+        for alerte in self._alertes(statut):
+            if alerte.get('code') == 'pointage_illisible':
+                reserves.append(alerte.get('message') or alerte['code'])
+        return reserves
+
+    def _statut_bridge(self):
         from odoo.addons.core_nats.services.nats_service import get_service
         svc = get_service()
-        statut = svc.request_sync('zkteco.ta.bridge.status', b'', timeout=3.0) if svc and svc.is_running else None
+        return svc.request_sync('zkteco.ta.bridge.status', b'', timeout=3.0) if svc and svc.is_running else None
+
+    def _alertes(self, statut):
+        """Les alertes du bridge qui concernent le serveur ou cette pointeuse."""
+        alertes = statut.get('alertes') if isinstance(statut, dict) else None
+        return [a for a in alertes or [] if isinstance(a, dict)
+                and a.get('sn') in (None, '', self.device_id.serial_number)]
+
+    def _verifier_bridge(self, statut):
+        """Refuse si les pointages de cette pointeuse n'arrivent pas, maintenant,
+        jusqu'à Odoo."""
         if not isinstance(statut, dict):
             raise UserError(_("Le bridge ne répond pas : impossible de savoir s'il a reçu les pointages. "
                               "Vérifiez qu'il est démarré, puis recommencez."))
@@ -114,23 +145,37 @@ class ZktecoWipeWizard(models.TransientModel):
         if not isinstance(statut.get('alertes'), list):
             raise UserError(_("Le bridge n'est pas à jour : il ne sait pas dire s'il lui manque des pointages. "
                               "Mettez-le à jour avant d'effacer."))
-        for alerte in statut['alertes']:
-            if (isinstance(alerte, dict) and alerte.get('code') in ALERTES_BLOQUANTES
-                    and alerte.get('sn') in (None, '', self.device_id.serial_number)):
+        for alerte in self._alertes(statut):
+            if alerte.get('code') in ALERTES_BLOQUANTES:
                 raise UserError(_("Des pointages ne sont pas arrivés jusqu'à Odoo : %s",
                                   alerte.get('message') or alerte['code']))
+        from odoo.addons.core_nats.services.nats_service import get_service
+        reste = get_service().non_lus(SUJET_POINTAGES + '>')
+        if reste is None:
+            raise UserError(_("Odoo n'a pas pu vérifier qu'il a lu tous les pointages reçus. Recommencez dans un instant."))
+        if reste:
+            raise UserError(_("Odoo n'a pas fini d'enregistrer les pointages reçus : il en reste %s. "
+                              "Recommencez dans quelques minutes.", reste))
 
-    def action_relire_pointages(self, jours=RELECTURE_JOURS):
-        """Relire, puis demander à la pointeuse combien elle en contient."""
+    def action_relire_pointages(self):
+        """Tout relire, puis demander à la pointeuse combien elle en contient."""
         self.ensure_one()
         device = self.device_id
-        device._send_command(device._cmd_query_attlog(jours))
+        if not device.device_timezone:
+            raise UserError(_("Choisissez d'abord le fuseau de la pointeuse : les pointages relus seraient décalés."))
+        if device._debut_historique() >= device._heure_locale(fields.Datetime.now()):
+            raise UserError(_("Le fuseau de la pointeuse vient de changer : relus maintenant, ses pointages seraient "
+                              "décalés. Recommencez demain."))
+        device._send_command(device._cmd_query_attlog())
         device._send_command('INFO')
         return device._notif(_('Pointages demandés'), _(
-            "%s renvoie ses pointages. Rouvrez cette fenêtre une fois les commandes « OK ».", device.display_name))
+            "%s renvoie tous ses pointages : cela peut durer. Rouvrez cette fenêtre une fois les commandes « OK ».",
+            device.display_name))
 
-    def action_relire_tout(self):
-        return self.action_relire_pointages(TOUT_L_HISTORIQUE)
+    def action_demander_compte(self):
+        self.ensure_one()
+        self.device_id._send_command('INFO')
+        return self.device_id._notif(_('Compte demandé'), _("Rouvrez cette fenêtre une fois la commande « OK »."))
 
     def action_effacer_pointages(self):
         self.ensure_one()
@@ -142,22 +187,17 @@ class ZktecoWipeWizard(models.TransientModel):
                               "des pointages qu'Odoo n'a pas encore reçus."))
         if not self._derniere_relecture():
             raise UserError(_("Relisez d'abord les pointages. Attendez que la commande soit « OK », puis effacez "
-                              "dans l'heure. Si elle finit en erreur, une partie n'est pas arrivée."))
-        self._verifier_bridge()
-        if not self.accepte_perte:
-            if not self.compte_connu:
-                raise UserError(_("La pointeuse n'a pas dit combien de pointages elle contient depuis la relecture : "
-                                  "impossible de comparer son compte à celui d'Odoo. Relisez-les encore une fois, ou "
-                                  "cochez « Effacer quand même »."))
-            if self.manquants:
-                raise UserError(_("Il manque %(manquants)s pointage(s) dans Odoo : la pointeuse en contient "
-                                  "%(device)s, Odoo en a reçu %(odoo)s. S'ils viennent d'être relus, attendez "
-                                  "qu'Odoo les ait tous traités ; sinon, relisez tout l'historique.",
-                                  manquants=self.manquants, device=self.pointages_device, odoo=self.pointages_odoo))
+                              "dans le quart d'heure. Si elle finit en erreur, une partie n'est pas arrivée."))
+        statut = self._statut_bridge()
+        self._verifier_bridge(statut)
+        reserves = self._reserves(statut)
+        if reserves and not self.accepte_perte:
+            raise UserError('\n'.join(reserves + [
+                _("Pour effacer malgré tout, rouvrez cette fenêtre et cochez « Effacer quand même ».")]))
         device._send_command('CLEAR LOG')
         _logger.warning("[zkteco] effacement des pointages de %s demandé par %s (pointeuse : %s, Odoo : %s, "
-                        "perte acceptée : %s)", device.serial_number, self.env.user.login,
-                        self.pointages_device, self.pointages_odoo, self.accepte_perte)
+                        "réserves acceptées : %s)", device.serial_number, self.env.user.login,
+                        self.pointages_device, self.pointages_odoo, ' / '.join(reserves) or 'aucune')
         return device._notif(_('Effacement demandé'),
                              _('%s va effacer ses pointages. Odoo garde les siens.', device.display_name), 'warning')
 

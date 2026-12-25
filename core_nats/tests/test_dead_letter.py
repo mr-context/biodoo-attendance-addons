@@ -4,13 +4,20 @@
 Un message qui échoue n'est jamais acquitté en silence ni rejoué sans fin :
 - échec passager → relivré plus tard (délai qui double, plafonné) ;
 - échec après MAX_DELIVER essais, ou message malformé → rangé dans
-  « Messages en échec » puis acquitté (il ne bloque plus les suivants).
+  « Messages en échec » puis acquitté (il ne bloque plus les suivants) ;
+- s'il ne peut pas y être rangé (PostgreSQL arrêté) → laissé sur le bus.
+
+PostgreSQL peut s'arrêter sans arrêter Odoo (un seul processus, le réglage par
+défaut) : la lecture doit reprendre seule à son retour.
 """
 import asyncio
 import json
 from types import SimpleNamespace
 
+import psycopg2
+
 from odoo.tests.common import TransactionCase, tagged
+from odoo.tools import mute_logger
 from odoo.addons.core_nats.services import nats_service
 from odoo.addons.core_nats.services.nats_service import NatsService
 
@@ -30,6 +37,24 @@ class _Msg:
         self.nak_delay = delay
 
 
+class _BaseArretee:
+    """Registre dont PostgreSQL ne répond plus."""
+    def cursor(self):
+        raise psycopg2.OperationalError('connection refused')
+
+
+class _Abonnement:
+    """Consommateur simulé : rend les lots donnés, puis arrête le service."""
+    def __init__(self, svc, *lots):
+        self.svc, self.lots = svc, list(lots)
+
+    async def fetch(self, _lot, timeout=None):
+        if not self.lots:
+            self.svc._running = False
+            return []
+        return self.lots.pop(0)
+
+
 @tagged('post_install', '-at_install', 'core_nats')
 class TestDeadLetter(TransactionCase):
 
@@ -37,7 +62,7 @@ class TestDeadLetter(TransactionCase):
         svc = NatsService('nats://test', None)
         svc.dead = []
         svc._dispatch = lambda subject, payload, pattern: result
-        svc._dead_letter = lambda subject, data, reason, n: svc.dead.append((reason, n))
+        svc._dead_letter = lambda subject, data, reason, n: svc.dead.append((reason, n)) or True
         return svc
 
     def _handle(self, svc, msg):
@@ -61,6 +86,53 @@ class TestDeadLetter(TransactionCase):
         self._handle(svc, msg)
         self.assertTrue(msg.acked, "acquitté pour ne plus bloquer les suivants")
         self.assertEqual(len(svc.dead), 1)
+
+    def test_non_range_donc_non_acquitte(self):
+        """Ni traité ni rangé (PostgreSQL arrêté) : le bus le garde et le relivre."""
+        for data, resultat in (({'a': 1}, (False, None)), ({'a': 1}, (False, 'refusé')), (b'{', (True, None))):
+            svc = self._service(resultat)
+            svc._dead_letter = lambda *a: False
+            msg = _Msg(data, delivered=nats_service.MAX_DELIVER + 30)
+            self._handle(svc, msg)
+            self.assertFalse(msg.acked)
+            self.assertTrue(0 < msg.nak_delay <= 60, "relivré peu après le retour de PostgreSQL")
+
+    def test_rangement_dit_s_il_a_reussi(self):
+        with mute_logger('odoo.addons.core_nats.services.nats_service'):
+            self.assertIs(NatsService('nats://test', _BaseArretee())._dead_letter('s', b'{}', 'r', 1), False)
+        self.registry_enter_test_mode()
+        svc = NatsService('nats://test', self.registry)
+        # PostgreSQL refuse l'octet nul : le message serait relivré sans fin.
+        self.assertIs(svc._dead_letter('essai.nul', b'{"a": "\x00"}', 'r', 1), True)
+        self.assertTrue(self.env['nats.dead.letter'].search([('subject', '=', 'essai.nul')]))
+
+    def test_postgresql_arrete_n_arrete_pas_la_lecture(self):
+        """Après 30 s de calme, le compteur de messages est écrit en base juste
+        après le message : son échec arrêtait la lecture jusqu'au redémarrage."""
+        svc = NatsService('nats://test', _BaseArretee())
+        svc._handlers = {'zkteco.ta.attendance.>': ['fake.model']}
+        svc._running = True
+        lots = [[_Msg({'n': 1})], [_Msg({'n': 2})]]
+        svc._subs['zkteco.ta.attendance.>'] = sub = _Abonnement(svc, *lots)
+        with mute_logger('odoo.addons.core_nats.services.nats_service'):
+            asyncio.run(svc._pull_loop('zkteco.ta.attendance.>', sub))
+        for (msg,) in lots:
+            self.assertFalse(msg.acked)
+            self.assertEqual(msg.nak_delay, 2, "rendu au bus, qui le relivre")
+        self.assertEqual(svc._stat_delta['zkteco.ta.attendance.>'], 2, "compteur reporté, pas perdu")
+
+    def test_erreur_imprevue_n_arrete_pas_la_lecture(self):
+        svc = self._service((True, None))
+        svc._running = True
+        casse, suivant = _Msg({'n': 1}), _Msg({'n': 2})
+
+        async def ack_impossible():
+            raise RuntimeError('connexion au bus perdue')
+        casse.ack = ack_impossible
+        svc._subs['s'] = sub = _Abonnement(svc, [casse, suivant])
+        with mute_logger('odoo.addons.core_nats.services.nats_service'):
+            asyncio.run(svc._pull_loop('s', sub))
+        self.assertTrue(suivant.acked)
 
     def test_malformed_message_is_set_aside_at_once(self):
         svc, msg = self._service((True, None)), _Msg(b'{pas du json', delivered=1)
