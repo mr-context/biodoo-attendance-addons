@@ -4,6 +4,8 @@
  * Anti-spoofing assuré côté serveur par MiniFASNet ONNX (analyse texture/relief 2D vs 3D).
  * Le JS se contente de détecter un visage stable 800ms puis l'envoie au serveur.
  */
+import { loadFaceLandmarker } from "./face_landmarker";
+
 (function () {
     "use strict";
 
@@ -121,38 +123,19 @@
             await video.play();
             video.classList.add("scanning");
             showStatus('<i class="fa fa-camera me-1"/> Initialisation...');
-            if (!faceLandmarker) await loadMediaPipe();
-            showStatus('<i class="fa fa-user me-1"/> Regardez la caméra...');
-            startLoop();
         } catch (e) {
             showError("Impossible d'accéder à la caméra : " + e.message);
+            return;
         }
-    }
-
-    // ── MediaPipe ────────────────────────────────────────────────────────────
-    async function loadMediaPipe() {
         try {
-            const vision = await import(
-                "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/+esm"
-            );
-            const filesetResolver = await vision.FilesetResolver.forVisionTasks(
-                "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm"
-            );
-            faceLandmarker = await vision.FaceLandmarker.createFromOptions(filesetResolver, {
-                baseOptions: {
-                    modelAssetPath:
-                        "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
-                    delegate: "CPU",
-                },
-                runningMode: "VIDEO",
-                numFaces: 1,
-                outputFaceBlendshapes: false,
-                outputFacialTransformationMatrixes: false,
-            });
+            faceLandmarker ||= await loadFaceLandmarker();
         } catch (e) {
-            showError("Chargement détection échoué. Vérifiez la connexion.");
-            throw e;
+            console.warn("[visage] détection non chargée :", e);
+            showError("La détection du visage n'a pas pu être chargée. Rechargez la page.");
+            return;
         }
+        showStatus('<i class="fa fa-user me-1"/> Regardez la caméra...');
+        startLoop();
     }
 
     // ── Landmarks overlay ────────────────────────────────────────────────────

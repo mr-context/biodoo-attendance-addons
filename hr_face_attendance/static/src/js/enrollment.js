@@ -3,7 +3,7 @@
  * Composant OWL — Wizard enrollment facial.
  *
  * Séquence de capture : front → left → right
- * Head-pose estimé via MediaPipe FaceLandmarker (CDN, chargé lazily).
+ * Head-pose estimé via MediaPipe FaceLandmarker (servi par Odoo, chargé à l'ouverture).
  * Capture automatique quand l'angle est stable 600ms dans la zone cible.
  */
 
@@ -12,6 +12,7 @@ import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { rpc } from "@web/core/network/rpc";
 import { standardWidgetProps } from "@web/views/widgets/standard_widget_props";
+import { loadFaceLandmarker } from "./face_landmarker";
 
 const SEQUENCE = ["front", "left", "right"];
 const INSTRUCTIONS = {
@@ -85,30 +86,12 @@ class FaceEnrollmentCamera extends Component {
 
     async _loadMediaPipe() {
         try {
-            const vision = await import(
-                "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/+esm"
-            );
-            const FilesetResolver = vision.FilesetResolver;
-            const FaceLandmarker = vision.FaceLandmarker;
-            const filesetResolver = await FilesetResolver.forVisionTasks(
-                "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm"
-            );
-            this._faceLandmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
-                baseOptions: {
-                    modelAssetPath:
-                        "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
-                    delegate: "CPU",
-                },
-                runningMode: "VIDEO",
-                numFaces: 1,
-                outputFaceBlendshapes: false,
-                outputFacialTransformationMatrixes: true,
-            });
-            this.state.isLoading = false;
+            this._faceLandmarker = await loadFaceLandmarker({ outputFacialTransformationMatrixes: true });
         } catch (e) {
-            this.state.isLoading = false;
-            this.state.error = "Chargement MediaPipe échoué. Vérifiez la connexion internet.";
+            console.warn("[visage] détection non chargée :", e);
+            this.state.error = "La détection du visage n'a pas pu être chargée. Rechargez la page.";
         }
+        this.state.isLoading = false;
     }
 
     // ── Boucle d'analyse ─────────────────────────────────────────────────────

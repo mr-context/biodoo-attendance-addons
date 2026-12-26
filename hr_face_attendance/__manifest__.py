@@ -45,6 +45,7 @@ Fonctionnalités :
             'hr_face_attendance/static/src/xml/detect_location.xml',
             'hr_face_attendance/static/src/xml/geofence_map.xml',
             'hr_face_attendance/static/src/xml/checkpoint_day_map.xml',
+            'hr_face_attendance/static/src/js/face_landmarker.js',
             'hr_face_attendance/static/src/js/enrollment.js',
             'hr_face_attendance/static/src/js/detect_location.js',
             'hr_face_attendance/static/src/js/geofence_map.js',
@@ -52,6 +53,7 @@ Fonctionnalités :
         ],
         'web.assets_frontend': [
             'hr_face_attendance/static/src/css/face_attendance.css',
+            'hr_face_attendance/static/src/js/face_landmarker.js',
             'hr_face_attendance/static/src/js/face_portal.js',
         ],
     },

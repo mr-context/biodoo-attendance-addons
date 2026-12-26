@@ -37,8 +37,7 @@ class FakeFaceService:
         return self.verified
 
 
-@tagged('post_install', '-at_install', 'dz_face')
-class TestFacePortal(HttpCase):
+class FacePortalCase(HttpCase):
 
     def setUp(self):
         super().setUp()
@@ -60,6 +59,10 @@ class TestFacePortal(HttpCase):
             'face_portal_enabled': True})
         self.env.company.face_geofence_enabled = True
         self.authenticate('portail_visage', 'portail_visage')
+
+
+@tagged('post_install', '-at_install', 'dz_face')
+class TestFacePortal(FacePortalCase):
 
     def _punch(self, lat=ALGER[0], lng=ALGER[1]):
         return self.make_jsonrpc_request('/my/attendance/checkin',
