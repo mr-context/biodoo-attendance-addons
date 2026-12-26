@@ -176,6 +176,7 @@ class AttendanceAnomalyReport(models.TransientModel):
     def _reopen(self):
         return {
             'type': 'ir.actions.act_window',
+            'name': _('Rapport présence'),
             'res_model': 'attendance.anomaly.report',
             'res_id': self.id,
             'views': [[False, 'form']],

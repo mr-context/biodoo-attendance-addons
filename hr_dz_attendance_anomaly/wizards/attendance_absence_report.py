@@ -186,6 +186,7 @@ class AttendanceAbsenceReport(models.TransientModel):
     def _reopen(self):
         return {
             'type': 'ir.actions.act_window',
+            'name': _('Tableau des absences'),
             'res_model': 'attendance.absence.report',
             'res_id': self.id,
             'views': [[False, 'form']],

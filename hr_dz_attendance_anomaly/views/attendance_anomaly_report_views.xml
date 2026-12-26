@@ -58,15 +58,16 @@
                             <field name="holiday_name" optional="hide"/>
                         </list>
                     </field>
-                    <footer>
-                        <button name="action_back" type="object" string="Nouvelle analyse"/>
-                        <button name="action_open_attendances" type="object"
-                                string="Voir les pointages"/>
-                        <button name="%(action_report_attendance_sheet)d" type="action"
-                                string="Imprimer (PDF)" class="btn-secondary" icon="fa-print"/>
-                        <button string="Fermer" class="btn-secondary" special="cancel"/>
-                    </footer>
                 </div>
+                <!-- Odoo sort les pieds de page de leur parent : la condition est sur chacun. -->
+                <footer invisible="state != 'done'">
+                    <button name="action_back" type="object" string="Nouvelle analyse"/>
+                    <button name="action_open_attendances" type="object"
+                            string="Voir les pointages"/>
+                    <button name="%(action_report_attendance_sheet)d" type="action"
+                            string="Imprimer (PDF)" class="btn-secondary" icon="fa-print"/>
+                    <button string="Fermer" class="btn-secondary" special="cancel"/>
+                </footer>
             </form>
         </field>
     </record>

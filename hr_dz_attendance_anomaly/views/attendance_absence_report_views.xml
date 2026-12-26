@@ -86,11 +86,12 @@
                             <field name="absence_rate" optional="show"/>
                         </list>
                     </field>
-                    <footer>
-                        <button name="action_back" type="object" string="Nouvelle analyse"/>
-                        <button string="Fermer" class="btn-secondary" special="cancel"/>
-                    </footer>
                 </div>
+                <!-- Odoo sort les pieds de page de leur parent : la condition est sur chacun. -->
+                <footer invisible="state != 'done'">
+                    <button name="action_back" type="object" string="Nouvelle analyse"/>
+                    <button string="Fermer" class="btn-secondary" special="cancel"/>
+                </footer>
             </form>
         </field>
     </record>
