@@ -85,10 +85,8 @@ class HrEmployeePortal(CustomerPortal):
         ], order='check_in asc')
 
         # --- Total heures du mois ---
-        total_seconds = sum(
-            int(att.worked_hours * 3600) for att in attendances if att.check_out)
-        total_h = total_seconds // 3600
-        total_m = (total_seconds % 3600) // 60
+        total_h, total_m = divmod(sum(
+            round(att.worked_hours * 60) for att in attendances if att.check_out), 60)
 
         lang = request.env.lang or 'fr_FR'
         current_label = format_date(current, format='MMMM yyyy', locale=lang)

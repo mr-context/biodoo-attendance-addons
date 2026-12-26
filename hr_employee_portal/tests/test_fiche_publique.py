@@ -41,13 +41,18 @@ class TestMesPresences(HttpCase):
         user = new_test_user(self.env, login='portail_presences', groups='base.group_portal',
                              password='portail_presences')
         user.tz = False
+        calendar = self.env['resource.calendar'].create({
+            'name': 'Mardi (portail)', 'tz': 'Africa/Algiers', 'attendance_ids': [
+                (0, 0, {'name': 'Journée', 'dayofweek': '1', 'hour_from': 8, 'hour_to': 16,
+                        'day_period': 'morning'})]})
         employee = self.env['hr.employee'].create({
-            'name': 'Employé portail', 'user_id': user.id, 'tz': 'Africa/Algiers'})
+            'name': 'Employé portail', 'user_id': user.id, 'tz': 'Africa/Algiers',
+            'resource_calendar_id': calendar.id})
         self.env['hr.attendance'].create([
             {'employee_id': employee.id, 'check_in': '2026-10-05 07:58:00'},
-            {'employee_id': employee.id, 'check_in': '2026-10-06 07:02:00', 'check_out': '2026-10-06 15:05:00'}])
+            {'employee_id': employee.id, 'check_in': '2026-10-06 06:50:00', 'check_out': '2026-10-06 15:00:00'}])
         self.authenticate('portail_presences', 'portail_presences')
         page = html.fromstring(self.url_open('/my/attendances?month=2026-10').text)
-        rows = [[' '.join(cell.text_content().split()) for cell in row.iter('td')][1:3]
+        rows = [[' '.join(cell.text_content().split()) for cell in row.iter('td')][1:4]
                 for row in page.xpath('//table/tbody/tr')]
-        self.assertEqual(rows, [['08:58', 'Sortie oubliée'], ['08:02', '16:05']])
+        self.assertEqual(rows, [['08:58', 'Sortie oubliée', '—'], ['07:50', '16:00', '8h10']])

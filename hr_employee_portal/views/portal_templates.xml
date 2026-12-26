@@ -128,11 +128,8 @@
                                         <!-- Durée -->
                                         <td class="text-end">
                                             <t t-if="att.check_out">
-                                                <t t-set="h" t-value="int(att.worked_hours)"/>
-                                                <t t-set="m" t-value="int((att.worked_hours - int(att.worked_hours)) * 60)"/>
-                                                <span class="fw-semibold">
-                                                    <t t-esc="'%dh%02d' % (h, m)"/>
-                                                </span>
+                                                <span class="fw-semibold"
+                                                      t-esc="'%dh%02d' % divmod(round(att.worked_hours * 60), 60)"/>
                                             </t>
                                             <t t-else="">—</t>
                                         </td>
