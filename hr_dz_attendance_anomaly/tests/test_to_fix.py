@@ -71,3 +71,59 @@ class TestToFix(TransactionCase):
         with freeze_time('2026-10-06 09:00:00'):
             self.env['hr.attendance']._cron_flag_forgotten_checkouts()
             self.assertIn(att, self._queue())
+
+    def _late(self, stop=datetime(2026, 10, 5, 15, 0)):
+        """Prévu 8 h - 16 h, arrivé à 9 h."""
+        employee = self.env['hr.employee'].create({
+            'name': 'En retard', 'tz': 'Africa/Algiers', 'contract_date_start': '2026-01-01',
+            'resource_calendar_id': self.env['resource.calendar'].create({
+                'name': '8 h - 16 h', 'tz': 'Africa/Algiers', 'attendance_ids': [(5, 0, 0)] + [
+                    (0, 0, {'name': 'Jour', 'dayofweek': str(day), 'hour_from': 8, 'hour_to': 16,
+                            'day_period': 'morning'}) for day in range(5)]}).id})
+        att = self.env['hr.attendance'].create({
+            'employee_id': employee.id, 'check_in': datetime(2026, 10, 5, 8, 0), 'check_out': stop})
+        self.assertEqual(att.deduction_status, 'to_validate')
+        self.assertIn(att, self._queue())
+        return att
+
+    def test_decided_line_leaves_the_queue(self):
+        """D23 : retenir ou tolérer est la décision, pas besoin de « Marquer comme vu » en plus."""
+        for decide in ('action_validate', 'action_refuse'):
+            att = self._late()
+            getattr(att.deduction_ids, decide)()
+            self.assertNotIn(att, self._queue(), decide)
+            att.deduction_ids.action_reset()
+            self.assertIn(att, self._queue(), 'décision annulée : à décider de nouveau')
+
+    def test_decided_line_stays_for_another_anomaly(self):
+        att = self._late(stop=datetime(2026, 10, 6, 1, 0))     # 17 h de présence
+        self.assertIn('long_duration', att.anomaly_ids.mapped('code'))
+        att.deduction_ids.action_validate()
+        self.assertIn(att, self._queue(), 'le retard est tranché, pas la durée excessive')
+
+    def test_custom_late_rule_is_settled_by_the_decision(self):
+        """Règle écrite par le client : la décision sur ses minutes suffit aussi."""
+        self.env.ref('hr_dz_attendance_anomaly.anomaly_late').active = False
+        self.env['hr.attendance.anomaly.type'].create({
+            'name': 'Retard du matin', 'code': 'late_custom', 'detection_mode': 'expert',
+            'condition_code': "late_min = 60\nresult = bool(scheduled_start and check_in > scheduled_start)"})
+        att = self._late()
+        att.deduction_ids.action_validate()
+        self.assertNotIn(att, self._queue())
+
+    def test_red_is_for_errors_only(self):
+        """Encore au travail aujourd'hui : pas en rouge. Sortie oubliée : en rouge."""
+        from odoo.tools.safe_eval import safe_eval
+        from lxml import etree
+        arch = etree.fromstring(self.env['hr.attendance'].get_view(
+            self.env.ref('hr_dz_attendance_anomaly.hr_attendance_view_list_to_fix').id, 'list')['arch'])
+
+        def red(att):
+            return bool(safe_eval(arch.get('decoration-danger'), {
+                'checkout_only': att.checkout_only, 'check_out': att.check_out, 'anomaly_ids': att.anomaly_ids.ids}))
+        with freeze_time('2026-10-05 10:00:00'):
+            att = self._late(stop=False)
+            self.assertFalse(red(att))
+        with freeze_time('2026-10-06 09:00:00'):
+            self.env['hr.attendance']._cron_flag_forgotten_checkouts()
+            self.assertTrue(red(att))

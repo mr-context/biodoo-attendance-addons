@@ -60,6 +60,15 @@ Exemple — Retard > tolérance :
 """,
     )
 
+    # Retenir ou tolérer les minutes tranche ce type d'anomalie : le pointage quitte « À corriger ».
+    settled_by_deduction = fields.Boolean(compute='_compute_settled_by_deduction', store=True)
+
+    @api.depends('code', 'detection_mode', 'condition_code')
+    def _compute_settled_by_deduction(self):
+        for rule in self:
+            condition = rule._effective_condition() or ''
+            rule.settled_by_deduction = 'late_min' in condition or 'early_min' in condition
+
     _code_unique = models.Constraint(
         'UNIQUE(code)',
         'Le code doit être unique!',
