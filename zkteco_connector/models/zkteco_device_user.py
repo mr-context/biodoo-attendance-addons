@@ -465,13 +465,14 @@ class ZktecoDeviceUser(models.Model):
     # ── upsert depuis NATS ────────────────────────────────────────
 
     @api.model
-    def _upsert(self, serial_number: str, pin: str, name: str,
-                privilege: int, card: str, employee=None, on_device=True):
+    def _upsert(self, serial_number: str, pin: str, name: str = '',
+                privilege: int = None, card: str = None, employee=None, on_device=True):
         """
         Crée ou met à jour un enregistrement device.user.
         Ne modifie jamais state ni employee_id si déjà posés par l'admin. Seule
         exception : un utilisateur supprimé de la pointeuse et qui y revient.
         `on_device=False` : l'appelant ne prouve pas qu'il y est (vieux pointage).
+        `privilege` ou `card` à None : l'appelant ne les connaît pas, rien n'est effacé.
 
         - `employee` fourni → enrôlement TOP-DOWN (depuis Odoo) : on connaît déjà
           l'employé, lien posé immédiatement.
@@ -490,11 +491,11 @@ class ZktecoDeviceUser(models.Model):
             employee = self.env['hr.employee'].sudo().search(
                 [('zkteco_pin', '=', pin)], limit=1)
 
-        vals = {
-            'name_on_device': name or existing.name_on_device or '',
-            'privilege': privilege,
-            'card': card or '',
-        }
+        vals = {'name_on_device': name or existing.name_on_device or ''}
+        if privilege is not None:
+            vals['privilege'] = privilege
+        if card is not None:
+            vals['card'] = card
         if existing:
             if on_device and existing.state == 'deleted':
                 vals['state'] = 'mapped' if existing.employee_id else 'new'

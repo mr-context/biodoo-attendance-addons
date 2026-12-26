@@ -132,11 +132,9 @@ class ZktecoEnrollWizard(models.TransientModel):
             )
 
         pin  = str(self.employee_id.zkteco_pin).strip()
-        cmds = self._build_commands(pin)
-
         count = 0
         for device in devices:
-            for cmd in cmds:
+            for cmd in self._build_commands(pin, device):
                 device._send_command(cmd)
                 _logger.info(f"[zkteco] enroll {self.enroll_type} {self.employee_id.name} → {device.serial_number}: {cmd[:60]}")
             # Top-down : on connaît l'employé → mirror sas lié immédiatement
@@ -145,7 +143,7 @@ class ZktecoEnrollWizard(models.TransientModel):
                 self.env['zkteco.device.user'].sudo()._upsert(
                     device.serial_number, pin, self.employee_id.name,
                     int(self.employee_id.zkteco_privilege or 0),
-                    (self.card_number or '').strip(), employee=self.employee_id)
+                    (self.card_number or '').strip() or None, employee=self.employee_id)
             count += 1
         # Enrôler sur une pointeuse, c'est l'autoriser ; l'en supprimer, la retirer.
         self.employee_id._zkteco_set_authorized(devices, authorized=self.enroll_type != 'remove')
@@ -182,18 +180,18 @@ class ZktecoEnrollWizard(models.TransientModel):
             },
         }
 
-    def _build_commands(self, pin: str) -> list[str]:
+    def _build_commands(self, pin: str, device) -> list[str]:
         emp  = self.employee_id
         t    = self.enroll_type
         over = '1' if self.overwrite else '0'
 
         if t == 'sync':
-            return [self.env['zkteco.device']._build_enroll_user_cmd(emp)]
+            return [device._build_enroll_user_cmd(emp)]
 
         if t == 'fp':
             idx = self.finger_index or DEFAULT_FINGER
             return [
-                self.env['zkteco.device']._build_enroll_user_cmd(emp),
+                device._build_enroll_user_cmd(emp),
                 f'ENROLL_FP PIN={pin} FID={idx} RETRY=3 OVERWRITE={over}',
             ]
 
@@ -201,10 +199,10 @@ class ZktecoEnrollWizard(models.TransientModel):
             card = (self.card_number or '').strip()
             if not card:
                 return [
-                    self.env['zkteco.device']._build_enroll_user_cmd(emp),
+                    device._build_enroll_user_cmd(emp),
                     f'ENROLL_MF PIN={pin} RETRY=3',
                 ]
-            return [self.env['zkteco.device']._build_enroll_user_cmd(emp, card=card)]
+            return [device._build_enroll_user_cmd(emp, card=card)]
 
         if t == 'remove':
             return [f'DELETE_USER PIN={pin}']

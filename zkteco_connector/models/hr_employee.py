@@ -184,6 +184,11 @@ class HrEmployee(models.Model):
             specification = dict(specification, zkteco_authorized_device_ids=dict(devices, context=context))
         return super().web_read(specification)
 
+    def _zkteco_card(self, device):
+        """Le badge de l'employé : celui que cette pointeuse connaît, à défaut celui d'une autre."""
+        users = self.sudo().zkteco_device_user_ids.filtered(lambda u: u.card and u.state != 'deleted')
+        return (users.filtered(lambda u: u.device_id == device)[:1] or users[:1]).card or ''
+
     def _zkteco_valid_biodata(self):
         """Les gabarits valides que les pointeuses ont renvoyés pour l'employé."""
         return self._zkteco_present_users().biodata_ids.filtered('valid')
@@ -547,7 +552,7 @@ class HrEmployee(models.Model):
         device._send_command(device._build_enroll_user_cmd(self), soft=soft)
         self.env['zkteco.device.user'].sudo()._upsert(
             device.serial_number, self.zkteco_pin, self.name,
-            int(self.zkteco_privilege or 0), '', employee=self)
+            int(self.zkteco_privilege or 0), employee=self)
         _logger.info(f'[zkteco] auto-ENROLL_USER PIN={self.zkteco_pin} sur {device.serial_number}')
 
         # 2. Les données biométriques de l'employé que ce device n'a pas déjà : le

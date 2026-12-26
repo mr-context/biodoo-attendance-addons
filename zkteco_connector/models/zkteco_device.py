@@ -729,10 +729,11 @@ class ZktecoDevice(models.Model):
         if sent:
             _logger.info("[zkteco] outbox: %d commande(s) en attente republiée(s)", sent)
 
-    @staticmethod
-    def _build_enroll_user_cmd(employee, card: str = '') -> str:
+    def _build_enroll_user_cmd(self, employee, card: str = '') -> str:
         """Construit la commande sémantique ENROLL_USER pour le bridge Go.
-        NAME doit être en dernier (peut contenir des espaces)."""
+        NAME doit être en dernier (peut contenir des espaces). Sans nouveau `card`, on
+        renvoie le badge connu : une carte vide l'effacerait de la pointeuse."""
+        card = card or employee._zkteco_card(self)
         pin  = str(employee.zkteco_pin).strip()
         name = (employee.name or '')[:24].replace('\t', ' ')
         pri  = employee.zkteco_privilege or '0'   # 0=user 2=enrôleur 6=admin 14=super admin

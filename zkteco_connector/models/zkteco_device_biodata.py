@@ -100,7 +100,7 @@ class ZktecoDeviceBiodata(models.Model):
             ('pin', '=', pin),
         ], limit=1)
         if not device_user:
-            DeviceUser._upsert(serial_number, pin, '', 0, '')
+            DeviceUser._upsert(serial_number, pin)
             device_user = DeviceUser.search([
                 ('device_id.serial_number', '=', serial_number),
                 ('pin', '=', pin),
@@ -190,7 +190,7 @@ class ZktecoDeviceBiophoto(models.Model):
             ('pin', '=', pin),
         ], limit=1)
         if not device_user:
-            DeviceUser._upsert(serial_number, pin, '', 0, '')
+            DeviceUser._upsert(serial_number, pin)
             device_user = DeviceUser.search([
                 ('device_id.serial_number', '=', serial_number),
                 ('pin', '=', pin),

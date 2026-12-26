@@ -117,8 +117,8 @@ class ZktecoEnrollFaceWizard(models.TransientModel):
                 # 0) mirror sas lié à l'employé IMMÉDIATEMENT (top-down : ça vient
                 #    d'Odoo, on connaît déjà l'employé, pas d'attente du retour device)
                 self.env['zkteco.device.user'].sudo()._upsert(
-                    device.serial_number, pin, self.employee_id.name, 0, '',
-                    employee=self.employee_id)
+                    device.serial_number, pin, self.employee_id.name,
+                    int(self.employee_id.zkteco_privilege or 0), employee=self.employee_id)
                 # 1) garantit l'utilisateur sur le device (et crée le sas au pull)
                 device._send_command(device._build_enroll_user_cmd(self.employee_id))
                 # 2) pousse la photo ; POSTBACK=1 → le device re-génère le template
