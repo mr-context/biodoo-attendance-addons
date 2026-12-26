@@ -316,6 +316,8 @@ export class EmployeeAssiduity extends Component {
         return this.weekdayOrder.map((wd) => names[wd]);
     }
 
+    // À lire une seule fois par affichage : le relire pour chaque case figeait le
+    // navigateur sur 12 mois.
     get calendarMonths() {
         const months = [];
         let current = null;
@@ -363,10 +365,6 @@ export class EmployeeAssiduity extends Component {
         if (cell.worked) parts.push(`${this.hours(cell.worked)} travaillées`);
         if (cell.note) parts.push(cell.note);
         return parts.join(" · ");
-    }
-
-    get calendarCompact() {
-        return this.calendarMonths.length > 2;
     }
 
     // ── Journal ───────────────────────────────────────────────────────────

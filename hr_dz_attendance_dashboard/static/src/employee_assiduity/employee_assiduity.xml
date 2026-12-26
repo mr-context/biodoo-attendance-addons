@@ -167,8 +167,10 @@
                                 <span><i class="o_biodoo_cal_off"/>Repos</span>
                             </span>
                         </div>
-                        <div t-attf-class="o_biodoo_as_months {{calendarCompact ? 'o_biodoo_as_months_compact' : ''}}">
-                            <t t-foreach="calendarMonths" t-as="month" t-key="month.key">
+                        <t t-set="months" t-value="calendarMonths"/>
+                        <t t-set="compact" t-value="months.length > 2"/>
+                        <div t-attf-class="o_biodoo_as_months {{compact ? 'o_biodoo_as_months_compact' : ''}}">
+                            <t t-foreach="months" t-as="month" t-key="month.key">
                                 <div class="o_biodoo_as_month">
                                     <div class="o_biodoo_as_month_label" t-esc="month.label"/>
                                     <div class="o_biodoo_as_cal">
@@ -180,7 +182,7 @@
                                             <div t-else="" t-attf-class="o_biodoo_as_cal_cell {{cell.css}}"
                                                  t-att-title="cell.title" t-on-click="() => this.onDayClick(cell)">
                                                 <span t-esc="cell.number"/>
-                                                <small t-if="!calendarCompact and cell.late_min">+<t t-esc="cell.late_min"/></small>
+                                                <small t-if="!compact and cell.late_min">+<t t-esc="cell.late_min"/></small>
                                             </div>
                                         </t>
                                     </div>

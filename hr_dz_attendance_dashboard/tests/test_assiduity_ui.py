@@ -46,9 +46,13 @@ class TestAssiduityUi(HttpCase):
                 })();
             });
             (async () => {
-                // Le vrai chemin : le bouton « Assiduité » de la fiche employé.
-                const button = await until('button[name=action_open_assiduity_analysis]');
-                button.click();
+                // Le vrai chemin : le bouton « Assiduité » de la fiche employé, rangé dans
+                // « Plus » quand d'autres modules remplissent la rangée.
+                const assiduity = 'button[name=action_open_assiduity_analysis]';
+                if (!document.querySelector(assiduity)) {
+                    (await until('.o-form-buttonbox .o_button_more')).click();
+                }
+                (await until(assiduity)).click();
                 await until('.o_biodoo_as_score_value');
                 if (document.querySelector('.o_error_dialog')) {
                     throw new Error("boîte d'erreur affichée");
@@ -68,5 +72,5 @@ class TestAssiduityUi(HttpCase):
             })().catch((e) => console.error(e.message));
         """
         self.browser_js('/odoo/employees/%d' % employee.id, code,
-                        ready="document.querySelector('button[name=action_open_assiduity_analysis]')",
+                        ready="!!document.querySelector('.o-form-buttonbox')",
                         login='admin', timeout=90)
