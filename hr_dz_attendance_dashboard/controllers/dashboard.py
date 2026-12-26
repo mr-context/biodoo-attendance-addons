@@ -147,7 +147,8 @@ class AttendanceDashboardController(http.Controller):
             # sinon une pointeuse qui tombe disparaît au lieu de s'afficher
             # en rouge.
             devices = env['zkteco.device'].search(
-                [('state', 'in', ('approved', 'offline')), ('device_kind', '=', 'ta')],
+                [('company_id', '=', company.id),   # droits système : aucune règle de société
+                 ('state', 'in', ('approved', 'offline')), ('device_kind', '=', 'ta')],
                 order='display_name')
             device_status = [{
                 'id': dev.id,

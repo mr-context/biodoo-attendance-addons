@@ -89,6 +89,17 @@ class TestBandeauReponse(BandeauCase):
         self._pointeuse(device_kind='ac')
         self.assertEqual(self._stats()['empty_hint'], 'approve_device')
 
+    def test_pointeuses_de_la_societe_seulement(self):
+        """D17 : la pointeuse d'une autre société n'a rien à faire dans le bandeau."""
+        mine = self._pointeuse()
+        # Une société déjà là si possible : en créer une demande tous les modules installés.
+        other = (self.env['res.company'].search([('id', '!=', self.env.company.id)], limit=1)
+                 or self.env['res.company'].create({'name': 'Autre société'}))
+        theirs = self._pointeuse(serial_number='BANDEAU0002', company_id=other.id)
+        shown = [d['id'] for d in self._stats()['device_status']]
+        self.assertIn(mine.id, shown)
+        self.assertNotIn(theirs.id, shown)
+
     def test_aujourd_hui_est_le_jour_de_la_societe(self):
         """D16 : à 0 h 30 en Algérie, il est encore la veille en heure universelle.
         Un utilisateur sans fuseau horaire voyait le tableau de bord d'hier."""
