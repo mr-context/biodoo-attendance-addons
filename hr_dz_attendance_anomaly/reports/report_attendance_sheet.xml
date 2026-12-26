@@ -85,6 +85,7 @@
                                         <span t-if="line.status == 'present'">Présent</span>
                                         <span t-if="line.status == 'anomaly'">Anomalie</span>
                                         <span t-if="line.status == 'absent'">Absent</span>
+                                        <span t-if="line.in_progress">(en cours)</span>
                                         <span t-if="line.status == 'holiday'">
                                             Férié<t t-if="line.holiday_name"> — <span t-field="line.holiday_name"/></t>
                                         </span>
@@ -98,6 +99,9 @@
                                 </tr>
                             </tbody>
                         </table>
+                        <p t-if="o.has_day_in_progress" class="text-muted">
+                            Journée en cours : ses heures ne comptent pas encore dans les totaux.
+                        </p>
                     </div>
                 </t>
             </t>

@@ -39,6 +39,9 @@
                         <field name="total_holidays"/>
                         <field name="delta_hours" widget="float_time"/>
                     </group>
+                    <p class="text-muted" invisible="not has_day_in_progress">
+                        Journée en cours : ses heures ne comptent pas encore dans l'écart.
+                    </p>
                     <field name="line_ids" readonly="1">
                         <list decoration-danger="status == 'absent'"
                               decoration-warning="status == 'anomaly'"

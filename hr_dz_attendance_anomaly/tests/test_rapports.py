@@ -1,5 +1,47 @@
-"""« Tableau des absences » et « Rapport présence » : boutons et titre (D19)."""
-from odoo.tests import HttpCase, tagged
+"""« Tableau des absences » et « Rapport présence » : boutons, titre (D19), journée en cours (D26)."""
+from datetime import datetime
+
+from freezegun import freeze_time
+
+from odoo.tests import HttpCase, TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install', 'dz_rapports')
+class TestJourneeEnCours(TransactionCase):
+
+    def _report(self, now, *spans):
+        employee = self.env['hr.employee'].create({
+            'name': 'Encore au travail', 'tz': 'Africa/Algiers', 'contract_date_start': '2026-01-01',
+            'resource_calendar_id': self.env['resource.calendar'].create({
+                'name': '8 h - 16 h', 'tz': 'Africa/Algiers', 'attendance_ids': [(5, 0, 0)] + [
+                    (0, 0, {'name': 'Jour', 'dayofweek': str(day), 'hour_from': 8, 'hour_to': 16,
+                            'day_period': 'morning'}) for day in range(5)]}).id})
+        employee.version_id.work_entry_source = 'attendance'
+        with freeze_time(now):
+            self.env['hr.attendance'].create([
+                {'employee_id': employee.id, 'check_in': start, 'check_out': stop} for start, stop in spans])
+            report = self.env['attendance.anomaly.report'].create({
+                'employee_id': employee.id, 'date_from': '2026-10-05', 'date_to': '2026-10-06'})
+            report.action_analyze()
+        return report
+
+    HIER = (datetime(2026, 10, 5, 7, 0), datetime(2026, 10, 5, 15, 0))
+
+    def test_la_journee_en_cours_ne_compte_pas(self):
+        """D26 : imprimée à 10 h, la feuille annonçait un déficit d'une journée."""
+        report = self._report('2026-10-06 09:00:00', self.HIER, (datetime(2026, 10, 6, 7, 0), False))
+        self.assertEqual((report.total_scheduled_hours, report.total_worked_hours, report.delta_hours), (8, 8, 0))
+        self.assertEqual(report.line_ids.mapped('in_progress'), [False, True])
+        self.assertEqual(report.total_present, 2)
+        html = self.env['ir.actions.report']._render_qweb_html(
+            'hr_dz_attendance_anomaly.report_attendance_sheet_document', report.ids)[0].decode()
+        self.assertIn('Journée en cours', html)
+
+    def test_sorti_dejeuner_puis_journee_finie(self):
+        matin = (datetime(2026, 10, 6, 7, 0), datetime(2026, 10, 6, 11, 0))
+        self.assertEqual(self._report('2026-10-06 11:30:00', self.HIER, matin).delta_hours, 0)
+        # La journée prévue est passée : les 4 heures manquantes comptent.
+        self.assertEqual(self._report('2026-10-06 15:30:00', self.HIER, matin).delta_hours, -4)
 
 
 @tagged('post_install', '-at_install', 'dz_rapports')

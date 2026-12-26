@@ -6,7 +6,7 @@ Les journées viennent du moteur de prestations (day_facts) : même planning,
 mêmes fériés et même constat d'absence que la paie."""
 
 import logging
-from datetime import date
+from datetime import datetime
 
 from odoo import models, fields, api, _
 from odoo.exceptions import UserError
@@ -50,6 +50,8 @@ class AttendanceAnomalyReportLine(models.TransientModel):
         string='Anomalies',
     )
     attendance_id = fields.Many2one('hr.attendance', string='Pointage')
+    in_progress = fields.Boolean(
+        string='En cours', help="Journée pas encore finie : ses heures ne comptent pas dans les totaux.")
 
 
 class AttendanceAnomalyReport(models.TransientModel):
@@ -91,11 +93,12 @@ class AttendanceAnomalyReport(models.TransientModel):
     total_scheduled_hours = fields.Float(string='H. prévues', digits=(4, 2), compute='_compute_stats')
     delta_hours = fields.Float(
         string='Écart (h)', digits=(4, 2), compute='_compute_stats',
-        help='H. travaillées − H. prévues (négatif = déficit)')
+        help='H. travaillées − H. prévues (négatif = déficit), sans la journée en cours')
+    has_day_in_progress = fields.Boolean(compute='_compute_stats')
 
     @api.depends('line_ids', 'line_ids.status', 'line_ids.late_minutes',
                  'line_ids.early_leave_minutes', 'line_ids.worked_hours',
-                 'line_ids.scheduled_hours')
+                 'line_ids.scheduled_hours', 'line_ids.in_progress')
     def _compute_stats(self):
         for wizard in self:
             lines = wizard.line_ids
@@ -109,8 +112,11 @@ class AttendanceAnomalyReport(models.TransientModel):
             wizard.total_late = len(lines.filtered(lambda l: l.late_minutes > 0))
             wizard.total_late_minutes = sum(lines.mapped('late_minutes'))
             wizard.total_early_leave = len(lines.filtered(lambda l: l.early_leave_minutes > 0))
-            wizard.total_worked_hours = sum(lines.mapped('worked_hours'))
-            wizard.total_scheduled_hours = sum(work_lines.mapped('scheduled_hours'))
+            wizard.has_day_in_progress = any(lines.mapped('in_progress'))
+            wizard.total_worked_hours = sum(
+                lines.filtered(lambda l: not l.in_progress).mapped('worked_hours'))
+            wizard.total_scheduled_hours = sum(
+                work_lines.filtered(lambda l: not l.in_progress).mapped('scheduled_hours'))
             wizard.delta_hours = wizard.total_worked_hours - wizard.total_scheduled_hours
 
     # ── Actions ──────────────────────────────────────────────────────────
@@ -126,9 +132,10 @@ class AttendanceAnomalyReport(models.TransientModel):
 
         self.line_ids.unlink()
 
+        engine = self.env['hr.dz.work.entry.engine']
+        now = datetime.now(engine._tz(employee)).replace(tzinfo=None)   # comme les créneaux prévus
         lines_vals = []
-        for fact in self.env['hr.dz.work.entry.engine'].day_facts(
-                employee, self.date_from, self.date_to):
+        for fact in engine.day_facts(employee, self.date_from, self.date_to):
             status, day = fact['status'], fact['day']
             if status in ('off', 'pending') and not fact['attendances']:
                 continue
@@ -155,6 +162,8 @@ class AttendanceAnomalyReport(models.TransientModel):
                     'early_leave_minutes': last.early_leave_minutes,
                     'anomaly_ids': [(6, 0, attendances.anomaly_ids.ids)],
                     'attendance_id': first.id,
+                    'in_progress': now < max((stop for _start, stop in fact['intervals']), default=now)
+                    or any(not att.check_out and not att._checkout_forgotten() for att in attendances),
                 })
             else:
                 line_vals['status'] = 'absent'
