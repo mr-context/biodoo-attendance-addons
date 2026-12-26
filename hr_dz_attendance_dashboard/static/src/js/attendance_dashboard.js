@@ -10,6 +10,8 @@ import { KanbanRenderer } from "@web/views/kanban/kanban_renderer";
 import { AttendanceListRenderer } from "@hr_attendance/views/attendance_list_view";
 import "@hr/views/fields/many2one_avatar_employee_field/many2one_avatar_employee_field";
 
+const { DateTime } = luxon;
+
 // =============================================================================
 // Préférence utilisateur (repli/dépli), en localStorage — propre à ce
 // navigateur, pas une donnée métier à stocker en base.
@@ -72,7 +74,7 @@ function initDashboardState() {
     return {
         loaded: false,
         authorized: true,
-        date: new Date().toISOString().slice(0, 10),
+        date: DateTime.local().toISODate(),
 
         contract_count: 0,
         present_count: 0,
@@ -372,9 +374,10 @@ const DashboardMixin = (Base) =>
         }
 
         onDashboardShiftDay(offset) {
-            const current = new Date(`${this.dashboard.date}T00:00:00`);
-            current.setDate(current.getDate() + offset);
-            loadDashboardStats(this.dashboard, current.toISOString().slice(0, 10));
+            // Pas de toISOString() ici : il passe en heure universelle, donc à la
+            // veille pour minuit en Algérie.
+            const day = DateTime.fromISO(this.dashboard.date).plus({ days: offset });
+            loadDashboardStats(this.dashboard, day.toISODate());
         }
 
         // ── Drill-down au clic sur une carte KPI / alerte ────────────────

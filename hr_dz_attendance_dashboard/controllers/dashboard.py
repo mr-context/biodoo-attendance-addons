@@ -10,7 +10,7 @@ from datetime import date, datetime, time, timedelta
 
 import pytz
 
-from odoo import http, fields
+from odoo import http
 from odoo.http import request
 
 
@@ -23,6 +23,11 @@ class AttendanceDashboardController(http.Controller):
         except pytz.UnknownTimeZoneError:
             return pytz.timezone('Africa/Algiers')
 
+    def _company_today(self, company):
+        """Le jour de la société : sans fuseau sur sa fiche, l'utilisateur serait en
+        heure universelle, donc encore hier entre minuit et 1 h en Algérie."""
+        return datetime.now(pytz.utc).astimezone(self._company_tz(company)).date()
+
     @http.route('/biodoo_attendance/dashboard_stats', type='jsonrpc', auth='user')
     def dashboard_stats(self, date_str=None, **kw):
         env = request.env
@@ -32,7 +37,7 @@ class AttendanceDashboardController(http.Controller):
         company = env.company
         tz = self._company_tz(company)
 
-        d = env['hr.dz.assiduity.analysis'].parse_date(date_str) or fields.Date.context_today(request.env.user)
+        d = env['hr.dz.assiduity.analysis'].parse_date(date_str) or self._company_today(company)
         start_local = tz.localize(datetime.combine(d, time.min))
         end_local = tz.localize(datetime.combine(d + timedelta(days=1), time.min))
         start_utc = start_local.astimezone(pytz.UTC).replace(tzinfo=None)
@@ -190,7 +195,7 @@ class AttendanceDashboardController(http.Controller):
         # ── Alertes contrats : indépendantes de la date sélectionnée dans le
         # bandeau (toujours "aujourd'hui"), ce sont des rappels d'échéance,
         # pas une photo d'un jour passé. ────────────────────────────────────
-        real_today = fields.Date.context_today(request.env.user)
+        real_today = self._company_today(company)
 
         # Alertes de contrat (fin d'essai, fin de CDD) : réservées à qui lit
         # les contrats — ce sont des informations RH, pas de présence.

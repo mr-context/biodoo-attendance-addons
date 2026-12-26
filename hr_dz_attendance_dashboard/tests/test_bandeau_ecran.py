@@ -1,6 +1,9 @@
 """Le premier écran d'un client : l'heure de la pointeuse est juste, la liste vide
-se lit, les noms sont entiers (défauts D1, D2 et D8 du 26/12/2026)."""
+se lit, les noms sont entiers, les jours se suivent, chaque société voit ses
+pointeuses (défauts D1, D2, D8, D16 et D17 du 26/12/2026)."""
 from datetime import datetime, timedelta
+
+from freezegun import freeze_time
 
 from odoo import fields
 from odoo.tests import HttpCase, tagged
@@ -52,9 +55,9 @@ class BandeauCase(HttpCase):
 @tagged('post_install', '-at_install', 'dz_bandeau')
 class TestBandeauReponse(BandeauCase):
 
-    def _stats(self):
+    def _stats(self, **params):
         self.authenticate('presences_client_neuf', 'presences_client_neuf')
-        return self.make_jsonrpc_request('/biodoo_attendance/dashboard_stats', {})
+        return self.make_jsonrpc_request('/biodoo_attendance/dashboard_stats', params)
 
     def test_derniere_activite_envoyee_en_heure_universelle_explicite(self):
         """Sans indication, le navigateur lit l'heure universelle comme une heure
@@ -86,10 +89,26 @@ class TestBandeauReponse(BandeauCase):
         self._pointeuse(device_kind='ac')
         self.assertEqual(self._stats()['empty_hint'], 'approve_device')
 
+    def test_aujourd_hui_est_le_jour_de_la_societe(self):
+        """D16 : à 0 h 30 en Algérie, il est encore la veille en heure universelle.
+        Un utilisateur sans fuseau horaire voyait le tableau de bord d'hier."""
+        self.user.tz = False
+        for now, today in (('2026-12-25 23:30:00', '2026-12-26'), ('2026-12-26 22:30:00', '2026-12-26')):
+            with self.subTest(heure_universelle=now), freeze_time(now):
+                self.assertEqual(self._stats()['date'], today)
+
 
 @tagged('post_install', '-at_install', 'dz_bandeau')
 class TestBandeauEcran(BandeauCase):
     browser_size = '1280x720'
+
+    def authenticate(self, user, password, *, browser=None, **kwargs):
+        """Le navigateur à l'heure d'Alger. Odoo le lance en heure universelle, où une
+        erreur de fuseau ne se voit pas."""
+        if browser:
+            browser._websocket_request(
+                'Emulation.setTimezoneOverride', params={'timezoneId': 'Africa/Algiers'})
+        return super().authenticate(user, password, browser=browser, **kwargs)
 
     def _ouvrir(self, url, code):
         self.browser_js(url, "(async () => {%s %s console.log('test successful');"
@@ -140,4 +159,21 @@ class TestBandeauEcran(BandeauCase):
             }
             const list = document.querySelector('.o_list_renderer');
             if (list.scrollWidth > list.clientWidth + 1) throw new Error('la liste déborde de l\\'écran');
+        """)
+
+    def test_fleches_de_jour(self):
+        """D16 : « Jour précédent » reculait de deux jours, « Jour suivant » restait sur place."""
+        self._ouvrir('/odoo/attendances', """
+            const input = document.querySelector('.o_biodoo_stat_date input');
+            const go = async (title, expected) => {
+                document.querySelector(`.o_biodoo_stat_date button[title="${title}"]`).click();
+                await until(() => input.value === expected, `${title} : ${expected}, affiché ${input.value}`);
+            };
+            input.value = '2026-03-01';
+            input.dispatchEvent(new Event('change'));
+            await until(() => document.querySelector('.o_biodoo_date_day').textContent.trim() === 'Dimanche', 'le 1er mars');
+            await go('Jour précédent', '2026-02-28');
+            await go('Jour précédent', '2026-02-27');
+            await go('Jour suivant', '2026-02-28');
+            await go('Jour suivant', '2026-03-01');
         """)
