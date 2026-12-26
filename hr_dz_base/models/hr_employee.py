@@ -91,13 +91,15 @@ class HrEmployee(models.Model):
     civilite_id = fields.Many2one(
         'hr.civilite',
         string='Civilité',
+        groups='hr.group_hr_user,base.group_system',
     )
     matricule = fields.Char(
         string='Matricule',
         readonly=True,
         copy=False,
         index=True,
-        help='Matricule interne généré automatiquement'
+        help='Matricule interne généré automatiquement',
+        groups='hr.group_hr_user,base.group_system',
     )
     _unique_matricule = models.UniqueIndex(
         '(matricule, company_id) WHERE matricule IS NOT NULL',
@@ -105,7 +107,8 @@ class HrEmployee(models.Model):
     )
     matricule_old = fields.Char(
         string='Ancien matricule',
-        help='Matricule précédent (migration)'
+        help='Matricule précédent (migration)',
+        groups='hr.group_hr_user,base.group_system',
     )
 
     # =========================================================================
@@ -114,10 +117,12 @@ class HrEmployee(models.Model):
     nom_famille = fields.Char(
         string='Nom de famille',
         help='Extrait automatiquement du champ Nom — mots entièrement en MAJUSCULES.',
+        groups='hr.group_hr_user,base.group_system',
     )
     prenom = fields.Char(
         string='Prénom',
         help='Extrait automatiquement du champ Nom — mots avec casse mixte.',
+        groups='hr.group_hr_user,base.group_system',
     )
 
     @api.onchange('name')
@@ -167,20 +172,25 @@ class HrEmployee(models.Model):
     # =========================================================================
     name_ar = fields.Char(
         string='الاسم بالعربية',
-        help='Nom complet en arabe tel qu\'il figure sur l\'acte de naissance ou la CNI'
+        help='Nom complet en arabe tel qu\'il figure sur l\'acte de naissance ou la CNI',
+        groups='hr.group_hr_user,base.group_system',
     )
     prenom_pere = fields.Char(
         string='Prénom du père',
+        groups='hr.group_hr_user,base.group_system',
     )
     nom_prenom_mere = fields.Char(
         string='Nom et prénom de la mère',
+        groups='hr.group_hr_user,base.group_system',
     )
     acte_naissance_num = fields.Char(
         string='N° Acte de naissance',
+        groups='hr.group_hr_user,base.group_system',
     )
     date_naissance_presumee = fields.Boolean(
         string='Date présumée',
-        help='Cocher si la date de naissance est présumée'
+        help='Cocher si la date de naissance est présumée',
+        groups='hr.group_hr_user,base.group_system',
     )
 
     # =========================================================================
@@ -189,11 +199,13 @@ class HrEmployee(models.Model):
     # Odoo natif a: identification_id, passport_id, passport_expiration_date
     pi_delivre_par = fields.Char(
         string='Délivrée par',
-        help='Daira ou Wilaya ayant délivré la pièce d\'identité'
+        help='Daira ou Wilaya ayant délivré la pièce d\'identité',
+        groups='hr.group_hr_user,base.group_system',
     )
     pi_date_expiration = fields.Date(
         string='Date expiration PI',
-        help='Date d\'expiration de la pièce d\'identité'
+        help='Date d\'expiration de la pièce d\'identité',
+        groups='hr.group_hr_user,base.group_system',
     )
 
     # =========================================================================
@@ -205,11 +217,13 @@ class HrEmployee(models.Model):
         'res.country.state',
         string='Wilaya de naissance',
         domain="[('country_id.code', '=', 'DZ')]",
+        groups='hr.group_hr_user,base.group_system',
     )
     commune_naissance_id = fields.Many2one(
         'res.city',
         string='Commune de naissance',
         domain="[('state_id', '=', wilaya_naissance_id)]",
+        groups='hr.group_hr_user,base.group_system',
     )
 
     # =========================================================================
@@ -218,12 +232,14 @@ class HrEmployee(models.Model):
     # Odoo natif a: ssnid (Social Security Number)
     date_affiliation_cnas = fields.Date(
         string='Date affiliation CNAS',
-        help='Date de première affiliation à la sécurité sociale'
+        help='Date de première affiliation à la sécurité sociale',
+        groups='hr.group_hr_user,base.group_system',
     )
     emp_declare = fields.Boolean(
         string='Déclaré CNAS',
         default=True,
-        help='Employé déclaré auprès de la CNAS'
+        help='Employé déclaré auprès de la CNAS',
+        groups='hr.group_hr_user,base.group_system',
     )
 
     # =========================================================================
@@ -232,16 +248,19 @@ class HrEmployee(models.Model):
     # Odoo natif a: marital, children, spouse_complete_name, spouse_birthdate
     conjoint_travaille = fields.Boolean(
         string='Conjoint travaille',
-        help='Si coché, l\'employé perd l\'abattement IRG de marié'
+        help='Si coché, l\'employé perd l\'abattement IRG de marié',
+        groups='hr.group_hr_user,base.group_system',
     )
     nb_enfants_charge = fields.Integer(
         string='Enfants à charge',
-        help='Nombre d\'enfants à charge pour allocations familiales (CNAS)'
+        help='Nombre d\'enfants à charge pour allocations familiales (CNAS)',
+        groups='hr.group_hr_user,base.group_system',
     )
     nb_enfants_scolarises = fields.Integer(
         string='Enfants scolarisés',
         default=0,
-        help='Nombre d\'enfants scolarisés pour la prime de scolarité (3 000 DA en septembre)'
+        help='Nombre d\'enfants scolarisés pour la prime de scolarité (3 000 DA en septembre)',
+        groups='hr.group_hr_user,base.group_system',
     )
 
     # =========================================================================
@@ -250,7 +269,8 @@ class HrEmployee(models.Model):
     service_national_id = fields.Many2one(
         'hr.service.national',
         string='Service national',
-        help='Situation vis-à-vis du service national (hommes)'
+        help='Situation vis-à-vis du service national (hommes)',
+        groups='hr.group_hr_user,base.group_system',
     )
 
     # =========================================================================
@@ -258,10 +278,12 @@ class HrEmployee(models.Model):
     # =========================================================================
     is_handicap = fields.Boolean(
         string='Travailleur handicapé',
-        help='Ouvre droit à réduction IRG et quota légal 1%'
+        help='Ouvre droit à réduction IRG et quota légal 1%',
+        groups='hr.group_hr_user,base.group_system',
     )
     handicap_taux = fields.Float(
         string='Taux handicap (%)',
+        groups='hr.group_hr_user,base.group_system',
     )
 
     # =========================================================================
@@ -270,10 +292,12 @@ class HrEmployee(models.Model):
     csp_id = fields.Many2one(
         'hr.csp',
         string='Catégorie Socio-Prof.',
+        groups='hr.group_hr_user,base.group_system',
     )
     type_placement_id = fields.Many2one(
         'hr.type.placement',
         string='Type de placement',
+        groups='hr.group_hr_user,base.group_system',
     )
 
     # =========================================================================
@@ -282,7 +306,8 @@ class HrEmployee(models.Model):
     # Odoo natif a: bank_account_ids → res.partner.bank
     compte_ccp = fields.Char(
         string='N° CCP',
-        help='Numéro de compte CCP (Algérie Poste)'
+        help='Numéro de compte CCP (Algérie Poste)',
+        groups='hr.group_hr_user,base.group_system',
     )
 
     # =========================================================================

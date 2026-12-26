@@ -8,5 +8,6 @@ from . import test_presence
 from . import test_rattrapage_redemarrage
 from . import test_alertes_bridge
 from . import test_effacer_pointages
+from . import test_fiche_publique
 from . import test_vocabulaire
 from . import test_enrolement

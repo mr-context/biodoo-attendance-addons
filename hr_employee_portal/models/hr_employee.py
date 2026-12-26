@@ -8,7 +8,7 @@ class HrEmployee(models.Model):
         ('no_portal', 'Pas de portail'),
         ('active',    'Portail actif'),
         ('blocked',   'Bloqué'),
-    ], string='État portail', compute='_compute_portal_user_state', store=True)
+    ], string='État portail', compute='_compute_portal_user_state', store=True, groups='hr.group_hr_user,base.group_system')
 
     @api.depends('user_id', 'user_id.active', 'user_id.share')
     def _compute_portal_user_state(self):

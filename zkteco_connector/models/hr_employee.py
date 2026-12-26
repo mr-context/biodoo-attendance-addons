@@ -38,11 +38,13 @@ class HrEmployee(models.Model):
              "• Enrôleur : peut enregistrer de nouveaux utilisateurs sur la pointeuse\n"
              "• Administrateur : accès au menu de la pointeuse\n"
              "• Super Admin : contrôle total de la pointeuse",
+        groups='hr.group_hr_user,base.group_system',
     )
     zkteco_last_seen = fields.Datetime(
         string='Dernier pointage ZKTeco',
         readonly=True,
         copy=False,
+        groups='hr.group_hr_user,base.group_system',
     )
     zkteco_linked = fields.Boolean(
         compute='_compute_zkteco_linked',

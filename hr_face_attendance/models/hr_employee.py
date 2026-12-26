@@ -25,17 +25,20 @@ class HrEmployee(models.Model):
         string='Date d\'enrollment',
         readonly=True,
         copy=False,
+        groups='hr.group_hr_user,base.group_system',
     )
     face_enrolled_by = fields.Many2one(
         'res.users',
         string='Enregistré par',
         readonly=True,
         copy=False,
+        groups='hr.group_hr_user,base.group_system',
     )
     face_enrolled = fields.Boolean(
         string='Visage enregistré',
         compute='_compute_face_enrolled',
         store=True,
+        groups='hr.group_hr_user,base.group_system',
     )
 
     @api.depends('face_embedding')
@@ -74,6 +77,7 @@ class HrEmployee(models.Model):
         default=False,
         tracking=True,
         help='Si activé, l\'employé peut pointer via reconnaissance faciale depuis le portail.',
+        groups='hr.group_hr_user,base.group_system',
     )
 
     # ── Géofence par employé ─────────────────────────────────────────────────
@@ -83,21 +87,25 @@ class HrEmployee(models.Model):
         default=False,
         tracking=True,
         help='Si activé, le pointage facial depuis le portail est limité au périmètre défini.',
+        groups='hr.group_hr_user,base.group_system',
     )
     geofence_lat = fields.Float(
         string='Latitude centre',
         digits=(10, 7),
         tracking=True,
+        groups='hr.group_hr_user,base.group_system',
     )
     geofence_lng = fields.Float(
         string='Longitude centre',
         digits=(10, 7),
         tracking=True,
+        groups='hr.group_hr_user,base.group_system',
     )
     geofence_radius = fields.Integer(
         string='Rayon (mètres)',
         default=500,
         tracking=True,
+        groups='hr.group_hr_user,base.group_system',
     )
 
     # ── Mode itinéraire / checkpoints ───────────────────────────────────────
@@ -107,6 +115,7 @@ class HrEmployee(models.Model):
         default=False,
         tracking=True,
         help='Remplace le géofence unique par une liste de checkpoints à valider.',
+        groups='hr.group_hr_user,base.group_system',
     )
     checkpoint_period = fields.Selection(
         [
@@ -118,6 +127,7 @@ class HrEmployee(models.Model):
         default='daily',
         tracking=True,
         help='Fréquence à laquelle les checkpoints doivent être visités.',
+        groups='hr.group_hr_user,base.group_system',
     )
     checkpoint_ids = fields.One2many(
         'hr.employee.checkpoint',

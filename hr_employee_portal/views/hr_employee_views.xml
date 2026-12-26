@@ -14,6 +14,7 @@
                         type="object"
                         class="oe_stat_button"
                         icon="fa-user-circle-o"
+                        groups="hr.group_hr_user,base.group_system"
                         invisible="portal_user_state == 'active'">
                     <div class="o_stat_info">
                         <span class="o_stat_text">Créer</span>
@@ -26,6 +27,7 @@
                         type="object"
                         class="oe_stat_button"
                         icon="fa-user"
+                        groups="hr.group_hr_user,base.group_system"
                         invisible="portal_user_state != 'active'">
                     <div class="o_stat_info">
                         <span class="o_stat_text" style="color: #28a745;">Portail Actif</span>

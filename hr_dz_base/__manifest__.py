@@ -1,6 +1,6 @@
 {
     'name': 'HR Algérie - Base',
-    'version': '19.0.1.0.2',
+    'version': '19.0.1.0.3',
     'category': 'Human Resources/Localization',
     'summary': 'Module RH de base pour entreprises algériennes',
     'description': """
