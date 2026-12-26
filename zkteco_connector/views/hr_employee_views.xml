@@ -16,8 +16,8 @@
                         invisible="not zkteco_pin">
                     <div class="o_stat_info">
                         <span class="o_stat_text">ZKTeco</span>
-                        <span class="o_stat_text text-success" invisible="not zkteco_linked">Enrôlé</span>
-                        <span class="o_stat_text text-muted" invisible="zkteco_linked">Non enrôlé</span>
+                        <span class="o_stat_text text-success" invisible="zkteco_enrollment != 'enrolled'">Enrôlé</span>
+                        <span class="o_stat_text text-muted" invisible="zkteco_enrollment == 'enrolled'">Non enrôlé</span>
                     </div>
                 </button>
             </xpath>
@@ -33,7 +33,9 @@
                             <field name="zkteco_privilege"
                                    invisible="not zkteco_pin"
                                    help="Niveau de droit appliqué sur toutes les pointeuses autorisées."/>
-                            <field name="zkteco_linked" readonly="1" string="Statut"/>
+                            <field name="zkteco_enrollment" string="Statut" widget="badge"
+                                   decoration-success="zkteco_enrollment == 'enrolled'"
+                                   decoration-warning="zkteco_enrollment == 'registered'"/>
                             <field name="zkteco_last_seen" readonly="1" string="Dernier pointage ZKTeco"/>
                         </group>
                     </group>
@@ -58,7 +60,7 @@
                         <button name="action_zkteco_remove"
                                 type="object"
                                 class="btn btn-danger btn-sm"
-                                confirm="Supprimer cet employé de toutes les pointeuses autorisées ?">
+                                confirm="Effacer cet employé de toutes les pointeuses où il est enregistré ?">
                             <i class="fa fa-trash me-1"/> Supprimer
                         </button>
                     </div>
@@ -119,8 +121,13 @@
                                     </list>
                                 </field>
                                 <p class="text-muted small fst-italic mt-1 mb-0"
-                                   invisible="zkteco_authorized_device_ids">
-                                    Aucune pointeuse autorisée — l'employé ne peut pas pointer.
+                                   invisible="zkteco_authorized_device_ids or zkteco_unlisted_devices">
+                                    Aucune pointeuse autorisée : l'employé ne peut pointer sur aucune pointeuse.
+                                </p>
+                                <p class="text-warning small mt-1 mb-0" invisible="not zkteco_unlisted_devices">
+                                    Déjà enregistré, sans autorisation, sur :
+                                    <field name="zkteco_unlisted_devices" class="fw-bold"/>.
+                                    Il peut y pointer : autorisez ces pointeuses, ou supprimez-le.
                                 </p>
                             </div>
                         </div>

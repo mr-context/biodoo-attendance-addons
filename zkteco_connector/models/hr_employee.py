@@ -92,10 +92,48 @@ class HrEmployee(models.Model):
              "biométrie sont masquées.",
     )
 
+    zkteco_enrollment = fields.Selection(
+        [
+            ('none', 'Sur aucune pointeuse'),
+            ('registered', 'Enregistré, sans biométrie'),
+            ('enrolled', 'Enrôlé'),
+        ],
+        string='Enrôlement',
+        compute='_compute_zkteco_enrollment',
+        compute_sudo=True,
+        groups='hr.group_hr_user,base.group_system',
+        help="Ce que les pointeuses ont vraiment. « Enrôlé » : au moins une empreinte, "
+             "un visage ou une paume valide reçu d'une pointeuse.",
+    )
+    zkteco_unlisted_devices = fields.Char(
+        string='Aussi enregistré sur',
+        compute='_compute_zkteco_enrollment',
+        compute_sudo=True,
+        groups='hr.group_hr_user,base.group_system',
+        help="Pointeuses qui connaissent déjà l'employé sans figurer dans les pointeuses autorisées.",
+    )
+
     @api.depends('zkteco_pin')
     def _compute_zkteco_linked(self):
         for emp in self:
             emp.zkteco_linked = bool(emp.zkteco_pin)
+
+    def _zkteco_present_users(self):
+        """Les fiches de l'employé encore présentes sur une pointeuse."""
+        return self.sudo().zkteco_device_user_ids.filtered(
+            lambda user: user.state != 'deleted' and user.device_id.device_kind == 'ta')
+
+    @api.depends('zkteco_authorized_device_ids', 'zkteco_device_user_ids.state',
+                 'zkteco_device_user_ids.biodata_ids.valid')
+    def _compute_zkteco_enrollment(self):
+        for emp in self:
+            users = emp._zkteco_present_users()
+            if users.biodata_ids.filtered('valid'):
+                emp.zkteco_enrollment = 'enrolled'
+            else:
+                emp.zkteco_enrollment = 'registered' if users else 'none'
+            emp.zkteco_unlisted_devices = ', '.join(
+                (users.device_id - emp.zkteco_authorized_device_ids).mapped('display_name'))
 
     # ── Matrice biométrique (pointeuse × biométrie) ───────────────
 
@@ -106,6 +144,7 @@ class HrEmployee(models.Model):
 
     @api.depends(
         'zkteco_pin',
+        'zkteco_device_user_ids.state',
         'zkteco_device_user_ids.biodata_ids.bio_type',
         'zkteco_device_user_ids.biodata_ids.finger_id',
         'zkteco_device_user_ids.biodata_ids.valid',
@@ -128,7 +167,7 @@ class HrEmployee(models.Model):
                 emp.biometric_matrix_html = False
                 continue
 
-            device_users = emp.zkteco_device_user_ids
+            device_users = emp._zkteco_present_users()
             rows_du = device_users.filtered(lambda du: du.biodata_ids)
             empty_du = device_users - rows_du
             authorized_wo_du = (
@@ -139,8 +178,7 @@ class HrEmployee(models.Model):
             if not rows_du:
                 emp.biometric_matrix_html = (
                     '<div style="color:#64748b;font-style:italic">'
-                    'Aucune biométrie enrôlée sur les %s pointeuse(s) autorisée(s). '
-                    'Lancez un enrôlement depuis une pointeuse.</div>' % denom
+                    'Aucune biométrie reçue des pointeuses. Lancez un enrôlement.</div>'
                 )
                 continue
 
@@ -230,7 +268,7 @@ class HrEmployee(models.Model):
             if empty_count:
                 note = (
                     '<div style="margin-top:6px;font-size:11px;color:#94a3b8">'
-                    f'+ {empty_count} pointeuse(s) autorisée(s) sans biométrie '
+                    f'+ {empty_count} autre(s) pointeuse(s) sans biométrie '
                     '(masquées).</div>'
                 )
 
@@ -315,15 +353,25 @@ class HrEmployee(models.Model):
 
     # ── write override — détecte les changements d'autorisation ──
 
+    def _zkteco_set_authorized(self, devices, authorized=True):
+        """Aligne les pointeuses autorisées sur un ordre que l'appelant a déjà envoyé
+        (enrôlement, suppression), sans le renvoyer. Droits système : l'administrateur
+        qui enrôle n'a pas forcément les droits RH."""
+        command = 4 if authorized else 3
+        self.sudo().with_context(zkteco_commands_sent=True).write({
+            'zkteco_authorized_device_ids': [(command, device.id) for device in devices]})
+
     def write(self, vals):
         old_device_sets = {}
-        if 'zkteco_authorized_device_ids' in vals:
+        sync_devices = ('zkteco_authorized_device_ids' in vals
+                        and not self.env.context.get('zkteco_commands_sent'))
+        if sync_devices:
             for emp in self:
                 old_device_sets[emp.id] = set(emp.zkteco_authorized_device_ids.ids)
 
         result = super().write(vals)
 
-        if 'zkteco_authorized_device_ids' in vals:
+        if sync_devices:
             for emp in self:
                 old_ids = old_device_sets.get(emp.id, set())
                 new_ids = set(emp.zkteco_authorized_device_ids.ids)
@@ -505,21 +553,27 @@ class HrEmployee(models.Model):
         }
 
     def action_zkteco_remove(self):
-        """Supprime l'employé des devices autorisés."""
+        """Efface l'employé de toutes les pointeuses où il est : les autorisées, et
+        celles qui le connaissent autrement (enrôlé sur l'appareil, rattaché…)."""
         self.ensure_one()
         if not self.zkteco_pin:
             return
-        devices = self.zkteco_authorized_device_ids or self.env['zkteco.device'].sudo().search(
-            [('state', 'in', ('approved', 'offline')), ('device_kind', '=', 'ta')]
-        )
+        authorized = self.sudo().zkteco_authorized_device_ids.filtered(
+            lambda device: device.device_kind == 'ta')
+        users = self._zkteco_present_users().filtered(
+            lambda user: user.device_id.state in ('approved', 'offline'))
+        targets = {(device.id, self.zkteco_pin) for device in authorized}
+        # Le numéro de la pointeuse : elle peut encore connaître l'employé sous un ancien.
+        targets |= {(user.device_id.id, user.pin) for user in users}
+        devices = authorized | users.device_id
+        if not devices:
+            devices = self.env['zkteco.device'].sudo().search(
+                [('state', 'in', ('approved', 'offline')), ('device_kind', '=', 'ta')])
+            targets = {(device.id, self.zkteco_pin) for device in devices}
         for device in devices:
-            device._send_command(f'DELETE_USER PIN={self.zkteco_pin}')
-        if self.zkteco_authorized_device_ids:
-            self.env.cr.execute(
-                'DELETE FROM hr_employee_zkteco_device_rel WHERE employee_id = %s',
-                (self.id,)
-            )
-            self.invalidate_recordset(['zkteco_authorized_device_ids'])
+            for pin in sorted(pin for device_id, pin in targets if device_id == device.id):
+                device._send_command(f'DELETE_USER PIN={pin}')
+        self._zkteco_set_authorized(self.zkteco_authorized_device_ids, authorized=False)
         return {
             'type': 'ir.actions.client',
             'tag': 'display_notification',

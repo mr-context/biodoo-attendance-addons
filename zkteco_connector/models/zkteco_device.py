@@ -418,6 +418,7 @@ class ZktecoDevice(models.Model):
         ])
         for emp in employees:
             self._send_command(self._build_enroll_user_cmd(emp))
+        employees._zkteco_set_authorized(self)
         return self._notif('Enrollement', f'{len(employees)} employé(s) → {self.serial_number}')
 
     def action_remove_all_employees(self):

@@ -117,6 +117,8 @@ class ZktecoEnrollWizard(models.TransientModel):
                     int(self.employee_id.zkteco_privilege or 0),
                     (self.card_number or '').strip(), employee=self.employee_id)
             count += 1
+        # Enrôler sur une pointeuse, c'est l'autoriser ; l'en supprimer, la retirer.
+        self.employee_id._zkteco_set_authorized(devices, authorized=self.enroll_type != 'remove')
 
         # Empreinte : on ouvre le moniteur live qui scanne et attend le retour
         # du template (poussé par zkteco.ta.handler sur le bus).

@@ -139,5 +139,6 @@ class ZktecoEnrollFaceWizard(models.TransientModel):
             raise UserError(
                 "Certains envois ont échoué :\n" + "\n".join(f"• {e}" for e in errors)
             )
+        self.employee_id._zkteco_set_authorized(self.device_ids)
 
         return {'type': 'ir.actions.act_window_close'}

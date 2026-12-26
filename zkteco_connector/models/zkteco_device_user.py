@@ -467,10 +467,12 @@ class ZktecoDeviceUser(models.Model):
 
     @api.model
     def _upsert(self, serial_number: str, pin: str, name: str,
-                privilege: int, card: str, employee=None):
+                privilege: int, card: str, employee=None, on_device=True):
         """
         Crée ou met à jour un enregistrement device.user.
-        Ne modifie jamais state ni employee_id si déjà posés par l'admin.
+        Ne modifie jamais state ni employee_id si déjà posés par l'admin. Seule
+        exception : un utilisateur supprimé de la pointeuse et qui y revient.
+        `on_device=False` : l'appelant ne prouve pas qu'il y est (vieux pointage).
 
         - `employee` fourni → enrôlement TOP-DOWN (depuis Odoo) : on connaît déjà
           l'employé, lien posé immédiatement.
@@ -495,6 +497,8 @@ class ZktecoDeviceUser(models.Model):
             'card': card or '',
         }
         if existing:
+            if on_device and existing.state == 'deleted':
+                vals['state'] = 'mapped' if existing.employee_id else 'new'
             if employee and not existing.employee_id:
                 vals['employee_id'] = employee.id
                 vals['state'] = 'mapped'

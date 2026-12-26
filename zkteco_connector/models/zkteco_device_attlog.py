@@ -256,7 +256,8 @@ class ZktecoDeviceAttlog(models.Model):
 
         if not employee:
             # PIN non mappé : on garantit la présence dans le sas pour le mapping
-            self.env['zkteco.device.user'].sudo()._upsert(serial_number, pin, '', 0, '')
+            self.env['zkteco.device.user'].sudo()._upsert(
+                serial_number, pin, '', 0, '', on_device=False)
             return
 
         if log and not log._deja_traite_recemment():
