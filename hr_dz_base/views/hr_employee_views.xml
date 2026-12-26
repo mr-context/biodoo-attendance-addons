@@ -39,7 +39,7 @@
             <!-- TOP: Add civilite before name                                 -->
             <!-- ============================================================ -->
             <xpath expr="//field[@name='name']" position="before">
-                <field name="civilite_id" placeholder="Civilite" class="oe_inline" style="width: auto;"/>
+                <field name="civilite_id" placeholder="Civilité" class="oe_inline" style="width: auto;"/>
             </xpath>
 
             <!-- Nom / Prénom détectés automatiquement -->
@@ -194,7 +194,7 @@
     </record>
 
     <record id="hr_civilite_action" model="ir.actions.act_window">
-        <field name="name">Civilites</field>
+        <field name="name">Civilités</field>
         <field name="res_model">hr.civilite</field>
         <field name="view_mode">list</field>
     </record>

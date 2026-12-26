@@ -734,21 +734,10 @@ class ZktecoDevice(models.Model):
             'params': {'title': title, 'message': message, 'type': ntype, 'sticky': False},
         }
 
-    @staticmethod
-    def _employee_form_action(employee_id: int) -> dict:
-        """Retourne une act_window pointant sur la fiche employé pour forcer son rechargement."""
-        return {
-            'type': 'ir.actions.act_window',
-            'res_model': 'hr.employee',
-            'res_id': employee_id,
-            'view_mode': 'form',
-            'views': [(False, 'form')],
-            'target': 'current',
-        }
-
     def action_add_to_authorized(self):
         """Ajoute ce device aux pointeuses autorisées de l'employé (context employee_id).
-        Déclenche ENROLL_USER + sync biométrique via le write override sur hr.employee."""
+        Déclenche ENROLL_USER + sync biométrique via le write override sur hr.employee.
+        Sans action en retour, la fiche se recharge sur place et garde son onglet."""
         self.ensure_one()
         employee_id = self.env.context.get('employee_id')
         if not employee_id:
@@ -757,11 +746,12 @@ class ZktecoDevice(models.Model):
         if not employee.exists():
             return False
         employee.write({'zkteco_authorized_device_ids': [(4, self.id)]})
-        return self._employee_form_action(employee_id)
+        return False
 
     def action_remove_from_authorized(self):
         """Retire ce device des pointeuses autorisées de l'employé (context employee_id).
-        Déclenche DELETE_USER via le write override sur hr.employee."""
+        Déclenche DELETE_USER via le write override sur hr.employee.
+        Sans action en retour, comme action_add_to_authorized."""
         self.ensure_one()
         employee_id = self.env.context.get('employee_id')
         if not employee_id:
@@ -770,7 +760,7 @@ class ZktecoDevice(models.Model):
         if not employee.exists():
             return False
         employee.write({'zkteco_authorized_device_ids': [(3, self.id)]})
-        return self._employee_form_action(employee_id)
+        return False
 
     def _get_bio_algo_version(self, bio_type: int) -> int:
         """Retourne la version d'algo pour un bio_type donné en lisant MultiBioVersion.

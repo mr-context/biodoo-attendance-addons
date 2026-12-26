@@ -7,6 +7,9 @@
         <field name="arch" type="xml">
             <form string="Enrôlement à distance — ZKTeco">
 
+                <!-- Sans lui, le nom et le numéro (champs liés) restent vides. -->
+                <field name="employee_id" invisible="1"/>
+
                 <!-- Employee banner -->
                 <div class="alert alert-info d-flex align-items-center gap-2 mb-0 p-2" role="status">
                     <i class="fa fa-user-circle fa-lg"/>

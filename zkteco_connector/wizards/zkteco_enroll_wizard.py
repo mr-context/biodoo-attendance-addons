@@ -28,6 +28,7 @@ FINGER_LABELS = [
     (8,  'Annulaire droit'),
     (9,  'Auriculaire droit'),
 ]
+DEFAULT_FINGER = '6'    # index droit
 
 
 class ZktecoEnrollWizard(models.TransientModel):
@@ -46,7 +47,7 @@ class ZktecoEnrollWizard(models.TransientModel):
     finger_index = fields.Selection(
         [(str(i), lbl) for i, lbl in FINGER_LABELS],
         string='Doigt',
-        default='1',
+        default=DEFAULT_FINGER,
     )
     card_number = fields.Char(string='N° de carte / Badge')
     overwrite = fields.Boolean(
@@ -123,7 +124,7 @@ class ZktecoEnrollWizard(models.TransientModel):
         # Empreinte : on ouvre le moniteur live qui scanne et attend le retour
         # du template (poussé par zkteco.ta.handler sur le bus).
         if self.enroll_type == 'fp':
-            fid = int(self.finger_index or 1)
+            fid = int(self.finger_index or DEFAULT_FINGER)
             return {
                 'type': 'ir.actions.client',
                 'tag': 'zkteco_enroll_monitor',
@@ -158,7 +159,7 @@ class ZktecoEnrollWizard(models.TransientModel):
             return [self.env['zkteco.device']._build_enroll_user_cmd(emp)]
 
         if t == 'fp':
-            idx = str(self.finger_index or '1')
+            idx = self.finger_index or DEFAULT_FINGER
             return [
                 self.env['zkteco.device']._build_enroll_user_cmd(emp),
                 f'ENROLL_FP PIN={pin} FID={idx} RETRY=3 OVERWRITE={over}',

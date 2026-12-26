@@ -1,8 +1,8 @@
 """Enrôler, autoriser, effacer : la fiche employé dit ce que les pointeuses ont
-vraiment (défauts D9 et D10 du 26/12/2026)."""
+vraiment (défauts D9, D10, D12, D13 et D14 du 26/12/2026)."""
 from unittest.mock import patch
 
-from odoo.tests import TransactionCase, tagged
+from odoo.tests import Form, HttpCase, TransactionCase, tagged
 
 from ..models.zkteco_device import ZktecoDevice
 
@@ -121,3 +121,56 @@ class TestEnrolement(TransactionCase):
         self._confirm_deletion(self.a)
         self.assertEqual(self.employee.zkteco_enrollment, 'none')
         self.assertIn('Aucune biométrie', self.employee.biometric_matrix_html)
+
+    # ── D12, D13 : l'assistant ───────────────────────────────────────
+
+    def test_assistant_montre_l_employe_et_propose_l_index_droit(self):
+        action = self.employee.action_zkteco_enroll()
+        form = Form(self.env['zkteco.enroll.wizard'].with_context(**action['context']))
+        self.assertEqual((form.employee_name, form.employee_pin), ('Samia Kaci', '9101'))
+        self.assertEqual(dict(self.env['zkteco.enroll.wizard']._fields['finger_index'].selection)[form.finger_index],
+                         'Index droit')
+
+
+@tagged('post_install', '-at_install', 'zkteco_enrolement')
+class TestFichePointeuses(HttpCase):
+    browser_size = '1280x720'
+
+    def test_autoriser_puis_retirer_reste_sur_l_onglet(self):
+        """D14 : la fiche se rouvrait sur l'onglet Travail, une fois de plus dans le fil d'Ariane."""
+        self.env['zkteco.device'].search([]).write({'state': 'rejected'})
+        self.env['zkteco.device'].create({
+            'serial_number': 'ENROL000D', 'custom_name': 'Pointeuse D', 'state': 'approved', 'device_kind': 'ta'})
+        employee = self.env['hr.employee'].create({'name': 'Samia Kaci', 'zkteco_pin': '9102'})
+        self.browser_js('/odoo/employees/%d' % employee.id, """(async () => {
+            const until = (find, what) => new Promise((resolve, reject) => {
+                const t0 = Date.now();
+                (function poll() {
+                    const found = find();
+                    if (found) return resolve(found);
+                    if (Date.now() - t0 > 15000) return reject(new Error('introuvable : ' + what));
+                    setTimeout(poll, 100);
+                })();
+            });
+            const list = (name) => document.querySelector(`.o_field_widget[name=${name}]`);
+            const row = (name) => list(name)?.querySelector('.o_data_row');
+            const crumbs = () => document.querySelectorAll('.o_breadcrumb .breadcrumb-item, .o_breadcrumb .o_last_breadcrumb_item').length;
+            const inPlace = (when) => {
+                const tab = document.querySelector('.o_notebook .nav-link.active').textContent.trim();
+                if (tab !== 'ZKTeco') throw new Error(`${when} : onglet ${tab}`);
+                if (crumbs() !== before) throw new Error(`${when} : ${crumbs()} niveaux au lieu de ${before}`);
+            };
+            (await until(() => document.querySelector('.o_notebook .nav-link[name=zkteco]'), 'onglet ZKTeco')).click();
+            const before = crumbs();
+            (await until(() => row('zkteco_available_device_ids')?.querySelector('button[name=action_add_to_authorized]'),
+                         'Autoriser')).click();
+            await until(() => row('zkteco_authorized_device_ids'), 'la pointeuse autorisée');
+            inPlace('Autoriser');
+            row('zkteco_authorized_device_ids').querySelector('button[name=action_remove_from_authorized]').click();
+            (await until(() => document.querySelector('.modal .btn-primary'), 'la confirmation')).click();
+            await until(() => list('zkteco_authorized_device_ids') && !row('zkteco_authorized_device_ids'), 'le retrait');
+            inPlace('Retirer');
+            console.log('test successful');
+        })().catch((e) => console.error(e.message));""",
+                        ready="!!document.querySelector('.o_form_view .o_notebook')", login='admin', timeout=60)
+        self.assertFalse(employee.zkteco_authorized_device_ids)

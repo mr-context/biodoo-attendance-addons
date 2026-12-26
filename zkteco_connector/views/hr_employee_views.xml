@@ -7,8 +7,8 @@
         <field name="inherit_id" ref="hr.view_employee_form"/>
         <field name="arch" type="xml">
 
-            <!-- Smart button in button_box -->
-            <xpath expr="//div[@name='button_box']" position="inside">
+            <!-- En tête : au bout de la rangée, un écran de 1280 points le range dans « Plus ». -->
+            <xpath expr="//div[@name='button_box']/*[1]" position="before">
                 <button name="action_zkteco_enroll"
                         type="object"
                         class="oe_stat_button"
