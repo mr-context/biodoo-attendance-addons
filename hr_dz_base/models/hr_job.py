@@ -52,7 +52,7 @@ class HrJob(models.Model):
         ('days', 'Jours'),
         ('weeks', 'Semaines'),
         ('months', 'Mois'),
-    ], string='Unite preavis', default='months')
+    ], string='Unité du préavis', default='months')
 
     is_hazard = fields.Boolean(
         string='Poste à risque',

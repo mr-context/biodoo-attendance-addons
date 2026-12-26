@@ -18,10 +18,9 @@
                         </group>
                     </group>
                     <div class="alert alert-info" role="alert">
-                        Le modèle InsightFace <strong>buffalo_s</strong> (~80 Mo) est téléchargé
-                        automatiquement lors du premier enrollment.
-                        Le fichier <code>antispoof.onnx</code> doit être placé dans
-                        <code>hr_face_attendance/static/lib/</code> pour activer l'anti-spoofing.
+                        Au premier visage enregistré, le serveur télécharge une seule fois le modèle
+                        de reconnaissance (<strong>buffalo_s</strong>, environ 80 Mo). Ensuite, le
+                        pointage par visage marche sans Internet.
                     </div>
                 </page>
             </xpath>

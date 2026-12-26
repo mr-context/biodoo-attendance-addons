@@ -126,13 +126,29 @@ FORBIDDEN_WORDS = [
      "dire « pointeuse » (« terminal » pour le contrôle d'accès)"),
     (re.compile(r'(?<![\w./(-])(slots?)(?![\w/)-]|\.\w)', re.I), 'dire « créneau de licence »'),
     (re.compile(r'\bmapp(er|é|és|ée|ées|ez)\b', re.I), 'dire « rattacher »'),
+    (re.compile(r'(?<![\w./(-])(templates?)(?![\w/)-]|\.\w)', re.I), 'dire « empreinte », « visage » ou « biométrie »'),
+    (re.compile(r'\bsas\b'), 'dire « à rattacher » ou « en attente »'),
+    (re.compile(r'\benrollments?\b', re.I), 'dire « enregistrement du visage » ou « enrôlement »'),
+    # Français sans accents : le mot seul suffit à reconnaître la faute.
+    (re.compile(r'\b(civilite|identite|securite|societes?|priorites?|activites?|qualite|anciennete|'
+                r'delivree?s?|declaree?s?|declares? a|declares cnas|scolarisee?s?|handicapee?s?|'
+                r'resili(e|er|ee|ation)|employes?|genere[re]?|generation|separateur|definissent|expires|'
+                r'periodes?|numeros?|departements?|algerie|categorie|preavis|enfants a charge|etes-vous)\b', re.I),
+     'accents manquants'),
 ]
 SHOWN_ATTRIBUTES = r'(?:string|title|confirm|placeholder|help|alt|aria-label)="([^"]*)"'
 SHOWN_CALLS = {'_', '_lt', 'UserError', 'ValidationError', 'AccessError', '_notif'}
 SHOWN_KEYS = {'string', 'help', 'title', 'message', 'name', 'summary', '_description'}
 
 
+# Noms techniques cités dans un texte : %(employee)s, [[civilite]], {name}, hr.employee.form
+TECHNICAL = re.compile(r'%\(\w+\)s|\[\[\w+\]\]|\{\w+\}|\b\w+(?:\.\w+)+\b')
+# Clauses types du contrat imprimé : texte juridique, corrigé à part avec l'accord du porteur.
+UNACCENTED_FILES = {'hr_contract_article_data.xml'}
+
+
 def _word_issues(text):
+    text = TECHNICAL.sub(' ', text)
     return ['R6 terme interdit « %s » : %s' % (' '.join(text.split())[:80], why)
             for pattern, why in FORBIDDEN_WORDS if pattern.search(text)]
 
@@ -179,7 +195,8 @@ def check_r6():
                      *root.rglob('data/*.xml'), *root.rglob('report*/*.xml')]:
             if any(part in EXCLUDED for part in path.parts):
                 continue
-            issues += [(path, line, msg) for line, msg in check_r6_xml(path.read_text(encoding='utf-8'))]
+            issues += [(path, line, msg) for line, msg in check_r6_xml(path.read_text(encoding='utf-8'))
+                       if not (path.name in UNACCENTED_FILES and msg.endswith('accents manquants'))]
             for i, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
                 labels = re.findall(r'(?:\bname|\bstring|\btitle)="([^"]*)"', line) + \
                     re.findall(r'<field name="name">([^<]*)</field>', line) + \

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <function model="hr.payroll.structure.type" name="_dz_french_names"/>
+</odoo>

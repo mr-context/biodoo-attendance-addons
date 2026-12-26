@@ -21,7 +21,7 @@ _FINGER_NAMES = {
 
 class ZktecoDeviceBiodata(models.Model):
     _name = 'zkteco.device.biodata'
-    _description = 'ZKTeco Template biométrique'
+    _description = 'Empreinte, visage ou paume'
     _order = 'bio_type, finger_id'
 
     company_id = fields.Many2one(related='device_user_id.company_id', store=True, index=True, string='Société')
@@ -39,11 +39,11 @@ class ZktecoDeviceBiodata(models.Model):
     format_code  = fields.Integer(string='Format')
     major_ver    = fields.Integer(string='Version algo majeure', default=0)
     minor_ver    = fields.Integer(string='Version algo mineure', default=0)
-    template     = fields.Binary(string='Template ZK', attachment=True)
+    template     = fields.Binary(string='Données ZKTeco', attachment=True)
 
     _unique_user_type_finger = models.Constraint(
         'UNIQUE(device_user_id, bio_type, finger_id)',
-        'Template unique par user / type / doigt')
+        'Une seule empreinte par utilisateur, type et doigt.')
 
     @api.depends('bio_type', 'finger_id')
     def _compute_finger_label(self):

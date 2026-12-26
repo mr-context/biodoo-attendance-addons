@@ -250,7 +250,7 @@ class HrAttendancePolicy(models.Model):
             absence = (_("absences retenues automatiquement") if p.absence_mode == 'auto'
                        else _("absences validées par les RH"))
             p.summary = _("%(absence)s ; %(late)s (tolérance %(lt)s min) ; %(early)s (tolérance %(et)s min) — %(mode)s") % {
-                'absence': absence, 'late': late, 'lt': p.late_tolerance_minutes, 'early': early,
+                'absence': absence[:1].upper() + absence[1:], 'late': late, 'lt': p.late_tolerance_minutes, 'early': early,
                 'et': p.early_tolerance_minutes, 'mode': mode}
             if p.recovery_enabled:
                 p.summary += _(" ; jour de repos travaillé : %s") % (

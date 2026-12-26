@@ -6,9 +6,10 @@
         <xpath expr="//div[@id='portal_common_category']" position="inside">
             <t t-if="face_portal_enabled">
                 <t t-call="portal.portal_docs_entry">
-                    <t t-set="title">Mes présences</t>
+                    <t t-set="icon" t-value="'/hr_face_attendance/static/src/img/portal-face.svg'"/>
+                    <t t-set="title">Pointer par visage</t>
                     <t t-set="url">/my/attendance</t>
-                    <t t-set="text">Pointer par reconnaissance faciale</t>
+                    <t t-set="text">Enregistrez votre entrée ou votre sortie</t>
                     <t t-set="config_card" t-value="True"/>
                 </t>
             </t>
@@ -21,7 +22,7 @@
             <t t-set="breadcrumbs_searchbar" t-value="False"/>
 
             <t t-call="portal.portal_searchbar">
-                <t t-set="title">Mes présences</t>
+                <t t-set="title">Pointer par visage</t>
             </t>
 
             <div class="container mt-3">
@@ -30,8 +31,8 @@
                 <t t-if="not employee.face_enrolled">
                     <div class="alert alert-warning" role="alert">
                         <i class="fa fa-exclamation-triangle me-2"/>
-                        Votre visage n'est pas encore enregistré. Contactez votre RH pour
-                        effectuer l'enrollment facial.
+                        Votre visage n'est pas encore enregistré : demandez-le aux RH.
+                        Ensuite, vous pourrez pointer ici.
                     </div>
                 </t>
 

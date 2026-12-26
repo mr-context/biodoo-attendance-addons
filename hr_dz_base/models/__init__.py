@@ -7,3 +7,4 @@ from . import hr_service_national
 from . import hr_job
 from . import hr_employee
 from . import res_company
+from . import hr_payroll_structure_type

@@ -1,0 +1,14 @@
+<svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <ellipse cx="32" cy="59" rx="19" ry="4" fill="#C1DBF6"/>
+  <rect x="9" y="7" width="46" height="46" rx="10" fill="#C1DBF6"/>
+  <!-- Cadre de la caméra -->
+  <path d="M9 19V17a10 10 0 0 1 10-10h2M43 7h2a10 10 0 0 1 10 10v2M55 41v2a10 10 0 0 1-10 10h-2M21 53h-2A10 10 0 0 1 9 43v-2" stroke="#374874" stroke-width="2.5" stroke-linecap="round"/>
+  <!-- Visage -->
+  <path d="M32 14c-7.5 0-12 5-12 12.5C20 36 25.500 45 32 45s12-9 12-18.500C44 19 39.500 14 32 14Z" fill="white" stroke="#374874" stroke-width="1.5"/>
+  <circle cx="27" cy="27" r="1.800" fill="#374874"/>
+  <circle cx="37" cy="27" r="1.800" fill="#374874"/>
+  <path d="M27.500 36c2.500 2.500 6.500 2.500 9 0" stroke="#374874" stroke-width="1.800" stroke-linecap="round"/>
+  <!-- Pointage accepté -->
+  <circle cx="49" cy="48" r="8" fill="#FBB945" stroke="#374874" stroke-width="1.500"/>
+  <path d="M45.500 48l2.500 2.500 4.500-5" stroke="#374874" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -69,7 +69,7 @@
 
             <!-- Nom en arabe apres Personal Information -->
             <xpath expr="//group[@name='hr_birth_group']" position="after">
-                <group string="Identite officielle (Arabe)" name="arabic_identity">
+                <group string="Identité officielle (arabe)" name="arabic_identity">
                     <field name="name_ar" nolabel="1" colspan="2"
                            placeholder="الاسم الكامل بالعربية (كما هو مكتوب في بطاقة التعريف)"
                            style="direction: rtl; text-align: right; font-size: 1.3em;"/>
@@ -78,8 +78,8 @@
 
             <!-- Etendre Citizenship avec PI -->
             <xpath expr="//group[@name='citizenship']" position="inside">
-                <field name="pi_delivre_par" string="Delivree par (Daira)"/>
-                <field name="pi_date_expiration" string="Date expiration"/>
+                <field name="pi_delivre_par" string="Délivrée par (daïra)"/>
+                <field name="pi_date_expiration" string="Date d'expiration"/>
             </xpath>
 
             <!-- Etat civil algerien apres Citizenship -->
@@ -92,7 +92,7 @@
                     <field name="acte_naissance_num"/>
                     <field name="date_naissance_presumee"/>
                 </group>
-                <group string="Lieu de naissance (Algerie)" name="dz_birthplace">
+                <group string="Lieu de naissance (Algérie)" name="dz_birthplace">
                     <field name="wilaya_naissance_id"/>
                     <field name="commune_naissance_id"/>
                 </group>
@@ -115,9 +115,9 @@
 
             <!-- Nos champs algériens après la position du champ masqué -->
             <xpath expr="//field[@name='children']" position="after">
-                <field name="nb_enfants_charge" string="Enfants a charge (Alloc. Fam.)"
+                <field name="nb_enfants_charge" string="Enfants à charge (alloc. fam.)"
                        invisible="marital == 'single'"/>
-                <field name="nb_enfants_scolarises" string="Enfants scolarises (Prime sept.)"
+                <field name="nb_enfants_scolarises" string="Enfants scolarisés (prime sept.)"
                        invisible="marital == 'single'"/>
                 <field name="conjoint_travaille" invisible="marital != 'married'"/>
             </xpath>
@@ -134,9 +134,9 @@
             <!-- ONGLET PAIE: Sécurité sociale uniquement                     -->
             <!-- ============================================================ -->
             <xpath expr="//page[@name='payroll_information']//group[@name='contract']" position="after">
-                <group string="Securite sociale (CNAS)" name="dz_cnas">
+                <group string="Sécurité sociale (CNAS)" name="dz_cnas">
                     <field name="date_affiliation_cnas"/>
-                    <field name="emp_declare" string="Declare a la CNAS"/>
+                    <field name="emp_declare" string="Déclaré à la CNAS"/>
                 </group>
             </xpath>
 
@@ -170,9 +170,9 @@
             </field>
             <filter name="my_team" position="after">
                 <separator/>
-                <filter name="filter_declared_cnas" string="Declares CNAS"
+                <filter name="filter_declared_cnas" string="Déclarés à la CNAS"
                         domain="[('emp_declare', '=', True)]"/>
-                <filter name="filter_handicap" string="Travailleurs handicapes"
+                <filter name="filter_handicap" string="Travailleurs handicapés"
                         domain="[('is_handicap', '=', True)]"/>
             </filter>
         </field>

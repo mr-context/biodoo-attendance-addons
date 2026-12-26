@@ -23,13 +23,13 @@ class HrVersion(models.Model):
         ('draft', 'Brouillon'),
         ('pending', 'En attente signature'),
         ('active', 'Actif'),
-        ('expired', 'Expire'),
-        ('terminated', 'Resilie'),
+        ('expired', 'Expiré'),
+        ('terminated', 'Résilié'),
     ], string='Statut', default='draft', tracking=True, index=True,
-       help="Brouillon: version technique creee automatiquement, pas un vrai contrat")
+       help="Brouillon : version technique créée automatiquement, pas un vrai contrat")
 
     is_real_contract = fields.Boolean(
-        string='Contrat reel',
+        string='Contrat réel',
         compute='_compute_is_real_contract',
         store=True,
         help="Indique si c'est un vrai contrat (pas un brouillon technique)"

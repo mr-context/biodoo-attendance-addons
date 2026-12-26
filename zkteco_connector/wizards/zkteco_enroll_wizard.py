@@ -33,7 +33,7 @@ DEFAULT_FINGER = '6'    # index droit
 
 class ZktecoEnrollWizard(models.TransientModel):
     _name = 'zkteco.enroll.wizard'
-    _description = 'ZKTeco Enrollment Wizard'
+    _description = 'Enrôlement sur une pointeuse'
 
     employee_id = fields.Many2one(
         'hr.employee', string='Employé', required=True, readonly=True,

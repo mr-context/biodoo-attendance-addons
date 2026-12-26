@@ -12,7 +12,7 @@ from lxml import etree
 
 from odoo.tests import TransactionCase, tagged
 
-ANGLAIS = re.compile(r'(?<![\w./-])(devices?|slots?)(?![\w/-]|\.\w)', re.I)
+ANGLAIS = re.compile(r'(?<![\w./-])(devices?|slots?|templates?|enrollments?|sas)(?![\w/-]|\.\w)', re.I)
 ATTRIBUTS = ('string', 'title', 'confirm', 'placeholder', 'help', 'alt', 'aria-label')
 SERVICE = 'odoo.addons.core_nats.services.nats_service.get_service'
 
@@ -106,6 +106,11 @@ class TestVocabulaire(TransactionCase):
         for name, label in {'timestamp': 'Date et heure', 'employee_id': 'Employé', 'pin': 'PIN',
                             'device_id': 'Pointeuse', 'state': 'État'}.items():
             self.assertEqual(columns[name], label)
+
+    def test_aide_quand_personne_n_est_a_rattacher(self):
+        """D25 : grille blanche, sans un mot."""
+        action = self.env.ref('zkteco_connector.action_zkteco_device_user_pending')
+        self.assertIn('Personne à rattacher', action.help or '')
 
     # ── D5 : « Pointeuses à approuver » vide ─────────────────────────
 

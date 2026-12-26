@@ -19,10 +19,10 @@ class HrEmployee(models.Model):
         attachment=False,
         copy=False,
         groups='hr.group_hr_manager',
-        help='Vecteur ArcFace 512d encodé en base64 (float32). Généré via le wizard d\'enrollment.',
+        help='Vecteur ArcFace 512d encodé en base64 (float32). Calculé à l\'enregistrement du visage.',
     )
     face_enrolled_date = fields.Datetime(
-        string='Date d\'enrollment',
+        string='Visage enregistré le',
         readonly=True,
         copy=False,
         groups='hr.group_hr_user,base.group_system',

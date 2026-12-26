@@ -153,6 +153,14 @@ class TestFacePortal(FacePortalCase):
             ['06/10', '00:30', '05:05', '4h35'],
             ['05/10', '08:58', '—', 'Sortie oubliée']])
 
+    def test_tuiles_du_portail(self):
+        """D25 : « Mes présences » n'avait pas d'image et se confondait avec « Mon pointage »."""
+        page = html.fromstring(self.url_open('/my/home').content)
+        [tile] = page.xpath("//a[@href='/my/attendance']")
+        self.assertIn('Pointer par visage', tile.text_content())
+        [image] = tile.xpath('.//img/@src')
+        self.assertEqual(self.url_open(image).status_code, 200)
+
 
 @tagged('post_install', '-at_install', 'dz_face')
 class TestFaceSettings(HttpCase):

@@ -20,8 +20,8 @@
                 <field name="anomaly_ids" widget="many2many_tags" options="{'color_field': 'color'}"
                        readonly="1"/>
                 <field name="checkout_only" column_invisible="1"/>
-                <field name="late_minutes" optional="show" readonly="1"/>
-                <field name="early_leave_minutes" optional="show" readonly="1"/>
+                <field name="late_minutes" optional="show" readonly="1" width="105px"/>
+                <field name="early_leave_minutes" optional="show" readonly="1" width="165px"/>
                 <field name="deduction_status" widget="badge" optional="show" readonly="1"
                        decoration-warning="deduction_status == 'to_validate'"/>
                 <button name="action_mark_reviewed" type="object" icon="fa-check"

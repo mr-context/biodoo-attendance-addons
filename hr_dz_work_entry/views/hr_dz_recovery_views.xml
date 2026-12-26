@@ -12,16 +12,17 @@
                   decoration-warning="state == 'to_decide' or needs_review"
                   decoration-muted="state in ('used', 'lost', 'cancelled')"
                   decoration-success="state == 'paid'">
-                <field name="date"/>
+                <!-- 1280 px : la place va au nom et au motif. -->
+                <field name="date" string="Travaillé le" width="95px"/>
                 <field name="employee_id" widget="many2one_avatar_employee"/>
                 <field name="department_id" optional="hide"/>
-                <field name="kind" widget="badge"/>
-                <field name="treatment" optional="show"/>
-                <field name="worked_hours" widget="float_time" sum="Total"/>
-                <field name="hours" widget="float_time" sum="Total"/>
-                <field name="taken_hours" widget="float_time" sum="Total"/>
-                <field name="remaining_hours" widget="float_time" sum="Total"/>
-                <field name="expiry_date"/>
+                <field name="kind" widget="badge" width="170px"/>
+                <field name="treatment" optional="hide"/>
+                <field name="worked_hours" string="Travaillé" widget="float_time" sum="Total" width="80px"/>
+                <field name="hours" string="Acquis" widget="float_time" sum="Total" width="70px"/>
+                <field name="taken_hours" string="Pris" widget="float_time" sum="Total" width="60px"/>
+                <field name="remaining_hours" string="Reste" widget="float_time" sum="Total" width="65px"/>
+                <field name="expiry_date" string="À prendre avant" width="125px"/>
                 <field name="state" widget="badge"
                        decoration-info="state == 'active'"
                        decoration-warning="state == 'to_decide'"

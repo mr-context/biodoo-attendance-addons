@@ -357,3 +357,12 @@ class TestJoursDeReposDuSalarie(TransactionCase):
         friday = sum(Line.search([('employee_id', '=', emp.id), ('date', '=', date(2026, 10, 9))]).mapped('duration'))
         self.assertAlmostEqual(sunday, 0.0, places=2, msg="dimanche = jour ouvré du salarié")
         self.assertAlmostEqual(friday, 4.0, places=2, msg="vendredi = son jour de repos")
+
+
+@tagged('post_install', '-at_install', 'dz_work_entry', 'dz_textes')
+class TestResumeDePolitique(TransactionCase):
+
+    def test_le_resume_commence_par_une_majuscule(self):
+        for mode in ('auto', 'manual'):
+            policy = self.env['hr.attendance.policy'].create({'name': 'Atelier', 'absence_mode': mode})
+            self.assertTrue(policy.summary.startswith('Absences '), policy.summary)

@@ -352,6 +352,10 @@ const DashboardMixin = (Base) =>
             return label.charAt(0).toUpperCase() + label.slice(1);
         }
 
+        get dashboardDate() {
+            return DateTime.fromISO(this.dashboard.date).toFormat("dd/MM/yyyy");
+        }
+
         get presenceRate() {
             if (!this.dashboard.contract_count) {
                 return 0;
@@ -396,7 +400,7 @@ const DashboardMixin = (Base) =>
             const dateScoped = conf.dateScoped !== false;
             this.actionService.doAction({
                 type: "ir.actions.act_window",
-                name: dateScoped ? `${conf.name} — ${this.dashboard.date}` : conf.name,
+                name: dateScoped ? `${conf.name} — ${this.dashboardDate}` : conf.name,
                 res_model: this.resModel(conf.resModel),
                 domain: [["id", "in", ids]],
                 views: conf.views,
@@ -436,7 +440,7 @@ const DashboardMixin = (Base) =>
             }
             this.actionService.doAction({
                 type: "ir.actions.act_window",
-                name: `${entry.calendar_name} — ${this.dashboard.date}`,
+                name: `${entry.calendar_name} — ${this.dashboardDate}`,
                 res_model: this.resModel("hr.employee"),
                 domain: [["id", "in", entry.employee_ids]],
                 views: [[false, "list"], [false, "form"]],

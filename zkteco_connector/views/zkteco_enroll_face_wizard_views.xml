@@ -29,9 +29,8 @@
                                    nolabel="1"/>
                             <div class="alert alert-info small mt-3" role="status">
                                 <i class="fa fa-info-circle me-1"/>
-                                La pointeuse reçoit la photo JPEG, génère le template
-                                en local et renvoie le BIODATA au serveur
-                                (<code>PostBackTmpFlag=1</code>).
+                                La pointeuse reçoit la photo, calcule elle-même le visage et
+                                confirme à Odoo : l'employé passe alors à « Enrôlé ».
                             </div>
                         </div>
                     </div>

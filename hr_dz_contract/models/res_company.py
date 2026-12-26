@@ -10,24 +10,24 @@ class ResCompany(models.Model):
     # =========================================================================
     contract_sequence_id = fields.Many2one(
         'ir.sequence',
-        string='Sequence Contrat',
-        help='Sequence utilisee pour generer le numero de contrat',
+        string='Séquence des contrats',
+        help='Séquence utilisée pour générer le numéro de contrat',
     )
     contract_pattern = fields.Selection([
-        ('prefix_seq', 'Prefixe-Sequence (ex: CTR-2024-00001)'),
-        ('year_seq', 'Annee/Sequence (ex: 2024/00001)'),
-        ('type_seq', 'Type-Sequence (ex: CDI-00001)'),
-        ('seq_only', 'Sequence seule (ex: 00001)'),
+        ('prefix_seq', 'Préfixe-Séquence (ex: CTR-2024-00001)'),
+        ('year_seq', 'Année/Séquence (ex: 2024/00001)'),
+        ('type_seq', 'Type-Séquence (ex: CDI-00001)'),
+        ('seq_only', 'Séquence seule (ex: 00001)'),
     ], string='Format N° Contrat', default='prefix_seq',
-       help='Format de generation du numero de contrat'
+       help='Format du numéro de contrat'
     )
     contract_prefix = fields.Char(
-        string='Prefixe Contrat',
+        string='Préfixe des contrats',
         default='CTR',
-        help='Prefixe utilise pour la codification des contrats'
+        help='Préfixe utilisé pour la codification des contrats'
     )
     contract_separator = fields.Char(
-        string='Separateur',
+        string='Séparateur',
         default='-',
-        help='Separateur entre les parties du numero de contrat'
+        help='Séparateur entre les parties du numéro de contrat'
     )

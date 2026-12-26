@@ -57,7 +57,7 @@
                         domain="[('state', '=', 'active')]"/>
                 <filter name="filter_pending" string="En attente"
                         domain="[('state', '=', 'pending')]"/>
-                <filter name="filter_expired" string="Expires"
+                <filter name="filter_expired" string="Expirés"
                         domain="[('state', '=', 'expired')]"/>
                 <separator/>
                 <filter name="filter_cdi" string="CDI"
@@ -65,10 +65,10 @@
                 <filter name="filter_cdd" string="CDD"
                         domain="[('is_cdd', '=', True)]"/>
                 <separator/>
-                <filter string="Employe" name="group_employee" domain="[]" context="{'group_by': 'employee_id'}"/>
+                <filter string="Employé" name="group_employee" domain="[]" context="{'group_by': 'employee_id'}"/>
                 <filter string="Type" name="group_type" domain="[]" context="{'group_by': 'contract_type_id'}"/>
                 <filter string="Statut" name="group_state" domain="[]" context="{'group_by': 'state'}"/>
-                <filter string="Departement" name="group_department" domain="[]" context="{'group_by': 'department_id'}"/>
+                <filter string="Département" name="group_department" domain="[]" context="{'group_by': 'department_id'}"/>
             </search>
         </field>
     </record>
@@ -91,9 +91,9 @@
                             invisible="state != 'pending'"
                             groups="hr.group_hr_manager"/>
                     <button name="action_terminate" type="object"
-                            string="Resilier" class="btn-secondary"
+                            string="Résilier" class="btn-secondary"
                             invisible="state not in ('active', 'pending')"
-                            confirm="Etes-vous sur de vouloir resilier ce contrat?"
+                            confirm="Êtes-vous sûr de vouloir résilier ce contrat ?"
                             groups="hr.group_hr_manager"/>
                     <!-- Bouton Imprimer -->
                     <button name="action_print_contract" type="object"
@@ -101,7 +101,7 @@
                             invisible="state == 'draft'" icon="fa-print"/>
                     <!-- Boutons periode essai et renouvellement -->
                     <button name="action_open_trial_wizard" type="object"
-                            string="Periode d'essai" class="btn-secondary"
+                            string="Période d'essai" class="btn-secondary"
                             invisible="state == 'draft' or not trial_date_end or trial_state == 'confirmed'"
                             groups="hr.group_hr_manager"/>
                     <button name="action_open_renewal_wizard" type="object"
@@ -123,25 +123,25 @@
                     <!-- Ribbon pour brouillon -->
                     <widget name="web_ribbon" title="Brouillon" bg_color="text-bg-secondary"
                             invisible="state != 'draft'"/>
-                    <widget name="web_ribbon" title="Resilie" bg_color="text-bg-danger"
+                    <widget name="web_ribbon" title="Résilié" bg_color="text-bg-danger"
                             invisible="state != 'terminated'"/>
                     <!-- Ribbon periode d'essai -->
                     <field name="trial_warning_level" invisible="1"/>
-                    <widget name="web_ribbon" title="Periode d'essai" bg_color="text-bg-info"
+                    <widget name="web_ribbon" title="Période d'essai" bg_color="text-bg-info"
                             invisible="trial_warning_level != 'ongoing'"/>
-                    <widget name="web_ribbon" title="Fin essai proche!" bg_color="text-bg-warning"
+                    <widget name="web_ribbon" title="Fin d'essai proche" bg_color="text-bg-warning"
                             invisible="trial_warning_level != 'warning'"/>
-                    <widget name="web_ribbon" title="Essai a traiter!" bg_color="text-bg-danger"
+                    <widget name="web_ribbon" title="Essai à traiter !" bg_color="text-bg-danger"
                             invisible="trial_warning_level != 'danger'"/>
                     <div class="oe_title">
                         <label for="contract_reference"/>
                         <h1>
-                            <field name="contract_reference" placeholder="Numero genere a la confirmation"
+                            <field name="contract_reference" placeholder="Numéro généré à la confirmation"
                                    readonly="state == 'draft'"/>
                         </h1>
                     </div>
                     <group>
-                        <group string="Employe">
+                        <group string="Employé">
                             <field name="employee_id" required="1"
                                    readonly="state not in ('draft', 'pending')"/>
                             <field name="job_id"/>
@@ -164,7 +164,7 @@
                             <field name="contract_date_start"/>
                             <field name="contract_date_end" invisible="not is_cdd"/>
                         </group>
-                        <group string="Periode d'essai">
+                        <group string="Période d'essai">
                             <field name="trial_duration_months"/>
                             <field name="trial_date_end"/>
                             <field name="trial_state" widget="badge"
@@ -186,7 +186,7 @@
                                     </div>
                                     <!-- wage_type non implémenté : tous les contrats démarrent en salaire de base -->
                                     <field name="wage_type" invisible="1"/>
-                                    <field name="structure_type_id" string="Categorie paie"/>
+                                    <field name="structure_type_id" string="Catégorie de rémunération"/>
                                     <separator string="Indemnités journalières"/>
                                     <field name="transport_allowance_enabled" widget="boolean_toggle"/>
                                     <label for="daily_transport_allowance"
@@ -226,7 +226,7 @@
                                 </list>
                             </field>
                         </page>
-                        <page string="Preavis" name="notice">
+                        <page string="Préavis" name="notice">
                             <group>
                                 <group>
                                     <label for="notice_period"/>
@@ -267,11 +267,11 @@
             (0, 0, {'view_mode': 'form', 'view_id': ref('hr_version_contract_view_form')})]"/>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
-                Creer un nouveau contrat
+                Créer un contrat
             </p>
             <p>
-                Les contrats de travail definissent les conditions d'emploi
-                (poste, salaire, horaires, periode d'essai, etc.)
+                Les contrats de travail définissent les conditions d'emploi
+                (poste, salaire, horaires, période d'essai…).
             </p>
         </field>
     </record>

@@ -42,8 +42,8 @@
                        decoration-success="state=='mapped'"
                        decoration-muted="state in ('ignored','deleted')"
                        string="État"/>
-                <field name="pending_attlog_count" string="⏳ Pointages"      optional="show"/>
-                <field name="biodata_count"        string="Templates"         optional="show"
+                <field name="pending_attlog_count" string="En attente" width="100px" optional="show"/>
+                <field name="biodata_count"        string="Biométrie"         optional="show"
                        column_invisible="1"/>
                 <field name="biophoto_count"       string="Photos"            optional="show"
                        column_invisible="1"/>
@@ -82,7 +82,7 @@
                             invisible="state != 'new'"
                             confirm="Ignorer cet utilisateur ? Ses pointages resteront en quarantaine."/>
                     <button name="action_reset_to_new"
-                            string="Remettre en sas"
+                            string="Remettre à rattacher"
                             type="object"
                             invisible="state not in ('mapped','ignored')"/>
                     <button name="action_refresh_biodata"
@@ -113,7 +113,7 @@
                                 name="action_view_biodata"
                                 icon="fa-hand-o-up"
                                 invisible="biodata_count == 0">
-                            <field name="biodata_count" widget="statinfo" string="Templates bio"/>
+                            <field name="biodata_count" widget="statinfo" string="Biométrie"/>
                         </button>
                         <button class="oe_stat_button" type="object"
                                 name="action_view_biophoto"
@@ -174,12 +174,12 @@
                             <div class="alert alert-info small" role="status"
                                  invisible="biodata_count != 0">
                                 <i class="fa fa-info-circle me-1"/>
-                                Aucun template reçu — tous les doigts apparaissent comme non enrôlés.
-                                Redémarrez le bridge pour forcer la pointeuse à renvoyer ses templates.
+                                Aucune empreinte ni visage reçu : tous les doigts apparaissent comme non enrôlés.
+                                « Rafraîchir depuis la pointeuse » les redemande.
                             </div>
 
                             <!-- Détail -->
-                            <field name="biodata_ids" readonly="1" string="Détail des templates" groups="base.group_system"
+                            <field name="biodata_ids" readonly="1" string="Détail de la biométrie" groups="base.group_system"
                                    invisible="biodata_count == 0">
                                 <list>
                                     <field name="bio_type"    string="Type"
@@ -196,7 +196,7 @@
                                             icon="fa-trash"
                                             string="Supprimer de la pointeuse"
                                             class="btn-sm btn-danger"
-                                            confirm="Supprimer ce template de la pointeuse ?"/>
+                                            confirm="Supprimer cette empreinte, ce visage ou cette paume de la pointeuse ?"/>
                                 </list>
                             </field>
 
@@ -277,6 +277,12 @@
         <field name="view_mode">list,form</field>
         <field name="domain">[('state', '=', 'new')]</field>
         <field name="search_view_id" ref="view_zkteco_device_user_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Personne à rattacher</p>
+            <p>Ici arrivent les personnes connues d'une pointeuse mais pas encore liées à un
+               employé. Leurs pointages attendent, rien n'est perdu : ils entrent dans les
+               présences dès que vous les rattachez.</p>
+        </field>
     </record>
 
 </odoo>

@@ -57,10 +57,10 @@
                             invisible="state not in ('draft', 'active')"
                             groups="hr.group_hr_manager"/>
                     <button name="action_terminate" type="object"
-                            string="Resilier" class="btn-secondary"
+                            string="Résilier" class="btn-secondary"
                             invisible="state not in ('active', 'pending')"
                             groups="hr.group_hr_manager"
-                            confirm="Etes-vous sur de vouloir resilier ce contrat?"/>
+                            confirm="Êtes-vous sûr de vouloir résilier ce contrat ?"/>
                     <field name="state" widget="statusbar"
                            statusbar_visible="draft,pending,active"/>
                 </header>

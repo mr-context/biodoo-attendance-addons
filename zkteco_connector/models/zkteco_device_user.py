@@ -54,13 +54,13 @@ class ZktecoDeviceUser(models.Model):
     # système (données sensibles) ; les profils Pointeuses n'en voient que les
     # COMPTEURS, calculés avec les droits système. Sans cela, l'écran des
     # utilisateurs de pointeuses plantait pour tout autre profil.
-    biodata_ids  = fields.One2many('zkteco.device.biodata',  'device_user_id', string='Templates biométriques',
+    biodata_ids  = fields.One2many('zkteco.device.biodata',  'device_user_id', string='Biométrie',
                                    groups='base.group_system')
     biophoto_ids = fields.One2many('zkteco.device.biophoto', 'device_user_id', string="Photos d'enrôlement",
                                    groups='base.group_system')
 
     pending_attlog_count = fields.Integer(compute='_compute_counts', compute_sudo=True, string='Pointages en attente')
-    biodata_count        = fields.Integer(compute='_compute_counts', compute_sudo=True, string='Templates')
+    biodata_count        = fields.Integer(compute='_compute_counts', compute_sudo=True, string='Biométrie')
     biophoto_count       = fields.Integer(compute='_compute_counts', compute_sudo=True, string='Photos')
     finger_grid_html     = fields.Html(compute='_compute_finger_grid', compute_sudo=True, string='Empreintes', sanitize=False)
     face_preview_html    = fields.Html(compute='_compute_face_preview', compute_sudo=True, string='Visage',     sanitize=False)
@@ -318,7 +318,7 @@ class ZktecoDeviceUser(models.Model):
         self.ensure_one()
         return {
             'type': 'ir.actions.act_window',
-            'name': f'Templates biométriques — {self.name_on_device or self.pin}',
+            'name': f'Biométrie — {self.name_on_device or self.pin}',
             'res_model': 'zkteco.device.biodata',
             'view_mode': 'list,form',
             'domain': [('device_user_id', '=', self.id)],
@@ -359,7 +359,7 @@ class ZktecoDeviceUser(models.Model):
         for face in faces:
             self.device_id._send_command(f'DELETE_BIODATA PIN={self.pin} TYPE={face.bio_type} NO={face.finger_id}')
         faces.unlink()
-        return self._notif('Visage supprimé', 'Template(s) visage supprimé(s) de la pointeuse.', 'warning')
+        return self._notif('Visage supprimé', 'Le visage est supprimé de la pointeuse.', 'warning')
 
     def action_delete_palm(self):
         self.ensure_one()
@@ -367,7 +367,7 @@ class ZktecoDeviceUser(models.Model):
         for palm in palms:
             self.device_id._send_command(f'DELETE_BIODATA PIN={self.pin} TYPE=8 NO={palm.finger_id}')
         palms.unlink()
-        return self._notif('Paume supprimée', 'Template(s) paume supprimé(s) de la pointeuse.', 'warning')
+        return self._notif('Paume supprimée', 'La paume est supprimée de la pointeuse.', 'warning')
 
     def action_refresh_biodata(self):
         """Demande au device de renvoyer la biométrie réellement stockée pour ce user.

@@ -15,8 +15,14 @@
             <xpath expr="//field[@name='employee_id']" position="attributes">
                 <attribute name="widget">biodoo_employee_name</attribute>
             </xpath>
+            <xpath expr="//field[@name='worked_hours']" position="attributes">
+                <attribute name="string">Travaillé</attribute>
+            </xpath>
             <xpath expr="//field[@name='overtime_hours']" position="attributes">
                 <attribute name="optional">hide</attribute>
+            </xpath>
+            <xpath expr="//field[@name='validated_overtime_hours']" position="attributes">
+                <attribute name="string">H. sup.</attribute>
             </xpath>
         </field>
     </record>

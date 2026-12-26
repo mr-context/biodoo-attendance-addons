@@ -1,5 +1,5 @@
 """
-Wizard d'enrollment facial.
+Enregistrement du visage.
 
 États : idle → capturing → done
 Le RH ouvre ce wizard depuis la fiche employé.
@@ -18,7 +18,7 @@ _logger = logging.getLogger(__name__)
 
 class FaceEnrollmentWizard(models.TransientModel):
     _name = 'face.enrollment.wizard'
-    _description = 'Wizard d\'enrollment facial'
+    _description = 'Enregistrement du visage'
 
     employee_id = fields.Many2one(
         'hr.employee',

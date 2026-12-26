@@ -8,9 +8,9 @@
         <field name="arch" type="xml">
             <list string="Politiques de présence">
                 <field name="sequence" widget="handle"/>
-                <field name="name"/>
+                <field name="name" width="220px"/>
                 <field name="summary"/>
-                <field name="is_company_default" string="Par défaut" widget="boolean"/>
+                <field name="is_company_default" string="Par défaut" widget="boolean" width="90px"/>
                 <field name="employee_count"/>
                 <field name="company_id" groups="base.group_multi_company"/>
             </list>

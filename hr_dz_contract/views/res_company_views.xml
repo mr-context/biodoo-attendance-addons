@@ -9,7 +9,7 @@
         <field name="arch" type="xml">
 
             <xpath expr="//page[@name='page_legal_ids']" position="inside">
-                <group string="Configuration Numero de Contrat">
+                <group string="Numéro de contrat">
                     <group>
                         <field name="contract_prefix"/>
                         <field name="contract_pattern"/>
