@@ -19,6 +19,8 @@ from typing import Optional
 
 from psycopg2 import errors as pg_errors
 
+from odoo.exceptions import ConcurrencyError
+
 _logger = logging.getLogger(__name__)
 
 # Erreurs de concurrence PostgreSQL qui justifient un retry de la transaction
@@ -27,6 +29,7 @@ _PG_RETRY_ERRORS = (
     pg_errors.SerializationFailure,
     pg_errors.DeadlockDetected,
     pg_errors.LockNotAvailable,
+    ConcurrencyError,
 )
 _MAX_NATS_TRIES = 5
 

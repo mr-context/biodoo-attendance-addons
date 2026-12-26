@@ -15,3 +15,4 @@ from . import test_enrolement
 from . import test_rattachement
 from . import test_empreinte_copiee
 from . import test_badge_garde
+from . import test_messages_simultanes

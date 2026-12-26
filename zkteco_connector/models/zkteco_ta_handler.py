@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from psycopg2 import OperationalError
 
 from odoo import models, api, fields
-from odoo.exceptions import MissingError, ValidationError, UserError
+from odoo.exceptions import ConcurrencyError, MissingError, ValidationError, UserError
 
 _logger = logging.getLogger(__name__)
 
@@ -93,7 +93,7 @@ class ZktecoTaHandler(models.AbstractModel):
             elif 'biodata'     in subject: self._process_biodata(subject, payload)
             elif 'errorlog'    in subject: self._process_errorlog(subject, payload)
             elif 'cmdresult'   in subject: self._process_cmdresult(subject, payload)
-        except OperationalError:
+        except (OperationalError, ConcurrencyError):
             # Erreurs de concurrence/sérialisation (verrou FK sur zkteco_device
             # pendant un heartbeat concurrent) : on les laisse remonter pour que
             # le dispatcher NATS retente proprement la transaction.

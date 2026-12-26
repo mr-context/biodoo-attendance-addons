@@ -3,9 +3,9 @@ import base64
 import binascii
 import logging
 
-from psycopg2 import IntegrityError
-
 from odoo import models, fields, api
+
+from .zkteco_device_user import create_or_retry
 
 _logger = logging.getLogger(__name__)
 
@@ -139,34 +139,18 @@ class ZktecoDeviceBiodata(models.Model):
             existing.write(vals)
             return
 
-        # Idempotence sous concurrence : le même template peut arriver deux fois
-        # quasi simultanément (upload spontané + réponse à QUERY_BIODATA, ou
-        # resync). Le search-then-create se courait alors une UniqueViolation
-        # (contrainte device_user/bio_type/finger_id) qui remontait → NAK →
-        # redelivery bruyante. On isole le create dans un savepoint : en cas de
-        # collision, on retombe proprement sur un write (l'autre livraison a
-        # committé la ligne entre-temps).
-        try:
-            with self.env.cr.savepoint():
-                self.sudo().create({
-                    'device_user_id': device_user.id,
-                    'bio_type':       str(bio_type),
-                    'finger_id':      finger_id,
-                    **vals,
-                })
-            _logger.info(
-                f"[zkteco] biodata stocké: PIN={pin} type={bio_type} "
-                f"finger={finger_id} sur {serial_number}"
-            )
-        except IntegrityError:
-            other = self.sudo().search(domain, limit=1)
-            if other:
-                other.write(vals)
-                _logger.info(
-                    "[zkteco] biodata: course résolue en write (PIN=%s type=%s finger=%s sur %s)",
-                    pin, bio_type, finger_id, serial_number)
-            else:
-                raise
+        # Le même gabarit peut arriver deux fois au même instant (envoi spontané et
+        # réponse à QUERY_BIODATA).
+        create_or_retry(self.sudo(), {
+            'device_user_id': device_user.id,
+            'bio_type':       str(bio_type),
+            'finger_id':      finger_id,
+            **vals,
+        })
+        _logger.info(
+            f"[zkteco] biodata stocké: PIN={pin} type={bio_type} "
+            f"finger={finger_id} sur {serial_number}"
+        )
 
 
 class ZktecoDeviceBiophoto(models.Model):

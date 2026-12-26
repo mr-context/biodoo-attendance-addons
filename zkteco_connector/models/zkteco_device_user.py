@@ -2,9 +2,25 @@
 import logging
 import random as _rnd
 from difflib import SequenceMatcher
+
+from psycopg2.errors import UniqueViolation
+
 from odoo import models, fields, api
+from odoo.exceptions import ConcurrencyError
+from odoo.tools import mute_logger
 
 _logger = logging.getLogger(__name__)
+
+
+def create_or_retry(model, vals):
+    """Crée la fiche, sauf si un message traité au même instant vient de le faire. Cette
+    transaction ne peut pas la voir : elle recommence (bus et requêtes web savent le faire)
+    et la trouve, sans « duplicate key » dans le journal."""
+    try:
+        with mute_logger('odoo.sql_db'), model.env.cr.savepoint():
+            return model.create(vals)
+    except UniqueViolation as exc:
+        raise ConcurrencyError(f"{model._name} : créé au même instant par un autre message") from exc
 
 
 class ZktecoDeviceUser(models.Model):
@@ -507,7 +523,7 @@ class ZktecoDeviceUser(models.Model):
             if employee:
                 vals['employee_id'] = employee.id
                 vals['state'] = 'mapped'
-            self.sudo().create({
+            create_or_retry(self.sudo(), {
                 'device_id': device.id,
                 'pin': pin,
                 'state': vals.pop('state', 'new'),
