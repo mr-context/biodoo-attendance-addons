@@ -73,12 +73,26 @@
     padding: 6px;
 }
 
-// Kanban des employés : la colonne à droite de la carte.
-.o_hr_employee_kanban .o_biodoo_methodes_col {
-    flex: none;
-    display: flex;
-    align-items: center;
-    margin-left: auto;
-    padding-left: .4rem;
-    border-left: 1px solid $o-gray-200;
+// Kanban des employés : ligne compacte dans le pied de la carte, à gauche de l'avatar.
+.o_biodoo_methodes_compact {
+    align-self: center;
+
+    .o_biodoo_methodes { gap: 4px; }
+    .o_biodoo_methode {
+        width: 24px;
+        height: 24px;
+        font-size: 13px;
+
+        .o_biodoo_methode_point {
+            width: 9px;
+            height: 9px;
+            border-width: 1.5px;
+        }
+    }
+    // Le menu s'ouvre sous l'icône : à gauche, il recouvrirait la photo.
+    .o_biodoo_methode_menu {
+        top: calc(100% + 4px);
+        right: auto;
+        left: 0;
+    }
 }

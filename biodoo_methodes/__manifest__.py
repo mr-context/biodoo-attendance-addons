@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': "Méthodes d'identification",
-    'version': '19.0.1.0.0',
+    'version': '19.0.1.0.1',
     'category': 'Human Resources/Attendances',
     'summary': "Colonne cliquable des méthodes d'identification (visage, empreinte, carte…) d'une personne",
     'description': """
