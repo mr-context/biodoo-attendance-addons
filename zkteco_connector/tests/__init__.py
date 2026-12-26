@@ -12,3 +12,4 @@ from . import test_effacer_pointages
 from . import test_fiche_publique
 from . import test_vocabulaire
 from . import test_enrolement
+from . import test_rattachement

@@ -28,17 +28,26 @@ class ZktecoUserMappingWizard(models.TransientModel):
             w.new_emp_name = w.device_user_id.name_on_device or ''
 
     @api.model
-    def default_get(self, fields_list):
-        vals = super().default_get(fields_list)
-        du_id = self.env.context.get('default_device_user_id')
-        if du_id:
-            du = self.env['zkteco.device.user'].browse(du_id)
-            suggestions = du.get_name_suggestions(limit=5)
-            vals['suggestion_line_ids'] = [
-                (0, 0, {'score': score, 'employee_id': emp.id})
-                for score, emp in suggestions
-            ]
-        return vals
+    def _open_for(self, device_user):
+        """Crée l'assistant avec ses suggestions, puis l'ouvre : une ligne qui n'est pas
+        encore enregistrée n'a pas de bouton utilisable (« Choisir »)."""
+        return self.create({
+            'device_user_id': device_user.id,
+            'suggestion_line_ids': [
+                (0, 0, {'score': score, 'employee_id': employee.id})
+                for score, employee in device_user.get_name_suggestions(limit=5)],
+        })._reopen()
+
+    def _reopen(self):
+        self.ensure_one()
+        return {
+            'type': 'ir.actions.act_window',
+            'name': f'Rattacher — {self.name_on_device or self.pin}',
+            'res_model': self._name,
+            'res_id': self.id,
+            'views': [(False, 'form')],
+            'target': 'new',
+        }
 
     # ── actions ───────────────────────────────────────────────────
 
@@ -93,3 +102,4 @@ class ZktecoUserMappingWizardLine(models.TransientModel):
     def action_select(self):
         self.ensure_one()
         self.wizard_id.employee_id = self.employee_id
+        return self.wizard_id._reopen()

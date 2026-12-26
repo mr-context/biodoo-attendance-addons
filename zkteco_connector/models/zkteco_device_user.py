@@ -282,7 +282,8 @@ class ZktecoDeviceUser(models.Model):
         name = (self.name_on_device or '').lower().strip()
         if not name:
             return []
-        employees = self.env['hr.employee'].sudo().search([('active', '=', True)])
+        employees = self.env['hr.employee'].sudo().search([
+            ('active', '=', True), ('company_id', 'in', self.env.companies.ids)])
         scored = sorted(
             [(SequenceMatcher(None, name, (e.name or '').lower().strip()).ratio(), e)
              for e in employees],
@@ -316,14 +317,7 @@ class ZktecoDeviceUser(models.Model):
 
     def action_open_mapping_wizard(self):
         self.ensure_one()
-        return {
-            'type': 'ir.actions.act_window',
-            'name': f'Rattacher — {self.name_on_device or self.pin}',
-            'res_model': 'zkteco.user.mapping.wizard',
-            'view_mode': 'form',
-            'target': 'new',
-            'context': {'default_device_user_id': self.id},
-        }
+        return self.env['zkteco.user.mapping.wizard']._open_for(self)
 
     def action_delete_all_fingerprints(self):
         self.ensure_one()
