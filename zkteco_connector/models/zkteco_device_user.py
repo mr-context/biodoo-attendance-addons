@@ -9,11 +9,11 @@ _logger = logging.getLogger(__name__)
 
 class ZktecoDeviceUser(models.Model):
     _name = 'zkteco.device.user'
-    _description = 'ZKTeco Device User — Sas'
+    _description = 'Utilisateur de pointeuse'
     _order = 'device_id, state, pin'
     _rec_name = 'name_on_device'
 
-    device_id      = fields.Many2one('zkteco.device', required=True, ondelete='cascade', index=True)
+    device_id      = fields.Many2one('zkteco.device', string='Pointeuse', required=True, ondelete='cascade', index=True)
     company_id = fields.Many2one(related='device_id.company_id', store=True, index=True, string='Société')
     pin            = fields.Char(required=True, string='N° sur la pointeuse (PIN)', readonly=True)
     name_on_device = fields.Char(string='Nom sur la pointeuse', readonly=True)
@@ -22,9 +22,9 @@ class ZktecoDeviceUser(models.Model):
 
     state = fields.Selection([
         ('new',     'Nouveau'),
-        ('mapped',  'Mappé'),
+        ('mapped',  'Rattaché'),
         ('ignored', 'Ignoré'),
-        ('deleted', 'Supprimé du device'),
+        ('deleted', 'Supprimé de la pointeuse'),
     ], default='new', string='État', index=True)
 
     employee_id = fields.Many2one('hr.employee', string='Employé Odoo', index=True)
@@ -47,7 +47,7 @@ class ZktecoDeviceUser(models.Model):
     has_palm             = fields.Boolean(compute='_compute_palm_preview', compute_sudo=True, string='Paume enrôlée')
 
     _unique_device_pin = models.Constraint(
-        'UNIQUE(device_id, pin)', 'PIN unique par device')
+        'UNIQUE(device_id, pin)', 'PIN unique par pointeuse')
 
     # (finger_id, cx, cy, label, label_above)
     # Positions calibrées avec l'outil HTML drag-and-drop sur la main potrace.
@@ -318,7 +318,7 @@ class ZktecoDeviceUser(models.Model):
         self.ensure_one()
         return {
             'type': 'ir.actions.act_window',
-            'name': f'Mapper — {self.name_on_device or self.pin}',
+            'name': f'Rattacher — {self.name_on_device or self.pin}',
             'res_model': 'zkteco.user.mapping.wizard',
             'view_mode': 'form',
             'target': 'new',
@@ -334,7 +334,7 @@ class ZktecoDeviceUser(models.Model):
         fps.unlink()
         return self._notif(
             'Empreintes supprimées',
-            f'{count} empreinte(s) supprimée(s) du device.',
+            f'{count} empreinte(s) supprimée(s) de la pointeuse.',
             'warning',
         )
 
@@ -344,7 +344,7 @@ class ZktecoDeviceUser(models.Model):
         for face in faces:
             self.device_id._send_command(f'DELETE_BIODATA PIN={self.pin} TYPE={face.bio_type} NO={face.finger_id}')
         faces.unlink()
-        return self._notif('Visage supprimé', 'Template(s) visage supprimé(s) du device.', 'warning')
+        return self._notif('Visage supprimé', 'Template(s) visage supprimé(s) de la pointeuse.', 'warning')
 
     def action_delete_palm(self):
         self.ensure_one()
@@ -352,7 +352,7 @@ class ZktecoDeviceUser(models.Model):
         for palm in palms:
             self.device_id._send_command(f'DELETE_BIODATA PIN={self.pin} TYPE=8 NO={palm.finger_id}')
         palms.unlink()
-        return self._notif('Paume supprimée', 'Template(s) paume supprimé(s) du device.', 'warning')
+        return self._notif('Paume supprimée', 'Template(s) paume supprimé(s) de la pointeuse.', 'warning')
 
     def action_refresh_biodata(self):
         """Demande au device de renvoyer la biométrie réellement stockée pour ce user.
@@ -361,7 +361,7 @@ class ZktecoDeviceUser(models.Model):
         self.device_id._send_command(f'QUERY_BIODATA PIN={self.pin}')
         return self._notif(
             'Rafraîchissement demandé',
-            "Le device va renvoyer la biométrie stockée. Le panneau se mettra à "
+            "La pointeuse va renvoyer la biométrie stockée. Le panneau se mettra à "
             "jour dans quelques secondes (rechargez la fiche).",
         )
 

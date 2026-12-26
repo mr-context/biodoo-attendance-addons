@@ -5,10 +5,11 @@
         <field name="name">zkteco.approve.wizard.form</field>
         <field name="model">zkteco.approve.wizard</field>
         <field name="arch" type="xml">
-            <form string="Approuver le device ZKTeco">
+            <form string="Approbation">
 
-                <group string="Pointeuse">
-                    <field name="device_id"     readonly="1"/>
+                <!-- Pointeuse ou terminal d'accès : le titre de la fenêtre dit lequel. -->
+                <group>
+                    <field name="device_id"     readonly="1" string="Nom"/>
                     <field name="device_serial" readonly="1" string="N° Série"/>
                     <field name="device_name"   readonly="1" string="Modèle"
                            invisible="not device_name"/>

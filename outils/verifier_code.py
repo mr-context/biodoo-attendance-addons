@@ -19,10 +19,12 @@
   R5  `except` dans le code Python d'une règle salariale (XML) : une erreur
       de règle doit arrêter le calcul, jamais changer le montant en silence.
 
-  R6  Terme interdit dans un libellé visible (menus, actions, vues) : le
-      glossaire (docs/glossaire.md) fixe un mot par notion ; les restes
-      d'anglais (« Devices », « Users device »…) et le double sens
-      d'« anomalie » pour les retenues sont refusés.
+  R6  Terme interdit dans un texte visible : menus, actions, vues et données
+      (XML), libellés, aides, titres et messages (Python). Le glossaire
+      (docs/glossaire.md) fixe un mot par notion ; les restes d'anglais
+      (« device », « slot »…) et le double sens d'« anomalie » pour les
+      retenues sont refusés. Un champ sans libellé n'est pas vu ici : Odoo lui
+      fabrique un nom anglais, refusé par zkteco_connector/tests/test_vocabulaire.py.
 
 Usage : python3 outils/verifier_code.py [--liste]
 """
@@ -117,13 +119,67 @@ FORBIDDEN_TERMS = [
     (r'\b(Never|Just now|Subscriptions|Disconnected)\b', 'texte anglais'),
 ]
 
+# Cherchés dans tout le texte affiché (vues, données, Python), majuscules ou non.
+# Les noms techniques n'y répondent pas : `device_id`, `zkteco.device`, `%(device)s`.
+FORBIDDEN_WORDS = [
+    (re.compile(r'(?<![\w./(-])(devices?)(?![\w/)-]|\.\w)', re.I),
+     "dire « pointeuse » (« terminal » pour le contrôle d'accès)"),
+    (re.compile(r'(?<![\w./(-])(slots?)(?![\w/)-]|\.\w)', re.I), 'dire « créneau de licence »'),
+    (re.compile(r'\bmapp(er|é|és|ée|ées|ez)\b', re.I), 'dire « rattacher »'),
+]
+SHOWN_ATTRIBUTES = r'(?:string|title|confirm|placeholder|help|alt|aria-label)="([^"]*)"'
+SHOWN_CALLS = {'_', '_lt', 'UserError', 'ValidationError', 'AccessError', '_notif'}
+SHOWN_KEYS = {'string', 'help', 'title', 'message', 'name', 'summary', '_description'}
+
+
+def _word_issues(text):
+    return ['R6 terme interdit « %s » : %s' % (' '.join(text.split())[:80], why)
+            for pattern, why in FORBIDDEN_WORDS if pattern.search(text)]
+
+
+def _texts(node):
+    """Les morceaux de texte d'une expression (f-string, « + », « % » compris)."""
+    return [(n.lineno, n.value) for n in ast.walk(node)
+            if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+
+
+def check_r6_python(tree):
+    shown = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            name = getattr(node.func, 'id', getattr(node.func, 'attr', ''))
+            if name in SHOWN_CALLS:
+                shown += [text for arg in node.args for text in _texts(arg)]
+            if name == 'Constraint' and len(node.args) > 1:
+                shown += _texts(node.args[1])
+            shown += [text for kw in node.keywords if kw.arg in SHOWN_KEYS for text in _texts(kw.value)]
+        elif isinstance(node, ast.Dict):
+            shown += [text for key, value in zip(node.keys, node.values)
+                      if isinstance(key, ast.Constant) and key.value in SHOWN_KEYS for text in _texts(value)]
+        elif isinstance(node, ast.Assign) and getattr(node.targets[0], 'id', '') in SHOWN_KEYS:
+            shown += _texts(node.value)
+        elif isinstance(node, ast.Tuple) and len(node.elts) == 2 and all(
+                isinstance(e, ast.Constant) and isinstance(e.value, str) for e in node.elts):
+            shown += _texts(node.elts[1])       # choix d'une liste : (valeur, libellé)
+    return sorted({(line, msg) for line, text in shown for msg in _word_issues(text)})
+
+
+def check_r6_xml(text):
+    blank = lambda match: re.sub(r'[^\n]', ' ', match.group())
+    text = re.sub(r'<!--.*?-->', blank, text, flags=re.S)
+    shown = [(m.start(1), m.group(1)) for m in re.finditer(SHOWN_ATTRIBUTES, text)]
+    shown += [(m.start(1), m.group(1)) for m in re.finditer(r'>([^<>]*\w[^<>]*)<', text)]
+    return [(text[:start].count('\n') + 1, msg) for start, label in shown for msg in _word_issues(label)]
+
 
 def check_r6():
     issues = []
     for root in ROOTS:
-        for path in list(root.rglob('views/*.xml')) + list(root.rglob('static/src/**/*.xml')):
+        for path in [*root.rglob('views/*.xml'), *root.rglob('static/src/**/*.xml'),
+                     *root.rglob('data/*.xml'), *root.rglob('report*/*.xml')]:
             if any(part in EXCLUDED for part in path.parts):
                 continue
+            issues += [(path, line, msg) for line, msg in check_r6_xml(path.read_text(encoding='utf-8'))]
             for i, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
                 labels = re.findall(r'(?:\bname|\bstring|\btitle)="([^"]*)"', line) + \
                     re.findall(r'<field name="name">([^<]*)</field>', line) + \
@@ -145,7 +201,8 @@ def main():
         except SyntaxError as exc:
             issues.append((path, exc.lineno or 0, 'syntaxe : %s' % exc.msg))
             continue
-        for line, msg in check_r1(path, tree, lines) + check_r2(path, lines) + check_r3(path, lines):
+        for line, msg in check_r1(path, tree, lines) + check_r2(path, lines) + check_r3(path, lines) + \
+                check_r6_python(tree):
             issues.append((path, line, msg))
     issues += check_r4()
     issues += check_r6()

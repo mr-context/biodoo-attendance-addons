@@ -46,7 +46,7 @@
                 <div class="alert alert-warning mt-2" role="status"
                      invisible="enroll_type != 'remove'">
                     <i class="fa fa-exclamation-triangle me-1"/>
-                    Cette action supprime l'utilisateur et ses modèles biométriques du device.
+                    Cette action supprime l'utilisateur et ses modèles biométriques de la pointeuse.
                     Les pointages existants dans Odoo sont conservés.
                 </div>
 
@@ -54,7 +54,7 @@
                 <div class="alert alert-info mt-2" role="status"
                      invisible="enroll_type != 'fp'">
                     <i class="fa fa-info-circle me-1"/>
-                    Le device affichera une invite sur son écran.
+                    La pointeuse affichera une invite sur son écran.
                     L'employé doit être physiquement devant l'appareil.
                 </div>
 
@@ -67,9 +67,9 @@
                     <button name="action_confirm"
                             type="object"
                             class="btn-danger"
-                            string="Supprimer du device"
+                            string="Supprimer de la pointeuse"
                             invisible="enroll_type != 'remove'"
-                            confirm="Supprimer cet employé de tous les devices sélectionnés ?"/>
+                            confirm="Supprimer cet employé de toutes les pointeuses sélectionnées ?"/>
                     <button class="btn-secondary" special="cancel" string="Annuler"/>
                 </footer>
             </form>

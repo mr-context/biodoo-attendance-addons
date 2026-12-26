@@ -29,7 +29,7 @@
                                    nolabel="1"/>
                             <div class="alert alert-info small mt-3" role="status">
                                 <i class="fa fa-info-circle me-1"/>
-                                Le device reçoit la photo JPEG, génère le template
+                                La pointeuse reçoit la photo JPEG, génère le template
                                 en local et renvoie le BIODATA au serveur
                                 (<code>PostBackTmpFlag=1</code>).
                             </div>

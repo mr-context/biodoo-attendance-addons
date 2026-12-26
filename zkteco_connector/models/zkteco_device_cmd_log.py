@@ -4,7 +4,7 @@ from odoo import models, fields, api
 
 class ZktecoDeviceCmdLog(models.Model):
     _name = 'zkteco.device.cmd.log'
-    _description = 'ZKTeco — Journal des commandes device'
+    _description = 'ZKTeco — Journal des commandes aux pointeuses'
     _order = 'create_date desc'
     _rec_name = 'cmd'
 
@@ -12,7 +12,7 @@ class ZktecoDeviceCmdLog(models.Model):
     company_id = fields.Many2one(related='device_id.company_id', store=True, index=True, string='Société')
     cmd           = fields.Char(string='Commande sémantique', readonly=True)
     wire_cmd      = fields.Char(string='Commande ADMS', readonly=True,
-                                help='Commande brute retournée par le device dans cmdresult')
+                                help='Commande brute retournée par la pointeuse dans cmdresult')
     bridge_cmd_id = fields.Integer(string='ID bridge', readonly=True,
                                    help='ID numérique assigné par le bridge Go dans sa file interne')
     return_code   = fields.Integer(string='Code retour', readonly=True)
@@ -21,7 +21,7 @@ class ZktecoDeviceCmdLog(models.Model):
     # message), corrélé par bridge_cmd_id. Ex. "D01E0001 face detection failed".
     # PAS SÛR : error_detail est écrit mais affiché nulle part (vérifié le 25/12/2026). Sans effet ; à afficher plutôt ?
     error_detail  = fields.Char(string='Détail erreur', readonly=True,
-                                help='Code + message ERRORLOG remontés par le device (Annexe 9)')
+                                help='Code + message ERRORLOG remontés par la pointeuse (Annexe 9)')
 
     state = fields.Selection([
         ('requested',       'Demandée'),

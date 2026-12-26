@@ -107,7 +107,7 @@ _INFO_MAP = {
 class ZktecoDevice(models.Model):
     _name = 'zkteco.device'
     _inherit = ['mail.thread', 'mail.activity.mixin']
-    _description = 'ZKTeco Device'
+    _description = 'Pointeuse'
     _rec_name = 'display_name'
     _order = 'last_seen desc'
 
@@ -207,7 +207,7 @@ class ZktecoDevice(models.Model):
     is_online = fields.Boolean(
         string='En ligne',
         compute='_compute_is_online',
-        help='Vrai si le device a été vu il y a moins de 5 minutes.',
+        help='Vrai si la pointeuse a été vue il y a moins de 5 minutes.',
     )
 
     first_seen    = fields.Datetime(string='Première connexion', readonly=True)
@@ -295,7 +295,7 @@ class ZktecoDevice(models.Model):
         self.ensure_one()
         return {
             'type': 'ir.actions.act_window',
-            'name': f'Users — {self.display_name}',
+            'name': f'Utilisateurs — {self.display_name}',
             'res_model': 'zkteco.device.user',
             'view_mode': 'list,form',
             'domain': [('device_id', '=', self.id)],
@@ -306,7 +306,7 @@ class ZktecoDevice(models.Model):
         self.ensure_one()
         return {
             'type': 'ir.actions.act_window',
-            'name': f'Users à mapper — {self.display_name}',
+            'name': f'À rattacher — {self.display_name}',
             'res_model': 'zkteco.device.user',
             'view_mode': 'list,form',
             'domain': [('device_id', '=', self.id), ('state', '=', 'new')],
@@ -361,7 +361,7 @@ class ZktecoDevice(models.Model):
         self.ensure_one()
         return {
             'type': 'ir.actions.act_window',
-            'name': 'Approuver le device',
+            'name': 'Approuver le terminal' if self.device_kind == 'ac' else 'Approuver la pointeuse',
             'res_model': 'zkteco.approve.wizard',
             'view_mode': 'form',
             'target': 'new',
@@ -371,7 +371,9 @@ class ZktecoDevice(models.Model):
     def action_reject(self):
         self.ensure_one()
         self.write({'state': 'rejected'})
-        return self._notif('Device rejeté', f'{self.display_name} ignoré.', 'warning')
+        if self.device_kind == 'ac':
+            return self._notif('Terminal rejeté', f'{self.display_name} est ignoré.', 'warning')
+        return self._notif('Pointeuse rejetée', f'{self.display_name} est ignorée.', 'warning')
 
     def action_reset_to_pending(self):
         self.ensure_one()
@@ -389,7 +391,7 @@ class ZktecoDevice(models.Model):
         """INFO — demande au device d'envoyer sa configuration (§12.4.3)."""
         self.ensure_one()
         self._send_command('INFO')
-        return self._notif('Infos demandées', 'Le device va envoyer ses informations.')
+        return self._notif('Infos demandées', 'La pointeuse va envoyer ses informations.')
 
     def action_purge_commands(self):
         """PURGE — vide la file de commandes du device côté bridge (équivalent
@@ -423,7 +425,7 @@ class ZktecoDevice(models.Model):
         self.ensure_one()
         return {
             'type': 'ir.actions.act_window',
-            'name': 'Vider le device',
+            'name': 'Vider la pointeuse',
             'res_model': 'zkteco.wipe.wizard',
             'view_mode': 'form',
             'target': 'new',
@@ -441,7 +443,7 @@ class ZktecoDevice(models.Model):
         self._send_command('FULL_SYNC')
         return self._notif(
             'Sync complet lancé',
-            f'{self.display_name} : reboot device + renvoi complet en cours.',
+            f'{self.display_name} : redémarrage de la pointeuse et renvoi complet en cours.',
         )
 
     def action_query_attlog(self):
@@ -678,7 +680,7 @@ class ZktecoDevice(models.Model):
             log.sudo().write({'state': 'expired'})
             raise UserError(
                 f"La commande n'a pas pu être publiée sur NATS JetStream "
-                f"(device={self.serial_number}). Vérifiez la connexion NATS."
+                f"(pointeuse {self.serial_number}). Vérifiez la connexion NATS."
             )
 
         log.sudo().write({'state': 'published', 'published_at': fields.Datetime.now()})

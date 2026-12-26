@@ -3,7 +3,7 @@
     'name': 'ZKTeco Connector',
     'version': '19.0.3.3.0',
     'category': 'Human Resources/Attendances',
-    'summary': 'ZKTeco ADMS via NATS — device approval, enrollment, check-in/out',
+    'summary': 'Pointeuses ZKTeco (ADMS via NATS) : approbation, enrôlement, pointages',
     'author': 'MESSAOUDI ABDERRAOUF',
     'website': 'https://www.smoothtechnology.net',
     'license': 'LGPL-3',

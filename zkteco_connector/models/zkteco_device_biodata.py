@@ -25,7 +25,7 @@ class ZktecoDeviceBiodata(models.Model):
     _order = 'bio_type, finger_id'
 
     company_id = fields.Many2one(related='device_user_id.company_id', store=True, index=True, string='Société')
-    device_user_id = fields.Many2one('zkteco.device.user', required=True,
+    device_user_id = fields.Many2one('zkteco.device.user', string='Utilisateur de la pointeuse', required=True,
                                      ondelete='cascade', index=True)
     employee_id    = fields.Many2one('hr.employee',
                                      related='device_user_id.employee_id', store=True)
@@ -156,7 +156,7 @@ class ZktecoDeviceBiophoto(models.Model):
     _description = 'ZKTeco Photo visage (enrôlement)'
 
     company_id = fields.Many2one(related='device_user_id.company_id', store=True, index=True, string='Société')
-    device_user_id = fields.Many2one('zkteco.device.user', required=True,
+    device_user_id = fields.Many2one('zkteco.device.user', string='Utilisateur de la pointeuse', required=True,
                                      ondelete='cascade', index=True)
     employee_id    = fields.Many2one('hr.employee',
                                      related='device_user_id.employee_id', store=True)

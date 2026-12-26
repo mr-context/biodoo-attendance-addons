@@ -5,9 +5,9 @@ from odoo.exceptions import UserError
 
 class ZktecoUserMappingWizard(models.TransientModel):
     _name = 'zkteco.user.mapping.wizard'
-    _description = 'Mapper un user device vers un employé Odoo'
+    _description = 'Rattacher un utilisateur de pointeuse à un employé'
 
-    device_user_id  = fields.Many2one('zkteco.device.user', required=True, readonly=True)
+    device_user_id  = fields.Many2one('zkteco.device.user', string='Utilisateur de la pointeuse', required=True, readonly=True)
     pin             = fields.Char(related='device_user_id.pin',            readonly=True)
     name_on_device  = fields.Char(related='device_user_id.name_on_device', readonly=True)
     pending_count   = fields.Integer(related='device_user_id.pending_attlog_count', readonly=True)
@@ -82,7 +82,7 @@ class ZktecoUserMappingWizard(models.TransientModel):
 
 class ZktecoUserMappingWizardLine(models.TransientModel):
     _name = 'zkteco.user.mapping.wizard.line'
-    _description = 'Suggestion de mapping'
+    _description = 'Suggestion de rattachement'
     _order = 'score desc'
 
     wizard_id   = fields.Many2one('zkteco.user.mapping.wizard', ondelete='cascade')

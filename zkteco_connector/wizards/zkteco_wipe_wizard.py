@@ -22,9 +22,9 @@ ALERTES_BLOQUANTES = ('disque_plein', 'bus_bloque', 'mis_de_cote', 'lecture_arre
 
 class ZktecoWipeWizard(models.TransientModel):
     _name = 'zkteco.wipe.wizard'
-    _description = 'Vider le device ZKTeco'
+    _description = 'Vider la pointeuse'
 
-    device_id     = fields.Many2one('zkteco.device', required=True, readonly=True)
+    device_id     = fields.Many2one('zkteco.device', string='Pointeuse', required=True, readonly=True)
     device_serial = fields.Char(related='device_id.serial_number', readonly=True)
     device_name   = fields.Char(related='device_id.device_name',   readonly=True)
     device_ip     = fields.Char(related='device_id.ip_address',    readonly=True)
@@ -52,8 +52,8 @@ class ZktecoWipeWizard(models.TransientModel):
     # Le compte de la pointeuse peut bloquer, pas prouver : des pointages effacés sur
     # l'appareil lui-même rendent celui d'Odoo trop grand.
 
-    pointages_device = fields.Integer(compute='_compute_pointages')
-    pointages_odoo = fields.Integer(compute='_compute_pointages')
+    pointages_device = fields.Integer(string='Pointages dans la pointeuse', compute='_compute_pointages')
+    pointages_odoo = fields.Integer(string='Pointages dans Odoo', compute='_compute_pointages')
     relecture_le = fields.Datetime(compute='_compute_pointages')
     reserves = fields.Text(compute='_compute_pointages')
     accepte_perte = fields.Boolean(string='Effacer quand même')

@@ -89,7 +89,7 @@ class ZktecoEnrollFaceWizard(models.TransientModel):
         if not self.photo_b64:
             raise UserError("Aucune photo capturée. Activez la caméra et prenez une photo.")
         if not self.device_ids:
-            raise UserError("Sélectionnez au moins un device cible.")
+            raise UserError("Sélectionnez au moins une pointeuse cible.")
 
         try:
             photo_bytes = base64.b64decode(self.photo_b64)

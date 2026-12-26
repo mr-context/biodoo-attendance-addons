@@ -13,8 +13,8 @@
                 <div class="alert alert-warning" role="alert" invisible="state != 'held'">
                     <strong>Limite de licence atteinte. </strong>
                     <field name="license_reason" readonly="1" nolabel="1" class="oe_inline"/>
-                    <span> — libérez un slot (supprimez un device) ou augmentez le plan ;
-                    ce device sera activé automatiquement.</span>
+                    <span> — libérez un créneau (supprimez une pointeuse) ou augmentez le plan ;
+                    cette pointeuse sera activée automatiquement.</span>
                 </div>
             </sheet>
 

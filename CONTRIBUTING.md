@@ -15,7 +15,7 @@
 | R2 | `date.today()`, `datetime.now()` | `fields.Date.context_today(self)`, `fields.Datetime.now()` (UTC), `hr_dz_base.tools.dztime` pour jour local ↔ UTC |
 | R3 | `str(e)` renvoyé à l'utilisateur par un contrôleur | message métier en français ; le détail va au journal |
 | R5 | `try/except` dans une règle salariale | les codes valent 0 par défaut ; une erreur doit arrêter le calcul |
-| R6 | anglais ou double sens dans un libellé (« Device », « Anomalies à traiter ») | le glossaire |
+| R6 | anglais ou double sens dans un texte affiché (« device », « slot », « Anomalies à traiter ») | le glossaire |
 
 ## Règles de conception
 

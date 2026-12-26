@@ -8,9 +8,9 @@ _logger = logging.getLogger(__name__)
 
 class ZktecoApproveWizard(models.TransientModel):
     _name = 'zkteco.approve.wizard'
-    _description = 'ZKTeco Device Approval Wizard'
+    _description = 'Approbation d\'une pointeuse'
 
-    device_id = fields.Many2one('zkteco.device', required=True, readonly=True)
+    device_id = fields.Many2one('zkteco.device', string='Pointeuse', required=True, readonly=True)
 
     device_serial = fields.Char(related='device_id.serial_number', readonly=True)
     device_name   = fields.Char(related='device_id.device_name',   readonly=True)
@@ -42,12 +42,16 @@ class ZktecoApproveWizard(models.TransientModel):
         # with a reason — Odoo cannot self-approve beyond the licence.
         device.sudo().action_request_license_slot()
 
+        if device.device_kind == 'ac':
+            title, approved = 'Terminal approuvé', f'Le terminal {device.serial_number} est approuvé'
+        else:
+            title, approved = 'Pointeuse approuvée', f'La pointeuse {device.serial_number} est approuvée'
         return {
             'type': 'ir.actions.client',
             'tag': 'display_notification',
             'params': {
-                'title': 'Device approuvé',
-                'message': f"Device {device.serial_number} approuvé — demande de slot licence envoyée.",
+                'title': title,
+                'message': f"{approved} — demande de créneau de licence envoyée.",
                 'type': 'success',
                 'sticky': False,
                 'next': {'type': 'ir.actions.act_window_close'},

@@ -5,11 +5,11 @@
         <field name="name">zkteco.wipe.wizard.form</field>
         <field name="model">zkteco.wipe.wizard</field>
         <field name="arch" type="xml">
-            <form string="Vider le device">
+            <form string="Vider la pointeuse">
 
                 <div class="alert alert-danger mb-3" role="alert">
                     <strong>Action irréversible.</strong>
-                    Tous les utilisateurs enrôlés sur ce device seront supprimés définitivement.
+                    Tous les utilisateurs enrôlés sur cette pointeuse seront supprimés définitivement.
                     Les empreintes, visages et cartes enregistrés seront effacés.
                 </div>
 
@@ -34,7 +34,7 @@
                     <button name="action_wipe"
                             type="object"
                             class="btn-danger"
-                            string="Vider le device"
+                            string="Vider la pointeuse"
                             invisible="not is_confirmed"/>
                     <button class="btn-secondary" special="cancel" string="Annuler"/>
                 </footer>
@@ -43,7 +43,7 @@
     </record>
 
     <!-- Même assistant, autre vue : effacer les pointages. Priorité basse : la vue par
-         défaut du modèle reste « Vider le device ». -->
+         défaut du modèle reste « Vider la pointeuse ». -->
     <record id="view_zkteco_clear_logs_wizard_form" model="ir.ui.view">
         <field name="name">zkteco.wipe.wizard.clear.logs.form</field>
         <field name="model">zkteco.wipe.wizard</field>

@@ -12,8 +12,8 @@
                 <field name="employee_id"    string="Employé"/>
                 <field name="device_id"      string="Pointeuse"/>
                 <separator/>
-                <filter name="new"     string="À mapper"   domain="[('state','=','new')]"/>
-                <filter name="mapped"  string="Mappés"     domain="[('state','=','mapped')]"/>
+                <filter name="new"     string="À rattacher" domain="[('state','=','new')]"/>
+                <filter name="mapped"  string="Rattachés"  domain="[('state','=','mapped')]"/>
                 <filter name="ignored" string="Ignorés"    domain="[('state','=','ignored')]"/>
                 <filter name="deleted" string="Supprimés"  domain="[('state','=','deleted')]"/>
                 <group>
@@ -35,7 +35,7 @@
                   multi_edit="1">
                 <field name="device_id"           string="Pointeuse"            optional="show"/>
                 <field name="pin"                 string="PIN"               width="60px"/>
-                <field name="name_on_device"      string="Nom sur le device"/>
+                <field name="name_on_device"      string="Nom sur la pointeuse"/>
                 <field name="employee_id"         string="Employé Odoo"/>
                 <field name="state"               widget="badge"
                        decoration-warning="state=='new'"
@@ -49,7 +49,7 @@
                        column_invisible="1"/>
                 <button name="action_open_mapping_wizard"
                         type="object"
-                        string="Mapper"
+                        string="Rattacher"
                         icon="fa-link"
                         invisible="state != 'new'"
                         class="btn-primary btn-sm"/>
@@ -71,7 +71,7 @@
             <form>
                 <header>
                     <button name="action_open_mapping_wizard"
-                            string="Mapper vers un employé"
+                            string="Rattacher à un employé"
                             type="object"
                             class="btn-primary"
                             invisible="state != 'new'"/>
@@ -86,15 +86,15 @@
                             type="object"
                             invisible="state not in ('mapped','ignored')"/>
                     <button name="action_refresh_biodata"
-                            string="Rafraîchir depuis le device"
+                            string="Rafraîchir depuis la pointeuse"
                             type="object"
                             icon="fa-refresh"/>
                     <button name="action_delete_from_device"
-                            string="Supprimer du device"
+                            string="Supprimer de la pointeuse"
                             type="object"
                             class="btn-danger"
                             invisible="state == 'deleted'"
-                            confirm="Supprimer physiquement cet utilisateur du device ?"/>
+                            confirm="Supprimer physiquement cet utilisateur de la pointeuse ?"/>
                     <field name="state" widget="statusbar"
                            statusbar_visible="new,mapped"/>
                 </header>
@@ -135,7 +135,7 @@
                     </div>
 
                     <group>
-                        <group string="Identité device">
+                        <group string="Identité sur la pointeuse">
                             <field name="device_id"  readonly="1" string="Pointeuse"/>
                             <field name="privilege"  readonly="1"
                                    string="Privilège"
@@ -146,7 +146,7 @@
                         <group string="Liaison Odoo">
                             <field name="employee_id"
                                    string="Employé lié"
-                                   placeholder="Non mappé — cliquez Mapper"/>
+                                   placeholder="Non rattaché — cliquez Rattacher"/>
                         </group>
                     </group>
 
@@ -175,7 +175,7 @@
                                  invisible="biodata_count != 0">
                                 <i class="fa fa-info-circle me-1"/>
                                 Aucun template reçu — tous les doigts apparaissent comme non enrôlés.
-                                Redémarrez le bridge pour forcer le device à renvoyer ses templates.
+                                Redémarrez le bridge pour forcer la pointeuse à renvoyer ses templates.
                             </div>
 
                             <!-- Détail -->
@@ -194,9 +194,9 @@
                                     <button name="action_delete_from_device"
                                             type="object"
                                             icon="fa-trash"
-                                            string="Supprimer du device"
+                                            string="Supprimer de la pointeuse"
                                             class="btn-sm btn-danger"
-                                            confirm="Supprimer ce template du device ?"/>
+                                            confirm="Supprimer ce template de la pointeuse ?"/>
                                 </list>
                             </field>
 
@@ -205,20 +205,20 @@
                                 <button name="action_delete_all_fingerprints"
                                         type="object"
                                         class="btn btn-outline-danger btn-sm"
-                                        confirm="Supprimer toutes les empreintes de cet utilisateur sur le device ?">
+                                        confirm="Supprimer toutes les empreintes de cet utilisateur sur la pointeuse ?">
                                     <i class="fa fa-hand-o-up me-1"/> Effacer les empreintes
                                 </button>
                                 <button name="action_delete_face"
                                         type="object"
                                         class="btn btn-outline-danger btn-sm"
-                                        confirm="Supprimer le visage de cet utilisateur sur le device ?">
+                                        confirm="Supprimer le visage de cet utilisateur sur la pointeuse ?">
                                     <i class="fa fa-user-o me-1"/> Effacer le visage
                                 </button>
                                 <button name="action_delete_palm"
                                         type="object"
                                         class="btn btn-outline-danger btn-sm"
                                         invisible="not has_palm"
-                                        confirm="Supprimer la paume de cet utilisateur sur le device ?">
+                                        confirm="Supprimer la paume de cet utilisateur sur la pointeuse ?">
                                     <i class="fa fa-hand-paper-o me-1"/> Effacer la paume
                                 </button>
                             </div>
@@ -261,11 +261,11 @@
         <field name="context">{'search_default_new': 1}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
-                Aucun utilisateur device pour l'instant.
+                Aucun utilisateur de pointeuse pour l'instant.
             </p>
             <p>
-                Les utilisateurs apparaissent ici dès que le device envoie son OPERLOG
-                après approbation. Mappez-les vers des employés Odoo pour activer
+                Les utilisateurs apparaissent ici dès que la pointeuse envoie son OPERLOG
+                après approbation. Rattachez-les à des employés Odoo pour activer
                 le suivi de présence.
             </p>
         </field>

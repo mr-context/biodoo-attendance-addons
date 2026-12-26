@@ -29,7 +29,7 @@
                         <group string="Identifiant">
                             <field name="zkteco_pin"
                                    placeholder="Ex : 1001"
-                                   help="PIN unique sur le device ZKTeco (UserID ADMS). Requis pour l'enrôlement."/>
+                                   help="PIN unique sur les pointeuses (UserID ADMS). Requis pour l'enrôlement."/>
                             <field name="zkteco_privilege"
                                    invisible="not zkteco_pin"
                                    help="Niveau de droit appliqué sur toutes les pointeuses autorisées."/>
@@ -58,7 +58,7 @@
                         <button name="action_zkteco_remove"
                                 type="object"
                                 class="btn btn-danger btn-sm"
-                                confirm="Supprimer cet employé de tous les devices autorisés ?">
+                                confirm="Supprimer cet employé de toutes les pointeuses autorisées ?">
                             <i class="fa fa-trash me-1"/> Supprimer
                         </button>
                     </div>
@@ -115,7 +115,7 @@
                                                 icon="fa-times"
                                                 string="Retirer"
                                                 class="btn btn-sm btn-danger"
-                                                confirm="Retirer cette pointeuse ? L'employé sera supprimé du device."/>
+                                                confirm="Retirer cette pointeuse ? L'employé en sera supprimé."/>
                                     </list>
                                 </field>
                                 <p class="text-muted small fst-italic mt-1 mb-0"
@@ -133,7 +133,7 @@
                         <h4 class="mb-1">Biométrie réelle par pointeuse</h4>
                         <p class="text-muted small mb-3">
                             Ce qui est <strong>réellement enrôlé sur chaque pointeuse</strong>.
-                            La biométrie est propre à chaque device : une empreinte posée sur
+                            La biométrie est propre à chaque pointeuse : une empreinte posée sur
                             une pointeuse n'est pas sur les autres. Les pointeuses sans biométrie
                             sont masquées.
                         </p>

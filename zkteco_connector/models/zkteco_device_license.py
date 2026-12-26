@@ -23,13 +23,13 @@ class ZktecoDeviceLicense(models.Model):
     # A device approved by the operator but parked over the licence cap by the
     # bridge — waiting for a freed slot or a plan upgrade. Never hard-rejected.
     state = fields.Selection(
-        selection_add=[('held', 'En attente de slot (licence)')],
+        selection_add=[('held', 'En attente de créneau (licence)')],
         ondelete={'held': 'set default'},
     )
 
     license_reason = fields.Char(string='Statut licence', readonly=True, copy=False)
-    license_used   = fields.Integer(string='Slots utilisés', readonly=True, copy=False)
-    license_max    = fields.Integer(string='Slots licence', readonly=True, copy=False)
+    license_used   = fields.Integer(string='Créneaux utilisés', readonly=True, copy=False)
+    license_max    = fields.Integer(string='Créneaux de la licence', readonly=True, copy=False)
 
     # ── NATS intent publishing (Odoo → bridge) ───────────────────────────────
 

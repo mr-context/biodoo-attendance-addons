@@ -131,7 +131,7 @@
                             type="object"
                             class="btn-danger"
                             invisible="state not in ('pending','approved')"
-                            confirm="Rejeter ce device ? Les événements seront ignorés."/>
+                            confirm="Rejeter cette pointeuse ? Ses événements seront ignorés."/>
                     <button name="action_reset_to_pending"
                             string="Remettre en attente"
                             type="object"
@@ -160,7 +160,7 @@
                                 class="oe_stat_button oe_stat_button_warning"
                                 icon="fa-exclamation-circle"
                                 invisible="pending_user_count == 0">
-                            <field name="pending_user_count" widget="statinfo" string="À mapper"/>
+                            <field name="pending_user_count" widget="statinfo" string="À rattacher"/>
                         </button>
                         <button name="action_view_attlog_quarantine"
                                 type="object"
@@ -200,7 +200,7 @@
                     <div class="oe_title">
                         <h1>
                             <field name="custom_name"
-                                   placeholder="Nommez ce device (ex: Pointeuse salle de réunion)"/>
+                                   placeholder="Nommez cette pointeuse (ex : Pointeuse salle de réunion)"/>
                         </h1>
                         <h2 class="text-muted">
                             <field name="device_name" placeholder="Modèle inconnu" readonly="1"/>
@@ -315,12 +315,12 @@
                                         <button name="action_refresh_info"
                                                 type="object"
                                                 class="btn btn-secondary btn-sm">
-                                            <i class="fa fa-info-circle me-1"/> Infos device
+                                            <i class="fa fa-info-circle me-1"/> Infos de la pointeuse
                                         </button>
 <button name="action_reboot"
                                                 type="object"
                                                 class="btn btn-warning btn-sm"
-                                                confirm="Redémarrer le device ?">
+                                                confirm="Redémarrer la pointeuse ?">
                                             <i class="fa fa-power-off me-1"/> Redémarrer
                                         </button>
                                         <button name="action_clear_logs"
@@ -332,7 +332,7 @@
                                         <button name="action_purge_commands"
                                                 type="object"
                                                 class="btn btn-outline-warning btn-sm"
-                                                confirm="Purger les commandes en attente de ce device côté bridge ? À utiliser si une commande semble bloquée.">
+                                                confirm="Purger les commandes en attente de cette pointeuse côté bridge ? À utiliser si une commande semble bloquée.">
                                             <i class="fa fa-broom me-1"/> Purger la file
                                         </button>
                                     </div>
@@ -345,7 +345,7 @@
                                         <button name="action_full_sync"
                                                 type="object"
                                                 class="btn btn-primary btn-sm"
-                                                confirm="Forcer un sync complet ? Le device va se re-enregistrer et renvoyer tous ses utilisateurs, empreintes et pointages.">
+                                                confirm="Forcer un sync complet ? La pointeuse va se réenregistrer et renvoyer tous ses utilisateurs, empreintes et pointages.">
                                             <i class="fa fa-refresh me-1"/> Sync complet
                                         </button>
                                         <button name="action_query_employees"
@@ -361,13 +361,13 @@
                                         <button name="action_enroll_all_employees"
                                                 type="object"
                                                 class="btn btn-primary btn-sm"
-                                                confirm="Enrôler tous les employés Odoo sur ce device ?">
+                                                confirm="Enrôler tous les employés Odoo sur cette pointeuse ?">
                                             <i class="fa fa-upload me-1"/> Pousser tous les employés
                                         </button>
                                         <button name="action_remove_all_employees"
                                                 type="object"
                                                 class="btn btn-danger btn-sm">
-                                            <i class="fa fa-trash me-1"/> Vider le device
+                                            <i class="fa fa-trash me-1"/> Vider la pointeuse
                                         </button>
                                     </div>
                                 </div>
@@ -377,7 +377,7 @@
                             <div class="alert alert-info small mt-2" role="status">
                                 <i class="fa fa-info-circle me-1"/>
                                 La synchronisation de l'heure est automatique :
-                                le device lit le header HTTP <code>Date:</code> de chaque réponse serveur.
+                                la pointeuse lit l'en-tête HTTP <code>Date:</code> de chaque réponse serveur.
                             </div>
                         </page>
 
@@ -417,6 +417,10 @@
         <field name="res_model">zkteco.device</field>
         <field name="view_mode">kanban,list,form</field>
         <field name="domain">[('state', '=', 'pending'), ('device_kind', '=', 'ta')]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Aucune pointeuse en attente</p>
+            <p>Une pointeuse apparaît ici dès sa première connexion au bridge.</p>
+        </field>
     </record>
 
 

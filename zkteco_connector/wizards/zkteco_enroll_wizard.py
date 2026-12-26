@@ -11,7 +11,7 @@ ENROLL_TYPES = [
     ('sync',   'Sync données (nom, PIN, carte)'),
     ('fp',     'Empreinte digitale'),
     ('card',   'Carte / Badge'),
-    ('remove', 'Supprimer du device'),
+    ('remove', 'Supprimer de la pointeuse'),
 ]
 
 FINGER_LABELS = [
@@ -54,10 +54,10 @@ class ZktecoEnrollWizard(models.TransientModel):
         default=True,
     )
 
-    all_devices = fields.Boolean(string='Tous les devices approuvés', default=True)
+    all_devices = fields.Boolean(string='Toutes les pointeuses approuvées', default=True)
     device_ids = fields.Many2many(
         'zkteco.device',
-        string='Devices',
+        string='Pointeuses',
         domain=[('state', 'in', ('approved', 'offline')), ('device_kind', '=', 'ta')],
     )
 
@@ -89,8 +89,8 @@ class ZktecoEnrollWizard(models.TransientModel):
         )
         if not devices:
             raise UserError(
-                "Aucun device approuvé sélectionné.\n"
-                "Approuvez d'abord un device dans l'écran ZKTeco > Devices."
+                "Aucune pointeuse approuvée sélectionnée.\n"
+                "Approuvez d'abord une pointeuse dans le menu Pointeuses > Pointeuses à approuver."
             )
 
         from odoo.addons.core_nats.services.nats_service import get_service
@@ -141,7 +141,7 @@ class ZktecoEnrollWizard(models.TransientModel):
             'tag': 'display_notification',
             'params': {
                 'title': f'{label} lancé',
-                'message': f'{self.employee_id.name} → {count} device(s)',
+                'message': f'{self.employee_id.name} → {count} pointeuse(s)',
                 'type': 'success' if self.enroll_type != 'remove' else 'warning',
                 'sticky': False,
             },

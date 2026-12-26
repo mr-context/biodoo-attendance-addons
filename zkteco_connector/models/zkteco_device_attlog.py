@@ -38,14 +38,14 @@ class ZktecoDeviceAttlog(models.Model):
 
     # Pointeuse d'origine ; vide pour un pointage du portail (visage), qui
     # passe par le même sas et la même résolution que les pointeuses.
-    device_id   = fields.Many2one('zkteco.device', ondelete='cascade', index=True)
+    device_id   = fields.Many2one('zkteco.device', string='Pointeuse', ondelete='cascade', index=True)
     company_id = fields.Many2one('res.company', string='Société', compute='_compute_company_id',
                                  store=True, index=True)
-    employee_id = fields.Many2one('hr.employee', index=True, ondelete='set null',
-                                  help="Employé résolu via le PIN (vide tant que le PIN n'est pas mappé).")
-    pin         = fields.Char(required=True, index=True)
-    timestamp   = fields.Datetime(required=True)
-    status      = fields.Integer(help='0=In 1=Out 2=Break Out 3=Break In 4=OT In 5=OT Out 255=sans touche')
+    employee_id = fields.Many2one('hr.employee', string='Employé', index=True, ondelete='set null',
+                                  help="Employé résolu via le PIN (vide tant que le PIN n'est pas rattaché).")
+    pin         = fields.Char(string='PIN', required=True, index=True)
+    timestamp   = fields.Datetime(string='Date et heure', required=True)
+    status      = fields.Integer(string='Touche (code)', help='0=In 1=Out 2=Break Out 3=Break In 4=OT In 5=OT Out 255=sans touche')
     # Touche envoyée par la pointeuse, JAMAIS modifiée = piste d'audit légale.
     original_status = fields.Integer(string="Touche d'origine (code)", readonly=True)
     # PAS SÛR : status_label n'est affiché nulle part (vérifié le 25/12/2026). Sans effet ; à supprimer ?
@@ -65,7 +65,7 @@ class ZktecoDeviceAttlog(models.Model):
         compute='_compute_touche', inverse='_inverse_touche',
         help="Sens du pointage. Corrigible par le RH (ex. « Sortie » saisie au "
              "lieu d'« Entrée »). La touche d'origine reste tracée pour l'audit.")
-    verify_mode = fields.Char()
+    verify_mode = fields.Char(string='Mode de vérification')
 
     source = fields.Selection(
         [('device', 'Pointeuse'), ('manual', 'Manuel'), ('portal', 'Portail (visage)')],
@@ -81,14 +81,14 @@ class ZktecoDeviceAttlog(models.Model):
         ('ignored',   'Ignoré'),        # écarté (anti-rebond / décision admin)
         ('duplicate', 'Doublon'),       # déjà reçu
         ('anomaly',   'Rejeté'),        # pointage non appariable (oubli, orphelin)
-    ], default='pending', index=True)
+    ], string='État', default='pending', index=True)
 
     attendance_id = fields.Many2one('hr.attendance', string='Pointage créé', readonly=True)
 
     # Pointage du portail : position et scores, reportés sur la présence
     # (entrée et sortie séparément : la sortie n'écrase plus l'entrée).
-    latitude = fields.Float(digits=(10, 7), readonly=True)
-    longitude = fields.Float(digits=(10, 7), readonly=True)
+    latitude = fields.Float(string='Latitude', digits=(10, 7), readonly=True)
+    longitude = fields.Float(string='Longitude', digits=(10, 7), readonly=True)
     face_confidence = fields.Float(string='Confiance faciale', digits=(5, 4), readonly=True)
     liveness_score = fields.Float(string='Score de vivacité', digits=(5, 4), readonly=True)
 

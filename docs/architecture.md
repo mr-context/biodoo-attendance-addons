@@ -28,8 +28,8 @@ où regarder quand quelque chose ne va pas.
 
 - Les pointeuses parlent le protocole **ADMS « push »** (HTTP) au bridge
   `nats-bridge` installé chez le client (dépôt `zkteco-push`).
-- **Admission** : une pointeuse n'est servie que si elle occupe un *emplacement
-  de licence* (`internal/license`). La synchronisation des emplacements avec Odoo
+- **Admission** : une pointeuse n'est servie que si elle occupe un *créneau
+  de licence* (`internal/license`). La synchronisation des créneaux avec Odoo
   refuse une liste vide ou une libération massive (garde-fou).
 - `X-Forwarded-For` n'est cru que d'un relais déclaré (`TRUSTED_PROXIES`).
 
@@ -91,7 +91,7 @@ où regarder quand quelque chose ne va pas.
 
 | Symptôme | Où regarder |
 |---|---|
-| Une pointeuse n'apparaît pas | Pointeuses → Pointeuses à approuver ; emplacements de licence |
+| Une pointeuse n'apparaît pas | Pointeuses → Pointeuses à approuver ; créneaux de licence |
 | Pointeuse « hors ligne » | Activité « Pointeuse hors ligne » sur sa fiche ; voyant du superviseur |
 | Pointages qui n'arrivent pas | Paramètres → Bus des pointeuses (NATS) → tableau de bord ; Messages en échec |
 | Pointage brut non transformé | Pointeuses → Pointages bruts rejetés ; À rattacher à un employé |

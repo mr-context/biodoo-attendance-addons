@@ -13,14 +13,14 @@ class HrEmployee(models.Model):
 
     _zkteco_pin_unique = models.Constraint(
         'UNIQUE(zkteco_pin)',
-        'Le PIN ZKTeco doit être unique (un seul employé par UserID device).',
+        'Le PIN ZKTeco doit être unique (un seul employé par numéro d\'utilisateur de pointeuse).',
     )
 
     zkteco_pin = fields.Char(
         string='ZKTeco PIN',
         index=True,
         copy=False,
-        help='UserID on the ZKTeco device (ADMS UserID field). Must be unique.',
+        help="Numéro de l'employé sur les pointeuses (UserID ADMS). Doit être unique.",
     )
     zkteco_privilege = fields.Selection(
         [
@@ -35,9 +35,9 @@ class HrEmployee(models.Model):
         copy=False,
         help="Privilège appliqué sur TOUTES les pointeuses autorisées (champ Privilege ADMS) :\n"
              "• Utilisateur : pointe uniquement\n"
-             "• Enrôleur : peut enregistrer de nouveaux users sur le device\n"
-             "• Administrateur : accès au menu du device\n"
-             "• Super Admin : contrôle total du device",
+             "• Enrôleur : peut enregistrer de nouveaux utilisateurs sur la pointeuse\n"
+             "• Administrateur : accès au menu de la pointeuse\n"
+             "• Super Admin : contrôle total de la pointeuse",
     )
     zkteco_last_seen = fields.Datetime(
         string='Dernier pointage ZKTeco',
@@ -74,7 +74,7 @@ class HrEmployee(models.Model):
         groups='zkteco_connector.group_zkteco_user',
         readonly=True,
         help="État d'enrôlement biométrique de l'employé sur chaque pointeuse "
-             "(empreintes / paume / visage). La biométrie est propre à chaque device.",
+             "(empreintes / paume / visage). La biométrie est propre à chaque pointeuse.",
     )
 
     biometric_matrix_html = fields.Html(
@@ -88,7 +88,7 @@ class HrEmployee(models.Model):
         string='Biométrie réelle par pointeuse',
         sanitize=False,
         help="Vérité terrain : ce qui est RÉELLEMENT enrôlé sur chaque pointeuse "
-             "(la biométrie est propre à chaque device). Les pointeuses sans "
+             "(la biométrie est propre à chaque pointeuse). Les pointeuses sans "
              "biométrie sont masquées.",
     )
 
@@ -498,7 +498,7 @@ class HrEmployee(models.Model):
             'tag': 'display_notification',
             'params': {
                 'title': 'Sync envoyé',
-                'message': f'{self.name} → {len(devices)} device(s).',
+                'message': f'{self.name} → {len(devices)} pointeuse(s).',
                 'type': 'success',
                 'sticky': False,
             },
@@ -525,7 +525,7 @@ class HrEmployee(models.Model):
             'tag': 'display_notification',
             'params': {
                 'title': 'Suppression envoyée',
-                'message': f'{self.name} supprimé de {len(devices)} device(s).',
+                'message': f'{self.name} supprimé de {len(devices)} pointeuse(s).',
                 'type': 'warning',
                 'sticky': False,
             },
