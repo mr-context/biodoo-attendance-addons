@@ -23,6 +23,12 @@ class AttendanceDashboardController(http.Controller):
         except pytz.UnknownTimeZoneError:
             return pytz.timezone('Africa/Algiers')
 
+    def _employee_model(self):
+        """La fiche employé que l'utilisateur peut ouvrir : la complète est réservée aux
+        RH, les autres ont la fiche publique (mêmes numéros)."""
+        allowed = request.env['hr.employee'].has_access('read')
+        return 'hr.employee' if allowed else 'hr.employee.public'
+
     def _company_today(self, company):
         """Le jour de la société : sans fuseau sur sa fiche, l'utilisateur serait en
         heure universelle, donc encore hier entre minuit et 1 h en Algérie."""
@@ -50,6 +56,7 @@ class AttendanceDashboardController(http.Controller):
         # aux fiches employé, et le bandeau plantait (simulation du 08/10).
         user = env.user
         can_read_contracts = env['hr.version'].has_access('read')
+        employee_model = self._employee_model()
         is_attendance_admin = user.has_group('hr_attendance.group_hr_attendance_user')
         env = env(su=True)
         scope_ids = env['hr.employee'].search(
@@ -241,6 +248,7 @@ class AttendanceDashboardController(http.Controller):
 
         return {
             'authorized': True,
+            'employee_model': employee_model,
             'work_entry_error_count': len(work_entry_error_ids),
             'work_entry_error_ids': work_entry_error_ids,
             'rule_error_count': len(rule_error_ids),
@@ -296,4 +304,5 @@ class AttendanceDashboardController(http.Controller):
         # qu'un responsable des présences n'a pas à pouvoir lire lui-même.
         result = analysis.sudo().analyse(employee, analysis.parse_date(date_from), analysis.parse_date(date_to))
         result['authorized'] = True
+        result['employee_model'] = self._employee_model()
         return result

@@ -461,7 +461,7 @@ export class EmployeeAssiduity extends Component {
     onOpenEmployee() {
         this.actionService.doAction({
             type: "ir.actions.act_window",
-            res_model: "hr.employee",
+            res_model: this.d.employee_model,
             res_id: this.d.employee.id,
             views: [[false, "form"]],
             target: "current",

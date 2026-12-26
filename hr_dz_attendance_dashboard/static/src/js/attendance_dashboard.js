@@ -380,6 +380,11 @@ const DashboardMixin = (Base) =>
             loadDashboardStats(this.dashboard, day.toISODate());
         }
 
+        // La fiche employé complète est réservée aux RH : les autres ont la fiche publique.
+        resModel(model) {
+            return model === "hr.employee" ? this.dashboard.employee_model : model;
+        }
+
         // ── Drill-down au clic sur une carte KPI / alerte ────────────────
         onDashboardCardClick(key) {
             const conf = DRILL_DOWN[key];
@@ -392,7 +397,7 @@ const DashboardMixin = (Base) =>
             this.actionService.doAction({
                 type: "ir.actions.act_window",
                 name: dateScoped ? `${conf.name} — ${this.dashboard.date}` : conf.name,
-                res_model: conf.resModel,
+                res_model: this.resModel(conf.resModel),
                 domain: [["id", "in", ids]],
                 views: conf.views,
                 context: conf.context || {},
@@ -432,7 +437,7 @@ const DashboardMixin = (Base) =>
             this.actionService.doAction({
                 type: "ir.actions.act_window",
                 name: `${entry.calendar_name} — ${this.dashboard.date}`,
-                res_model: "hr.employee",
+                res_model: this.resModel("hr.employee"),
                 domain: [["id", "in", entry.employee_ids]],
                 views: [[false, "list"], [false, "form"]],
                 target: "current",

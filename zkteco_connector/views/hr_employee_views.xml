@@ -11,6 +11,7 @@
             <xpath expr="//div[@name='button_box']/*[1]" position="before">
                 <button name="action_zkteco_enroll"
                         type="object"
+                        groups="base.group_system"
                         class="oe_stat_button"
                         icon="fa-id-card"
                         invisible="not zkteco_pin">
@@ -45,6 +46,7 @@
                     <div invisible="not zkteco_pin" class="d-flex flex-wrap gap-2 mt-3">
                         <button name="action_zkteco_enroll"
                                 type="object"
+                                groups="base.group_system"
                                 class="btn btn-primary btn-sm">
                             <i class="fa fa-id-card me-1"/> Enrôler
                         </button>
@@ -55,6 +57,7 @@
                         </button>
                         <button name="action_zkteco_enroll_face"
                                 type="object"
+                                groups="base.group_system"
                                 class="btn btn-primary btn-sm">
                             <i class="fa fa-camera me-1"/> Enrôler visage
                         </button>

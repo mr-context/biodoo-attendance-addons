@@ -136,6 +136,38 @@ class TestDroitsProfils(TransactionCase):
         self.assertIn('name="attphoto_ids"', arch)
         self.assertEqual(attendance.with_user(user).attphoto_count, 1)
 
+    def test_enroler_montre_seulement_a_qui_peut_enroler(self):
+        """Un RH voyait « Enrôler » et recevait un refus d'accès en cliquant."""
+        wizards = {'action_zkteco_enroll': 'zkteco.enroll.wizard',
+                   'action_zkteco_enroll_face': 'zkteco.enroll.face.wizard'}
+        for groups in (('hr.group_hr_user',), ('hr.group_hr_user', 'zkteco_connector.group_zkteco_manager'),
+                       ('hr.group_hr_user', 'base.group_system')):
+            user = self._user(*groups)
+            arch = etree.fromstring(
+                self.env['hr.employee'].with_user(user).get_views([(False, 'form')])['views']['form']['arch'])
+            for action, wizard in wizards.items():
+                with self.subTest(groupes=groups, bouton=action):
+                    self.assertEqual(bool(arch.xpath("//button[@name='%s']" % action)),
+                                     self.env[wizard].with_user(user).has_access('create'))
+
+    def test_responsable_des_presences_lit_les_pauses_de_ses_salaries(self):
+        """« Pauses non conformes » du bandeau répondait « Erreur d'accès »."""
+        user = self._user('hr_attendance.group_hr_attendance_officer')
+        attendance = self._presence_d_un_salarie_gere(user)
+        other = self.env['hr.employee'].create({'name': "Salarié d'un autre responsable"})
+        Break = self.env['zkteco.attendance.break']
+        mine = Break.search([('attendance_id', '=', attendance.id)])
+        theirs = Break.create({'employee_id': other.id, 'source': 'manual',
+                               'break_start': '2026-10-05 12:00:00', 'break_end': '2026-10-05 12:30:00'})
+        for kind in ('list', 'form'):
+            self._open('zkteco.attendance.break', kind, user, mine)
+        self.assertEqual(Break.with_user(user).search([('id', 'in', (mine + theirs).ids)]), mine)
+        self.assertFalse(Break.with_user(user).has_access('write'))
+        for groups in (('hr_attendance.group_hr_attendance_user',),
+                       ('hr_attendance.group_hr_attendance_officer', 'zkteco_connector.group_zkteco_user')):
+            wide = self._user(*groups)
+            self.assertEqual(len(Break.with_user(wide).search([('id', 'in', (mine + theirs).ids)])), 2, groups)
+
     def test_fiche_employe_avec_pointeuse_d_une_autre_societe(self):
         """Une pointeuse approuvée dans une autre société bloquait la fiche employé
         (« Erreur d'accès ») pour tout RH limité à sa société."""
