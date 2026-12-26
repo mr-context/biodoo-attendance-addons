@@ -5,12 +5,27 @@
         <xpath expr="//table[@t-ref='table']" position="before">
             <t t-call="hr_dz_attendance_dashboard.DashboardBanner"/>
         </xpath>
+        <xpath expr="//AttendanceActionHelper" position="replace">
+            <t t-call="hr_dz_attendance_dashboard.EmptyHelp"/>
+        </xpath>
     </t>
 
     <t t-name="hr_dz_attendance_dashboard.AttendanceKanbanRenderer" t-inherit="web.KanbanRenderer" t-inherit-mode="primary">
         <xpath expr="//div[hasclass('o_kanban_renderer')]" position="before">
             <t t-call="hr_dz_attendance_dashboard.DashboardBanner"/>
+            <!-- Avant la zone des cartes : vide, elle occupe toute la hauteur. -->
+            <t t-if="showNoContentHelper" t-call="hr_dz_attendance_dashboard.EmptyHelp"/>
         </xpath>
+        <xpath expr="//ActionHelper" position="replace"/>
+    </t>
+
+    <!-- Dans le flux de la page, donc jamais par-dessus le bandeau. -->
+    <t t-name="hr_dz_attendance_dashboard.EmptyHelp">
+        <div class="o_biodoo_empty" role="status">
+            <i t-attf-class="fa {{emptyHelp.icon}}" aria-hidden="true"/>
+            <p class="o_biodoo_empty_title" t-esc="emptyHelp.title"/>
+            <p t-esc="emptyHelp.text"/>
+        </div>
     </t>
 
     <t t-name="hr_dz_attendance_dashboard.DashboardBanner">

@@ -149,7 +149,9 @@ class AttendanceDashboardController(http.Controller):
                 'name': dev.display_name,
                 'serial_number': dev.serial_number,
                 'is_online': dev.is_online,
-                'last_seen': dev.last_seen.isoformat() if dev.last_seen else None,
+                # « Z » : sans lui, le navigateur lit cette heure universelle comme
+                # une heure locale (« il y a 1 h » en trop, toute l'année, en Algérie).
+                'last_seen': dev.last_seen.isoformat() + 'Z' if dev.last_seen else None,
                 'user_count': dev.user_count,
             } for dev in devices]
 
@@ -213,6 +215,16 @@ class AttendanceDashboardController(http.Controller):
             ('contract_date_end', '<=', cdd_alert_date),
         ])
 
+        # Quoi dire sous le bandeau quand la vue est vide (static/src/xml).
+        if Attendance.search_count([in_scope, ('employee_id.company_id', '=', company.id)], limit=1):
+            empty_hint = 'no_match'
+        elif 'zkteco.device' in env.registry.models and not env['zkteco.device'].search_count([
+                ('company_id', '=', company.id), ('device_kind', '=', 'ta'),
+                ('state', 'in', ('approved', 'offline'))], limit=1):
+            empty_hint = 'approve_device'
+        else:
+            empty_hint = 'first_punch'
+
         # Erreurs à corriger (jamais cachées dans le journal seul).
         Employee = env['hr.employee']
         work_entry_error_ids = (Employee.search([
@@ -252,6 +264,7 @@ class AttendanceDashboardController(http.Controller):
             'trial_alert_ids': trial_alerts.ids,
             'cdd_alert_ids': cdd_alerts.ids,
             'calendar_breakdown': calendar_breakdown,
+            'empty_hint': empty_hint,
             'device_status': device_status,
             'device_online_count': sum(1 for dvc in device_status if dvc['is_online']),
         }

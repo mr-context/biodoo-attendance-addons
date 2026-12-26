@@ -433,3 +433,37 @@ $biodoo-gray-900: #111827;
         }
     }
 }
+
+// ── Vue vide : la phrase sous le bandeau ───────────────────────────────────
+.o_biodoo_empty {
+    padding: 32px 16px;
+    text-align: center;
+    color: var(--bs-secondary-color, #{$biodoo-gray-500});
+
+    .fa {
+        font-size: 2rem;
+        margin-bottom: 12px;
+    }
+
+    p {
+        margin: 0;
+    }
+
+    .o_biodoo_empty_title {
+        margin-bottom: 4px;
+        font-size: 1.1rem;
+        font-weight: 600;
+        color: var(--bs-body-color, #{$biodoo-gray-900});
+    }
+}
+
+// ── Colonne Employé : un nom plus long que la colonne passe à la ligne ──────
+.o_list_renderer .o_field_biodoo_employee_name .o_many2one {
+    min-width: 0;
+
+    .text-truncate {
+        // Odoo impose une seule ligne aux champs liés des listes (sélecteur à dix classes).
+        white-space: normal !important;
+        overflow-wrap: anywhere;
+    }
+}

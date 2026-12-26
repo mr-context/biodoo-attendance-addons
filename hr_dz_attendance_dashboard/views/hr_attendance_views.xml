@@ -9,6 +9,15 @@
             <xpath expr="//list" position="attributes">
                 <attribute name="js_class">biodoo_attendance_list_view</attribute>
             </xpath>
+            <!-- 1280 px : la place va au nom complet. Des deux colonnes d'heures
+                 supplémentaires, seule celle des heures validées reste affichée ;
+                 celle des heures effectuées s'ajoute par le bouton des colonnes. -->
+            <xpath expr="//field[@name='employee_id']" position="attributes">
+                <attribute name="widget">biodoo_employee_name</attribute>
+            </xpath>
+            <xpath expr="//field[@name='overtime_hours']" position="attributes">
+                <attribute name="optional">hide</attribute>
+            </xpath>
         </field>
     </record>
 
@@ -19,6 +28,8 @@
         <field name="arch" type="xml">
             <xpath expr="//kanban" position="attributes">
                 <attribute name="js_class">biodoo_attendance_kanban_view</attribute>
+                <!-- Pas de présences fictives derrière le tableau de bord. -->
+                <attribute name="sample">0</attribute>
             </xpath>
         </field>
     </record>

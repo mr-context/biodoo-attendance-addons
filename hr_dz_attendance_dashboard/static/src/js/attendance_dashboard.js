@@ -8,6 +8,7 @@ import { listView } from "@web/views/list/list_view";
 import { kanbanView } from "@web/views/kanban/kanban_view";
 import { KanbanRenderer } from "@web/views/kanban/kanban_renderer";
 import { AttendanceListRenderer } from "@hr_attendance/views/attendance_list_view";
+import "@hr/views/fields/many2one_avatar_employee_field/many2one_avatar_employee_field";
 
 // =============================================================================
 // Préférence utilisateur (repli/dépli), en localStorage — propre à ce
@@ -100,6 +101,7 @@ function initDashboardState() {
         trial_alert_ids: [],
         cdd_alert_ids: [],
 
+        empty_hint: "no_match",
         device_status: [],
         device_online_count: 0,
         calendar_breakdown: [],
@@ -112,6 +114,30 @@ async function loadDashboardStats(state, dateStr) {
     });
     Object.assign(state, result, { loaded: true });
 }
+
+// =============================================================================
+// Vue vide : une phrase biodoo sous le bandeau, à la place de l'aide d'Odoo
+// (kiosque, « Charger les données démo ») qui s'affichait par-dessus. Le serveur
+// dit dans quel cas on est (`empty_hint`, voir controllers/dashboard.py).
+// =============================================================================
+
+const EMPTY_HELP = {
+    approve_device: {
+        icon: "fa-hdd-o",
+        title: "Approuvez une pointeuse pour recevoir les premiers pointages",
+        text: "Menu Pointeuses, puis « Pointeuses à approuver ».",
+    },
+    first_punch: {
+        icon: "fa-clock-o",
+        title: "Aucun pointage reçu pour l'instant",
+        text: "Les présences apparaîtront ici dès le premier pointage.",
+    },
+    no_match: {
+        icon: "fa-search",
+        title: "Aucune présence à afficher",
+        text: "Modifiez ou retirez les filtres de la recherche.",
+    },
+};
 
 // =============================================================================
 // Config des cartes KPI — une seule source de vérité pour le template
@@ -333,6 +359,10 @@ const DashboardMixin = (Base) =>
             );
         }
 
+        get emptyHelp() {
+            return EMPTY_HELP[this.dashboard.empty_hint] || EMPTY_HELP.no_match;
+        }
+
         onDashboardDateChange(ev) {
             loadDashboardStats(this.dashboard, ev.target.value);
         }
@@ -451,11 +481,29 @@ const DashboardMixin = (Base) =>
     };
 
 // =============================================================================
+// Colonne Employé : le champ standard, avec la place d'un nom complet. Odoo ne
+// garantit que 80 px à cette colonne et la comprime avant les autres (« Amine Ha »
+// sur un écran de 1280 px). 190 px : le plus qu'un écran de 1280 px permette sans
+// défilement (dates en anglais comprises) ; un nom plus long passe à la ligne
+// (attendance_dashboard.scss).
+// =============================================================================
+
+registry.category("fields").add("biodoo_employee_name", {
+    ...registry.category("fields").get("many2one_avatar_employee"),
+    listViewWidth: [190],
+});
+
+// =============================================================================
 // Enregistrement des vues (list / kanban) surchargées
 // =============================================================================
 
 export class BiodooAttendanceListRenderer extends DashboardMixin(AttendanceListRenderer) {
     static template = "hr_dz_attendance_dashboard.AttendanceListRenderer";
+
+    /** Pas de lignes blanches entre l'en-tête et la phrase d'une liste vide. */
+    get getEmptyRowIds() {
+        return this.showNoContentHelper ? [] : super.getEmptyRowIds;
+    }
 }
 
 export const biodooAttendanceListView = {
