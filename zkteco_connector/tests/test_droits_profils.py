@@ -18,9 +18,6 @@ class TestDroitsProfils(TransactionCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        # PIN explicite : le PIN automatique (max des badges connus + 1) dépend
-        # des données de la base et pouvait tomber sur « 36 », réservé plus bas
-        # par test_rattachement_sans_bridge.
         cls.employee = cls.env['hr.employee'].create({'name': 'Salarié droits', 'zkteco_pin': '9036'})
         device = cls.env['zkteco.device'].create({'serial_number': 'DROITS0001'})
         cls.env['zkteco.device.user'].create({'device_id': device.id, 'pin': '1036', 'name_on_device': 'BADGE 1036'})
@@ -79,7 +76,9 @@ class TestDroitsProfils(TransactionCase):
     def test_rattachement_sans_bridge(self):
         """Bridge injoignable : le rattachement d'un badge s'enregistre, ses
         pointages sont importés, l'ordre à la pointeuse part en outbox (09/10)."""
-        emp = self.env['hr.employee'].create({'name': 'Badge 1036', 'zkteco_pin': '36'})
+        # Un PIN libre, différent de celui du badge (un contact de la base peut avoir n'importe lequel).
+        emp = self.env['hr.employee'].create({
+            'name': 'Badge 1036', 'zkteco_pin': self.env['hr.employee']._next_zkteco_pin()})
         du = self.env['zkteco.device.user'].search([('pin', '=', '1036')])
         du._do_map(emp)          # aucun service NATS dans les tests
         self.assertEqual(du.employee_id, emp)

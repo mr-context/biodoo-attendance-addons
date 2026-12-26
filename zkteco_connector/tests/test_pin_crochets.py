@@ -5,15 +5,18 @@ from unittest import mock
 from odoo.exceptions import UserError
 from odoo.tests import TransactionCase, tagged
 
+from ..models.hr_employee import HrEmployee
+
 
 @tagged('post_install', '-at_install')
 class TestPinCrochets(TransactionCase):
 
     def test_defaut_identique(self):
+        """Le connecteur seul n'a pas de plafond ; le contrôle d'accès installé en pose un."""
         Emp = self.env['hr.employee']
-        attendu = str(max(Emp._zkteco_pins_in_use()) + 1)
-        self.assertEqual(Emp._next_zkteco_pin(), attendu)
-        self.assertIsNone(Emp._zkteco_pin_upper_bound())
+        self.assertIsNone(HrEmployee._zkteco_pin_upper_bound(Emp))
+        with mock.patch.object(type(Emp), '_zkteco_pin_upper_bound', lambda s: None):
+            self.assertEqual(Emp._next_zkteco_pin(), str(max(Emp._zkteco_pins_in_use()) + 1))
 
     def test_pin_du_sas_compte(self):
         Emp = self.env['hr.employee']

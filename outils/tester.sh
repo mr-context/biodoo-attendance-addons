@@ -27,8 +27,13 @@ MODULES=$(cd "$ODOO" && ls -d biodoo_attendance/*/ biodoo_payroll_dz/*/ biodoo_c
   case "$m" in payroll|web_enterprise|web_map|ai|ai_fields) continue;; esac
   [ -d "$d/tests" ] && printf "/%s," "$m"; done)
 LOG=/tmp/biodoo_odoo_tests.log
+# Tous les dépôts présents : un module installé dans la base mais absent du chemin fait
+# échouer des écrans qui n'y sont pour rien (réglages, avec la salle de sport).
+ADDONS=addons
+for depot in biodoo_attendance biodoo_payroll_dz biodoo_controle_acces biodoo_salle_sport; do
+  [ -d "$ODOO/$depot" ] && ADDONS="$ADDONS,$depot"; done
 ( cd "$ODOO" && .venv/bin/python odoo-bin -c odoo.conf \
-    --addons-path=addons,biodoo_attendance,biodoo_payroll_dz,biodoo_controle_acces -d "$DB" --db-filter="^$DB\$" \
+    --addons-path="$ADDONS" -d "$DB" --db-filter="^$DB\$" \
     --http-port 8199 --gevent-port 8198 --max-cron-threads=0 \
     --test-tags "${MODULES%,}" --stop-after-init ) > "$LOG" 2>&1
 SUMMARY=$(grep -E "of [0-9]+ tests" "$LOG" | tail -1 | sed 's/.*INFO [^:]*: //')
