@@ -1,6 +1,6 @@
 {
     'name': 'Algérie - Prestations Travail',
-    'version': '19.0.1.2.1',
+    'version': '19.0.1.2.2',
     'category': 'Human Resources/Payroll',
     'summary': 'Génération automatique des prestations depuis les présences',
     'description': """

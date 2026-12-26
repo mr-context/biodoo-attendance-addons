@@ -96,3 +96,38 @@ class TestDroitsProfils(TransactionCase):
         user = self._user('hr.group_hr_user', 'zkteco_connector.group_zkteco_user')
         self._open('hr.employee', 'form', user, emp)
         self.assertTrue(emp.with_user(user).biometric_matrix_html, "le tableau s'affiche, sans erreur d'accès")
+
+    def _presence_d_un_salarie_gere(self, user):
+        """Une présence avec une pause et une photo, d'un salarié dont `user` est responsable."""
+        self.employee.attendance_manager_id = user
+        attendance = self.env['hr.attendance'].create({
+            'employee_id': self.employee.id, 'check_in': '2026-10-05 08:00:00', 'check_out': '2026-10-05 16:00:00'})
+        self.env['zkteco.attendance.break'].create({
+            'employee_id': self.employee.id, 'attendance_id': attendance.id, 'source': 'manual',
+            'break_start': '2026-10-05 12:00:00', 'break_end': '2026-10-05 12:30:00'})
+        self.env['zkteco.attphoto'].create({
+            'employee_pin': '9036', 'device_sn': 'DROITS0001', 'captured_at': '2026-10-05 08:00:00',
+            'file_name': 'photo.jpg', 'attendance_id': attendance.id})
+        self.env.invalidate_all()       # comme un nouvel appel du navigateur : rien en mémoire
+        return attendance
+
+    def test_responsable_des_presences_sans_droit_pointeuses(self):
+        """D15 : « Erreur d'accès » dès qu'il dépliait un mois ou ouvrait une présence."""
+        user = self._user('hr_attendance.group_hr_attendance_officer')
+        attendance = self._presence_d_un_salarie_gere(user)
+        for kind in ('list', 'form', 'kanban'):
+            with self.subTest(vue=kind):
+                self._open('hr.attendance', kind, user, attendance)
+        arch = self.env['hr.attendance'].with_user(user).get_views([(False, 'form')])['views']['form']['arch']
+        self.assertNotIn('Photos de vérification', arch, 'photos réservées au droit Pointeuses')
+        self.assertNotIn('string="Pauses"', arch, "pas de titre au-dessus d'une liste absente")
+
+    def test_consultation_pointeuses_voit_pauses_et_photos(self):
+        """Le droit Pointeuses garde ses deux listes sur la présence."""
+        user = self._user('hr_attendance.group_hr_attendance_officer', 'zkteco_connector.group_zkteco_user')
+        attendance = self._presence_d_un_salarie_gere(user)
+        self._open('hr.attendance', 'form', user, attendance)
+        arch = self.env['hr.attendance'].with_user(user).get_views([(False, 'form')])['views']['form']['arch']
+        self.assertIn('name="break_ids"', arch)
+        self.assertIn('name="attphoto_ids"', arch)
+        self.assertEqual(attendance.with_user(user).attphoto_count, 1)

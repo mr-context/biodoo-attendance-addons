@@ -97,8 +97,9 @@
                     </group>
                 </group>
 
+                <!-- Pauses et photos : au droit Pointeuses seulement, comme leurs champs. -->
                 <!-- Pauses : manuelles éditables (déduites des heures) -->
-                <group string="Pauses">
+                <group string="Pauses" groups="zkteco_connector.group_zkteco_user">
                     <div class="text-muted" colspan="2">
                         <i class="fa fa-info-circle me-1" title="Info"/>
                         Ajoutez ici une pause <b>oubliée</b> (non pointée) :
@@ -124,6 +125,7 @@
 
                 <!-- Verification photos -->
                 <group string="Photos de vérification"
+                       groups="zkteco_connector.group_zkteco_user"
                        invisible="not attphoto_ids">
                     <field name="attphoto_ids" nolabel="1">
                         <list create="false" delete="false">

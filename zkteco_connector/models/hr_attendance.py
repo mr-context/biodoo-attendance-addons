@@ -124,17 +124,23 @@ class HrAttendance(models.Model):
              "le moteur de résolution (et le cron) ne reconstruit plus cette "
              "présence : la correction humaine est protégée.",
     )
+    # Photos et pauses : réservées au groupe Pointeuses, qui seul lit ces modèles
+    # (docs/securite.md). Sans ces groups, un responsable des présences sans ce
+    # droit avait « Erreur d'accès » dès qu'il dépliait un mois de présences.
     attphoto_ids = fields.One2many(
         'zkteco.attphoto', 'attendance_id',
         string='Photos de vérification',
+        groups='zkteco_connector.group_zkteco_user',
     )
     attphoto_count = fields.Integer(
         compute='_compute_attphoto_count',
         string='Nb photos',
+        groups='zkteco_connector.group_zkteco_user',
     )
     break_ids = fields.One2many(
         'zkteco.attendance.break', 'attendance_id',
         string='Pauses',
+        groups='zkteco_connector.group_zkteco_user',
         help="Pauses rattachées à cette présence. Les pauses saisies à la main "
              "(non pointées) sont déduites des heures travaillées.",
     )

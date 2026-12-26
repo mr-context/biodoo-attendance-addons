@@ -1,2 +1,3 @@
 from . import test_work_entry_engine
 from . import test_recovery
+from . import test_droits
