@@ -191,4 +191,5 @@ class AttendanceAbsenceReport(models.TransientModel):
             'res_id': self.id,
             'views': [[False, 'form']],
             'target': 'new',
+            'context': {'dialog_size': 'extra-large'},
         }

@@ -47,16 +47,16 @@
                               decoration-warning="status == 'anomaly'"
                               decoration-muted="status == 'holiday'"
                               decoration-success="status == 'present'">
-                            <field name="date"/>
-                            <field name="dayofweek_label"/>
-                            <field name="status" widget="badge"/>
-                            <field name="check_in" widget="datetime"/>
-                            <field name="check_out" widget="datetime"/>
-                            <field name="worked_hours" widget="float_time"/>
-                            <field name="scheduled_hours" widget="float_time"/>
-                            <field name="late_minutes"/>
-                            <field name="early_leave_minutes"/>
-                            <field name="anomaly_ids" widget="many2many_tags"
+                            <field name="date" width="70px"/>
+                            <field name="dayofweek_label" width="80px"/>
+                            <field name="status" widget="badge" width="85px"/>
+                            <field name="check_in" widget="datetime" width="110px"/>
+                            <field name="check_out" widget="datetime" width="110px"/>
+                            <field name="worked_hours" widget="float_time" string="Travaillé" width="80px"/>
+                            <field name="scheduled_hours" widget="float_time" string="Prévu" width="75px"/>
+                            <field name="late_minutes" width="105px"/>
+                            <field name="early_leave_minutes" width="125px"/>
+                            <field name="anomaly_ids" widget="many2many_tags" width="115px"
                                    options="{'color_field': 'color'}"/>
                             <field name="holiday_name" optional="hide"/>
                         </list>

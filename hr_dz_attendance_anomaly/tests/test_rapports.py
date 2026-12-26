@@ -70,6 +70,22 @@ class TestBoutonsDesRapports(HttpCase):
             await until(() => document.querySelector('.modal .o_data_row'), 'le résultat');
             same(buttons(), %s, 'après');
             same([document.querySelector('.modal .modal-title').textContent.trim()], [%r], 'titre');
+            await new Promise((resolve) => setTimeout(resolve, 400));
+            const textWidth = (th) => {
+                const copy = document.createElement('span');
+                copy.style.cssText = 'position:absolute;white-space:nowrap;font:' + getComputedStyle(th).font;
+                copy.textContent = th.textContent.trim();
+                document.body.append(copy);
+                const width = copy.offsetWidth;
+                copy.remove();
+                return width;
+            };
+            same([...document.querySelectorAll('.modal thead th')].filter((th) => th.textContent.trim()
+                && textWidth(th) > th.clientWidth - 8).map((th) => th.textContent.trim()), [], 'titres coupés (D25)');
+            same([...document.querySelectorAll('.modal .o_data_row td[name=employee_id]')].filter((td) =>
+                textWidth(td) > td.clientWidth - 8).map((td) => td.textContent.trim()), [], 'noms coupés');
+            const table = document.querySelector('.modal .o_list_renderer');
+            if (table.scrollWidth > table.clientWidth + 1) throw new Error('la liste défile en largeur');
             console.log('test successful');
         })().catch((e) => console.error(e.message));""" % (action, self.employee.id, before, after, title),
                         ready="!!(window.odoo && odoo.__WOWL_DEBUG__ && document.querySelector('.o_list_view'))",
@@ -78,7 +94,7 @@ class TestBoutonsDesRapports(HttpCase):
     def setUp(self):
         super().setUp()
         self.employee = self.env['hr.employee'].create({
-            'name': 'Rapport à l’écran', 'contract_date_start': '2026-01-01',
+            'name': 'Rachid Benabderrahmane', 'contract_date_start': '2026-01-01',
             'resource_calendar_id': self.env.company.resource_calendar_id.id})
 
     def test_tableau_des_absences(self):

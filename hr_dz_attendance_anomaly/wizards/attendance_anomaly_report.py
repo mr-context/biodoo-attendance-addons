@@ -190,6 +190,7 @@ class AttendanceAnomalyReport(models.TransientModel):
             'res_id': self.id,
             'views': [[False, 'form']],
             'target': 'new',
+            'context': {'dialog_size': 'extra-large'},
         }
 
     def action_open_attendances(self):

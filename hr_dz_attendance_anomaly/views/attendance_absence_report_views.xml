@@ -76,14 +76,14 @@
                         <list decoration-danger="absent_days > 0" default_order="absent_days desc">
                             <field name="employee_id"/>
                             <field name="department_id" optional="show"/>
-                            <field name="work_days"/>
-                            <field name="present_days"/>
-                            <field name="absent_days"/>
+                            <field name="work_days" width="110px"/>
+                            <field name="present_days" width="95px"/>
+                            <field name="absent_days" width="105px"/>
                             <field name="leave_days"/>
                             <field name="late_count"/>
                             <field name="late_minutes" optional="hide"/>
                             <field name="early_count" optional="hide"/>
-                            <field name="absence_rate" optional="show"/>
+                            <field name="absence_rate" string="Taux (%)" optional="show" width="90px"/>
                         </list>
                     </field>
                 </div>
