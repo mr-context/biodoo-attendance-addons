@@ -20,7 +20,8 @@ class ZktecoUserMappingWizard(models.TransientModel):
 
     # Choix de l'admin
     employee_id  = fields.Many2one('hr.employee', string='Lier à l\'employé')
-    new_emp_name = fields.Char(string='Nom (si création)', compute='_compute_new_emp_name')
+    # Proposé d'après la pointeuse, à corriger au besoin (« N.SAADI »).
+    new_emp_name = fields.Char(string='Nom complet', compute='_compute_new_emp_name', store=True, readonly=False)
 
     @api.depends('device_user_id')
     def _compute_new_emp_name(self):

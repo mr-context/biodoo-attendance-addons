@@ -9,7 +9,7 @@
                 <sheet>
 
                     <!-- Bannière identité device -->
-                    <div class="alert alert-secondary d-flex align-items-center gap-3 mb-4" role="status">
+                    <div class="alert alert-secondary d-flex align-items-center gap-3 mb-2" role="status">
                         <i class="fa fa-microchip fa-2x text-muted" title="Pointeuse"/>
                         <div>
                             <div class="fw-bold fs-5">
@@ -34,7 +34,7 @@
 
                     <!-- Suggestions par similarité -->
                     <group string="Suggestions automatiques">
-                        <div class="o_field_widget" invisible="not suggestion_line_ids">
+                        <div colspan="2" invisible="not suggestion_line_ids">
                             <field name="suggestion_line_ids" nolabel="1">
                                 <list string="Suggestions" decoration-success="score >= 80"
                                       decoration-warning="score >= 50 and score &lt; 80">
@@ -50,7 +50,7 @@
                                 </list>
                             </field>
                         </div>
-                        <div class="alert alert-warning small" role="status"
+                        <div colspan="2" class="alert alert-warning small" role="status"
                              invisible="suggestion_line_ids">
                             <i class="fa fa-exclamation-triangle me-1" title="Avertissement"/>
                             Aucune suggestion trouvée — le nom sur la pointeuse est trop différent
@@ -58,40 +58,32 @@
                         </div>
                     </group>
 
-                    <div class="o_horizontal_separator mt-3 mb-3"/>
-
                     <!-- Choix manuel -->
                     <group string="Lier à un employé existant">
                         <field name="employee_id"
                                string="Employé Odoo"
                                placeholder="Rechercher parmi les employés..."
                                options="{'no_create': True}"/>
-                        <div class="alert alert-success small mt-2" role="status"
-                             invisible="not employee_id">
-                            <i class="fa fa-check me-1" title="OK"/>
-                            Cliquez <strong>Lier à cet employé</strong> pour confirmer le rattachement.
-                            <br/>
-                            Les <field name="pending_count" readonly="1" nolabel="1"
-                                       class="fw-bold"/> pointage(s) en attente seront
-                            automatiquement importés.
-                        </div>
                     </group>
-
-                    <div class="o_horizontal_separator mt-3 mb-3"/>
+                    <div class="alert alert-success small" role="status" invisible="not employee_id">
+                        <i class="fa fa-check me-1" title="OK"/>
+                        Cliquez <strong>Lier à cet employé</strong> pour confirmer le rattachement.
+                        <span invisible="pending_count == 0">
+                            Pointages en attente qui seront importés :
+                            <field name="pending_count" readonly="1" class="fw-bold"/>.
+                        </span>
+                    </div>
 
                     <!-- Création nouvel employé -->
                     <group string="Ou créer un nouvel employé">
                         <field name="new_emp_name"
-                               string="Nom complet"
                                placeholder="Nom tel qu'il apparaîtra dans Odoo"/>
-                        <div class="text-muted small">
-                            <i class="fa fa-info-circle me-1"/>
-                            Si le PIN
-                            <field name="pin" readonly="1" nolabel="1" class="fw-bold"/>
-                            existe déjà sur une autre pointeuse, l'employé existant sera
-                            utilisé sans créer de doublon.
-                        </div>
                     </group>
+                    <div class="text-muted small o_biodoo_pin_note">
+                        <i class="fa fa-info-circle me-1" title="Information"/>
+                        Si le PIN <field name="pin" readonly="1" class="fw-bold"/> existe déjà sur une
+                        autre pointeuse, l'employé existant sera utilisé sans créer de doublon.
+                    </div>
 
                 </sheet>
 
