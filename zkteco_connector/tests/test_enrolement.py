@@ -174,3 +174,24 @@ class TestFichePointeuses(HttpCase):
         })().catch((e) => console.error(e.message));""",
                         ready="!!document.querySelector('.o_form_view .o_notebook')", login='admin', timeout=60)
         self.assertFalse(employee.zkteco_authorized_device_ids)
+
+    def test_assistant_affiche_nom_et_numero(self):
+        """D12 : le bandeau de l'assistant ne montrait que « PIN : »."""
+        employee = self.env['hr.employee'].create({'name': 'Samia Kaci', 'zkteco_pin': '9103'})
+        self.browser_js('/odoo/employees/%d' % employee.id, """(async () => {
+            const until = async (find, what) => {
+                for (const t0 = Date.now(); Date.now() - t0 < 15000;) {
+                    const found = find();
+                    if (found) return found;
+                    await new Promise((resolve) => setTimeout(resolve, 100));
+                }
+                throw new Error('introuvable : ' + what);
+            };
+            (await until(() => document.querySelector('.o_notebook .nav-link[name=zkteco]'), 'onglet ZKTeco')).click();
+            (await until(() => document.querySelector('.tab-pane.active button[name=action_zkteco_enroll]'), 'Enrôler')).click();
+            const banner = await until(() => document.querySelector('.modal .o_form_view .alert-info'), "l'assistant");
+            const text = banner.textContent.replace(/\\s+/g, ' ').trim();
+            if (!text.includes('Samia Kaci') || !text.includes('9103')) throw new Error('bandeau : ' + text);
+            console.log('test successful');
+        })().catch((e) => console.error(e.message));""",
+                        ready="!!document.querySelector('.o_form_view .o_notebook')", login='admin', timeout=60)
