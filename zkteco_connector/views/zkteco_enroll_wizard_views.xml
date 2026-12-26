@@ -36,11 +36,16 @@
                     </group>
 
                     <!-- Device selection -->
-                    <group string="Pointeuses cibles">
-                        <field name="all_devices"/>
+                    <group string="Pointeuse">
+                        <field name="device_id"
+                               invisible="enroll_type != 'fp'"
+                               required="enroll_type == 'fp'"
+                               placeholder="Où l'employé pose-t-il le doigt ?"
+                               options="{'no_create': True, 'no_open': True}"/>
+                        <field name="all_devices" invisible="enroll_type == 'fp'"/>
                         <field name="device_ids"
                                widget="many2many_tags"
-                               invisible="all_devices"
+                               invisible="all_devices or enroll_type == 'fp'"
                                options="{'no_create': True}"/>
                     </group>
                 </group>
@@ -59,6 +64,13 @@
                     <i class="fa fa-info-circle me-1"/>
                     La pointeuse affichera une invite sur son écran.
                     L'employé doit être physiquement devant l'appareil.
+                    <div invisible="not copy_names" class="mt-1">
+                        Odoo copiera ensuite l'empreinte sur : <field name="copy_names" class="fw-bold"/>.
+                    </div>
+                    <div invisible="not finger_names" class="mt-1">
+                        Le doigt sera à reposer, le lecteur étant différent, sur :
+                        <field name="finger_names" class="fw-bold"/>.
+                    </div>
                 </div>
 
                 <footer>

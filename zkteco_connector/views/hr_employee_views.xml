@@ -17,7 +17,8 @@
                     <div class="o_stat_info">
                         <span class="o_stat_text">ZKTeco</span>
                         <span class="o_stat_text text-success" invisible="zkteco_enrollment != 'enrolled'">Enrôlé</span>
-                        <span class="o_stat_text text-muted" invisible="zkteco_enrollment == 'enrolled'">Non enrôlé</span>
+                        <span class="o_stat_text text-warning" invisible="zkteco_enrollment != 'partial'">À compléter</span>
+                        <span class="o_stat_text text-muted" invisible="zkteco_enrollment in ('enrolled', 'partial')">Non enrôlé</span>
                     </div>
                 </button>
             </xpath>
@@ -35,7 +36,7 @@
                                    help="Niveau de droit appliqué sur toutes les pointeuses autorisées."/>
                             <field name="zkteco_enrollment" string="Statut" widget="badge"
                                    decoration-success="zkteco_enrollment == 'enrolled'"
-                                   decoration-warning="zkteco_enrollment == 'registered'"/>
+                                   decoration-warning="zkteco_enrollment in ('registered', 'partial')"/>
                             <field name="zkteco_last_seen" readonly="1" string="Dernier pointage ZKTeco"/>
                         </group>
                     </group>
@@ -110,9 +111,10 @@
                                         <field name="display_name" string="Appareil"/>
                                         <field name="serial_number" string="N° Série" optional="show"/>
                                         <field name="is_online" string="En ligne" widget="boolean"/>
-                                        <field name="state" string="État" widget="badge"
-                                               decoration-success="state=='approved'"
-                                               decoration-muted="state=='offline'"/>
+                                        <field name="employee_enrollment" widget="badge"
+                                               decoration-success="employee_enrollment == 'enrolled'"
+                                               decoration-info="employee_enrollment in ('pending', 'copy')"
+                                               decoration-warning="employee_enrollment == 'finger'"/>
                                         <button name="action_remove_from_authorized" type="object"
                                                 icon="fa-times"
                                                 string="Retirer"
@@ -124,6 +126,13 @@
                                    invisible="zkteco_authorized_device_ids or zkteco_unlisted_devices">
                                     Aucune pointeuse autorisée : l'employé ne peut pointer sur aucune pointeuse.
                                 </p>
+                                <div class="alert alert-warning small mt-2 mb-0" role="status"
+                                     invisible="not zkteco_finger_devices">
+                                    <i class="fa fa-hand-pointer-o me-1" title="Doigt à reposer"/>
+                                    L'employé doit reposer le doigt sur :
+                                    <field name="zkteco_finger_devices" class="fw-bold"/>.
+                                    L'empreinte prise ailleurs n'y est pas lisible, ou n'a pas été gardée.
+                                </div>
                                 <p class="text-warning small mt-1 mb-0" invisible="not zkteco_unlisted_devices">
                                     Déjà enregistré, sans autorisation, sur :
                                     <field name="zkteco_unlisted_devices" class="fw-bold"/>.

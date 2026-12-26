@@ -396,6 +396,7 @@ class ZktecoTaHandler(models.AbstractModel):
         self.env['bus.bus']._sendone('zkteco_enroll', 'zkteco_enroll_result', {
             'serial_number': sn,
             'pin':           pin,
+            'bio_type':      1 if verb == 'ENROLL_FP' else 0,
             'valid':         False,
             'reason':        detail or 'échec',
         })
@@ -412,6 +413,7 @@ class ZktecoTaHandler(models.AbstractModel):
         self.env['bus.bus']._sendone('zkteco_enroll', 'zkteco_enroll_result', {
             'serial_number': sn,
             'pin':           pin,
+            'bio_type':      1 if verb == 'ENROLL_FP' else 0,
             'valid':         False,
             'reason':        _enroll_rc_label(return_code),
         })
@@ -464,10 +466,16 @@ class ZktecoTaHandler(models.AbstractModel):
             label = {0: 'Paume gauche', 1: 'Paume droite'}.get(finger_id, 'Paume')
         else:
             label = 'Visage'
-        employee = self.env['zkteco.device.user'].sudo().search([
+        user = self.env['zkteco.device.user'].sudo().search([
             ('device_id.serial_number', '=', sn),
             ('pin', '=', pin),
-        ], limit=1).employee_id
+        ], limit=1)
+        employee = user.employee_id
+        copied = refinger = user.device_id.browse()
+        if bio_type == 1 and valid and employee and user.finger_requested == finger_id:
+            user.finger_requested = -1
+            copied, refinger = employee._zkteco_copy_finger(user.biodata_ids.filtered(
+                lambda b: b.bio_type == '1' and b.finger_id == finger_id))
         self.env['bus.bus']._sendone('zkteco_enroll', 'zkteco_enroll_result', {
             'serial_number': sn,
             'pin':           pin,
@@ -476,4 +484,6 @@ class ZktecoTaHandler(models.AbstractModel):
             'valid':         bool(valid),
             'finger_label':  label,
             'employee_name': employee.name or '',
+            'copied':        copied.mapped('display_name'),
+            'refinger':      refinger.mapped('display_name'),
         })

@@ -24,6 +24,7 @@ export class FingerprintEnrollDialog extends Component {
         fingerLabel: { type: String, optional: true },
         employeeName: { type: String, optional: true },
         deviceNames: { type: Array, optional: true },
+        serialNumber: { type: String, optional: true },
         timeout: { type: Number, optional: true },
     };
 
@@ -34,6 +35,8 @@ export class FingerprintEnrollDialog extends Component {
             status: "waiting", // waiting | success | failed | timeout
             message: "",
             elapsed: 0,
+            copied: "",
+            refinger: "",
         });
 
         this._fid = this.props.fid === undefined ? null : parseInt(this.props.fid, 10);
@@ -67,12 +70,16 @@ export class FingerprintEnrollDialog extends Component {
         if (String(p.pin) !== String(this.props.pin)) {
             return false;
         }
+        // Une autre pointeuse confirme la copie : ce n'est pas le doigt qu'on attend.
+        if (this.props.serialNumber && p.serial_number !== this.props.serialNumber) {
+            return false;
+        }
         const ptype = parseInt(p.bio_type ?? 0, 10);
         if (this._bioType && ptype !== this._bioType) {
             return false;
         }
         // Pour une empreinte, on attend le bon doigt.
-        if (this._fid !== null && ptype === 1 && parseInt(p.finger_id ?? -1, 10) !== this._fid) {
+        if (this._fid !== null && p.finger_id !== undefined && parseInt(p.finger_id, 10) !== this._fid) {
             return false;
         }
         return true;
@@ -84,10 +91,12 @@ export class FingerprintEnrollDialog extends Component {
         }
         if (payload.valid) {
             this.state.status = "success";
-            this.state.message = payload.finger_label || this.props.fingerLabel || "";
+            this.state.message = this.props.fingerLabel || payload.finger_label || "";
+            this.state.copied = (payload.copied || []).join(", ");
+            this.state.refinger = (payload.refinger || []).join(", ");
         } else {
             this.state.status = "failed";
-            this.state.message = _t("Template rejeté par la pointeuse. Réessayez l'enrôlement.");
+            this.state.message = payload.reason || _t("Empreinte refusée par la pointeuse. Réessayez l'enrôlement.");
         }
         this._cleanup();
     }

@@ -45,7 +45,7 @@ class TestEnrolement(TransactionCase):
     # ── D10 : enrôler autorise ───────────────────────────────────────
 
     def test_enroler_autorise_la_pointeuse(self):
-        self._wizard(enroll_type='fp', all_devices=False, device_ids=[(6, 0, self.a.ids)]).action_confirm()
+        self._wizard(enroll_type='fp', device_id=self.a.id).action_confirm()
         self.assertEqual(self.employee.zkteco_authorized_device_ids, self.a)
         verbs = [(name, cmd.split()[0]) for name, cmd in self.sent]
         self.assertEqual(verbs, [('A', 'ENROLL_USER'), ('A', 'ENROLL_FP')], 'rien envoyé deux fois')

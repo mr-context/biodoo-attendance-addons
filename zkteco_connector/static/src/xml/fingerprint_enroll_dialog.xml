@@ -51,7 +51,15 @@
                     <t t-elif="state.status === 'success'">
                         <h4 class="text-success mb-1">Enrôlement réussi ✅</h4>
                         <p class="text-muted mb-0" t-if="fingerName">
-                            Empreinte <b><t t-esc="fingerName"/></b> enregistrée.
+                            Empreinte <b><t t-esc="fingerName"/></b> enregistrée
+                            sur <b><t t-esc="devicesLabel"/></b>.
+                        </p>
+                        <p class="text-muted mt-2 mb-0" t-if="state.copied">
+                            Copie envoyée à <b><t t-esc="state.copied"/></b>.
+                        </p>
+                        <p class="text-warning mt-2 mb-0" t-if="state.refinger">
+                            Le doigt est à reposer sur <b><t t-esc="state.refinger"/></b> :
+                            le lecteur est différent.
                         </p>
                     </t>
 
@@ -63,7 +71,7 @@
                     <t t-else="">
                         <h4 class="text-warning mb-1">Pas de réponse de la pointeuse</h4>
                         <p class="text-muted mb-0">
-                            Aucun template reçu après <t t-esc="_timeoutSec"/>s.
+                            Aucune empreinte reçue après <t t-esc="_timeoutSec"/>s.
                             Vérifiez que la pointeuse est en ligne, puis réessayez.
                         </p>
                     </t>

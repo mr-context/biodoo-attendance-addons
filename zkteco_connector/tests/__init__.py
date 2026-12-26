@@ -13,3 +13,4 @@ from . import test_fiche_publique
 from . import test_vocabulaire
 from . import test_enrolement
 from . import test_rattachement
+from . import test_empreinte_copiee

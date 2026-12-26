@@ -29,6 +29,11 @@ class ZktecoDeviceUser(models.Model):
 
     employee_id = fields.Many2one('hr.employee', string='Employé Odoo', index=True)
 
+    # Doigt qu'un enrôlement vient de demander sur cette pointeuse (−1 : aucun). Quand
+    # l'empreinte arrive, elle est copiée vers les autres pointeuses autorisées — une
+    # fois : celle que ces pointeuses renvoient pour confirmer ne repart pas.
+    finger_requested = fields.Integer(string='Doigt demandé', default=-1, readonly=True, copy=False)
+
     # Les templates et photos biométriques restent réservés à l'administrateur
     # système (données sensibles) ; les profils Pointeuses n'en voient que les
     # COMPTEURS, calculés avec les droits système. Sans cela, l'écran des

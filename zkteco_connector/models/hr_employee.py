@@ -2,6 +2,7 @@
 import base64
 import binascii
 import logging
+from datetime import timedelta
 
 import pytz
 
@@ -9,6 +10,10 @@ from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 
 _logger = logging.getLogger(__name__)
+
+# Une pointeuse qui accepte une empreinte la renvoie aussitôt (QUERY_BIODATA). Passé ce
+# délai, elle ne l'a pas gardée : il faut y poser le doigt.
+COPY_CONFIRM_DELAY = timedelta(minutes=10)
 
 
 class HrEmployee(models.Model):
@@ -101,14 +106,22 @@ class HrEmployee(models.Model):
         [
             ('none', 'Sur aucune pointeuse'),
             ('registered', 'Enregistré, sans biométrie'),
+            ('partial', 'Enrôlé, pas partout'),
             ('enrolled', 'Enrôlé'),
         ],
         string='Enrôlement',
         compute='_compute_zkteco_enrollment',
         compute_sudo=True,
         groups='hr.group_hr_user,base.group_system',
-        help="Ce que les pointeuses ont vraiment. « Enrôlé » : au moins une empreinte, "
-             "un visage ou une paume valide reçu d'une pointeuse.",
+        help="Ce que les pointeuses ont vraiment. « Enrôlé » : chaque pointeuse autorisée a "
+             "confirmé une empreinte, un visage ou une paume valide.",
+    )
+    zkteco_finger_devices = fields.Char(
+        string='Doigt à reposer sur',
+        compute='_compute_zkteco_enrollment',
+        compute_sudo=True,
+        groups='hr.group_hr_user,base.group_system',
+        help="Pointeuses autorisées sur lesquelles l'empreinte n'a pas pu être copiée.",
     )
     zkteco_unlisted_devices = fields.Char(
         string='Aussi enregistré sur',
@@ -150,12 +163,91 @@ class HrEmployee(models.Model):
     def _compute_zkteco_enrollment(self):
         for emp in self:
             users = emp._zkteco_present_users()
-            if users.biodata_ids.filtered('valid'):
-                emp.zkteco_enrollment = 'enrolled'
+            authorized = emp.zkteco_authorized_device_ids
+            status = emp._zkteco_enrollment_by_device(authorized | users.device_id)
+            if 'enrolled' in status.values():
+                complete = all(status[device] == 'enrolled' for device in authorized)
+                emp.zkteco_enrollment = 'enrolled' if complete else 'partial'
             else:
                 emp.zkteco_enrollment = 'registered' if users else 'none'
+            emp.zkteco_finger_devices = ', '.join(
+                device.display_name for device in authorized if status[device] == 'finger')
             emp.zkteco_unlisted_devices = ', '.join(
-                (users.device_id - emp.zkteco_authorized_device_ids).mapped('display_name'))
+                (users.device_id - authorized).mapped('display_name'))
+
+    def web_read(self, specification):
+        """La liste des pointeuses autorisées dit où en est CET employé : il faut lui
+        transmettre l'employé, que le navigateur ne connaît pas au premier chargement."""
+        devices = specification.get('zkteco_authorized_device_ids')
+        if devices and len(self) == 1:
+            context = dict(devices.get('context') or {}, employee_id=self.id)
+            specification = dict(specification, zkteco_authorized_device_ids=dict(devices, context=context))
+        return super().web_read(specification)
+
+    def _zkteco_valid_biodata(self):
+        """Les gabarits valides que les pointeuses ont renvoyés pour l'employé."""
+        return self._zkteco_present_users().biodata_ids.filtered('valid')
+
+    def _zkteco_enrollment_by_device(self, devices):
+        """Où en est l'employé sur chaque pointeuse : {pointeuse: état}.
+
+        enrolled  elle a confirmé une empreinte, un visage ou une paume valide
+        pending   une empreinte lui a été copiée, elle ne l'a pas encore confirmée
+        copy      une empreinte prise ailleurs lui conviendrait, elle n'a pas été copiée
+        finger    il faut y poser le doigt : autre lecteur, copie refusée ou pas gardée
+        none      aucune empreinte prise, nulle part"""
+        self.ensure_one()
+        valid = self._zkteco_valid_biodata()
+        fingers = valid.filtered(lambda b: b.bio_type == '1')
+        status = {}
+        for device in devices:
+            if device in valid.device_user_id.device_id:
+                status[device] = 'enrolled'
+            elif not fingers:
+                status[device] = 'none'
+            elif not any(b._zkteco_copy_command(self.zkteco_pin, device) for b in fingers):
+                status[device] = 'finger'
+            else:
+                status[device] = self._zkteco_copy_status(device)
+        return status
+
+    def _zkteco_copy_status(self, device):
+        """État de la dernière empreinte copiée vers la pointeuse, d'après son journal."""
+        log = self.env['zkteco.device.cmd.log'].sudo().search([
+            ('device_id', '=', device.id),
+            ('cmd', '=like', f'SYNC_BIODATA PIN={self.zkteco_pin} TYPE=1 %')], limit=1)
+        if not log or log.state == 'expired':
+            return 'copy'
+        kept_nothing = (log.state == 'ok' and log.result_at
+                        and log.result_at < fields.Datetime.now() - COPY_CONFIRM_DELAY)
+        return 'finger' if log.state == 'error' or kept_nothing else 'pending'
+
+    def _zkteco_copy_targets(self, source):
+        """Les autres pointeuses autorisées, une fois le doigt posé sur `source` :
+        (celles qui acceptent la copie, celles où il faudra le reposer)."""
+        self.ensure_one()
+        others = (self.sudo().zkteco_authorized_device_ids - source).filtered(
+            lambda device: device.device_kind == 'ta' and device.state in ('approved', 'offline'))
+        algo = source._get_bio_algo_version(1)
+        copied = others.filtered(lambda device: algo and device._get_bio_algo_version(1) == algo)
+        return copied, others - copied
+
+    def _zkteco_copy_finger(self, biodata):
+        """Copie vers les autres pointeuses autorisées l'empreinte qu'un enrôlement vient
+        de donner. Chacune la renvoie ensuite : c'est elle qui confirme."""
+        self.ensure_one()
+        copied, refinger = self.env['zkteco.device'], self.env['zkteco.device']
+        others = sum(self._zkteco_copy_targets(biodata.device_user_id.device_id), self.env['zkteco.device'])
+        for device in others:
+            command = biodata._zkteco_copy_command(self.zkteco_pin, device)
+            if not command:
+                refinger |= device
+                continue
+            device._send_command(device._build_enroll_user_cmd(self), soft=True)
+            device._send_command(command, soft=True)
+            device._send_command(f'QUERY_BIODATA PIN={self.zkteco_pin}', soft=True)
+            copied |= device
+        return copied, refinger
 
     # ── Matrice biométrique (pointeuse × biométrie) ───────────────
 
@@ -458,39 +550,24 @@ class HrEmployee(models.Model):
             int(self.zkteco_privilege or 0), '', employee=self)
         _logger.info(f'[zkteco] auto-ENROLL_USER PIN={self.zkteco_pin} sur {device.serial_number}')
 
-        # 2. Chercher les données biométriques existantes de l'employé
+        # 2. Les données biométriques de l'employé que ce device n'a pas déjà : le
+        #    gabarit pris sur lui vaut mieux que celui d'une autre pointeuse.
         all_biodata = self.env['zkteco.device.biodata'].sudo().search([
             ('employee_id', '=', self.id),
         ])
+        own = all_biodata.filtered(lambda b: b.valid and b.device_user_id.device_id == device
+                                   and b.device_user_id.state != 'deleted')
+        held = {(b.bio_type, b.finger_id) for b in own}
+        all_biodata = all_biodata.filtered(lambda b: (b.bio_type, b.finger_id) not in held)
         biophoto = self.env['zkteco.device.biophoto'].sudo().search([
             ('employee_id', '=', self.id),
         ], limit=1)
 
         for bd in all_biodata:
             bio_type = int(bd.bio_type)
-            target_algo = device._get_bio_algo_version(bio_type)
-            # Certains devices uploadent le template sans MajorVer (=0). On retombe
-            # alors sur l'algo déclaré par le device SOURCE pour ce type biométrique
-            # (ex. empreinte FaceDepot = 10.0 même si le BIODATA remontait MajorVer=0).
-            source_algo = bd.major_ver
-            if not source_algo and bd.device_user_id.device_id:
-                source_algo = bd.device_user_id.device_id._get_bio_algo_version(bio_type)
-
-            # Vérifie la compatibilité algo (0 = inconnu → pas de garantie)
-            algo_compat = (source_algo > 0 and target_algo > 0 and source_algo == target_algo)
-
-            if algo_compat and bd.template:
-                tmpl = bd.template
-                tmpl_b64 = tmpl.decode() if isinstance(tmpl, bytes) else (tmpl or '')
-                if not tmpl_b64:
-                    continue
-                cmd = (
-                    f'SYNC_BIODATA PIN={self.zkteco_pin} TYPE={bio_type} '
-                    f'NO={bd.finger_id} INDEX=0 VALID=1 '
-                    f'MAJOR={source_algo} MINOR={bd.minor_ver} '
-                    f'FMT={bd.format_code} TMP={tmpl_b64}'
-                )
-                device._send_command(cmd, soft=soft)
+            copy_command = bd._zkteco_copy_command(self.zkteco_pin, device)
+            if copy_command:
+                device._send_command(copy_command, soft=soft)
                 _logger.info(
                     f'[zkteco] SYNC_BIODATA PIN={self.zkteco_pin} type={bio_type} '
                     f'no={bd.finger_id} sur {device.serial_number}'
@@ -521,7 +598,7 @@ class HrEmployee(models.Model):
                 _logger.info(
                     f'[zkteco] sync skip PIN={self.zkteco_pin} type={bio_type} '
                     f'no={bd.finger_id} sur {device.serial_number} '
-                    f'(algo incompatible source={source_algo} target={target_algo}, pas de biophoto)'
+                    f'(algo incompatible, pas de biophoto)'
                 )
 
         # 3. Demander au device de renvoyer ce qu'il a RÉELLEMENT gardé.
@@ -562,13 +639,18 @@ class HrEmployee(models.Model):
         }
 
     def action_zkteco_sync(self):
-        """Sync données — envoie DATA UPDATE USERINFO directement, sans wizard."""
+        """Sync données — renvoie la fiche aux pointeuses autorisées, avec les empreintes
+        et le visage qui leur manquent. Sans pointeuse autorisée : la fiche seule."""
         self.ensure_one()
         if not self.zkteco_pin:
             return
-        devices = self.zkteco_authorized_device_ids or self._zkteco_approved_devices()
+        devices = self.zkteco_authorized_device_ids
         for device in devices:
-            device._send_command(device._build_enroll_user_cmd(self))
+            self._sync_to_device(device)
+        if not devices:
+            devices = self._zkteco_approved_devices()
+            for device in devices:
+                device._send_command(device._build_enroll_user_cmd(self))
         return {
             'type': 'ir.actions.client',
             'tag': 'display_notification',

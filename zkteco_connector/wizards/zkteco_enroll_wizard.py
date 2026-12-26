@@ -55,6 +55,15 @@ class ZktecoEnrollWizard(models.TransientModel):
         default=True,
     )
 
+    # Empreinte : une seule pointeuse, celle où l'employé pose le doigt. Odoo copie
+    # ensuite l'empreinte vers les autres pointeuses autorisées (D11).
+    device_id = fields.Many2one(
+        'zkteco.device', string='Pointeuse', compute='_compute_device_id', store=True, readonly=False,
+        domain=[('state', 'in', ('approved', 'offline')), ('device_kind', '=', 'ta')],
+        help="Celle devant laquelle se trouve l'employé.")
+    copy_names = fields.Char(compute='_compute_copy_names')
+    finger_names = fields.Char(compute='_compute_copy_names')
+
     all_devices = fields.Boolean(string='Toutes les pointeuses approuvées', default=True)
     device_ids = fields.Many2many(
         'zkteco.device',
@@ -65,6 +74,23 @@ class ZktecoEnrollWizard(models.TransientModel):
     # Display
     employee_name = fields.Char(related='employee_id.name', readonly=True)
     employee_pin  = fields.Char(related='employee_id.zkteco_pin', readonly=True)
+
+    @api.depends('employee_id')
+    def _compute_device_id(self):
+        """Remplie d'avance s'il n'y a pas de choix : une seule autorisée, ou une seule approuvée."""
+        for wizard in self:
+            devices = self.env['zkteco.device'].search(wizard._fields['device_id'].domain)
+            authorized = devices & wizard.employee_id.zkteco_authorized_device_ids
+            wizard.device_id = next((d for d in (authorized, devices) if len(d) == 1), False)
+
+    @api.depends('employee_id', 'device_id')
+    def _compute_copy_names(self):
+        for wizard in self:
+            copied = refinger = self.env['zkteco.device']
+            if wizard.device_id and wizard.employee_id:
+                copied, refinger = wizard.employee_id._zkteco_copy_targets(wizard.device_id._origin)
+            wizard.copy_names = ', '.join(copied.mapped('display_name'))
+            wizard.finger_names = ', '.join(refinger.mapped('display_name'))
 
     @api.onchange('all_devices')
     def _onchange_all_devices(self):
@@ -82,12 +108,15 @@ class ZktecoEnrollWizard(models.TransientModel):
                 "Renseignez-le dans l'onglet ZKTeco de la fiche employé avant l'enrôlement."
             )
 
-        devices = (
-            self.env['zkteco.device'].search(
+        if self.enroll_type == 'fp':
+            devices = self.device_id
+            if not devices:
+                raise UserError("Choisissez la pointeuse sur laquelle l'employé va poser le doigt.")
+        elif self.all_devices:
+            devices = self.env['zkteco.device'].search(
                 [('state', 'in', ('approved', 'offline')), ('device_kind', '=', 'ta')])
-            if self.all_devices
-            else self.device_ids
-        )
+        else:
+            devices = self.device_ids
         if not devices:
             raise UserError(
                 "Aucune pointeuse approuvée sélectionnée.\n"
@@ -125,6 +154,8 @@ class ZktecoEnrollWizard(models.TransientModel):
         # du template (poussé par zkteco.ta.handler sur le bus).
         if self.enroll_type == 'fp':
             fid = int(self.finger_index or DEFAULT_FINGER)
+            self.env['zkteco.device.user'].sudo().search([
+                ('device_id', '=', devices.id), ('pin', '=', pin)]).finger_requested = fid
             return {
                 'type': 'ir.actions.client',
                 'tag': 'zkteco_enroll_monitor',
@@ -134,6 +165,7 @@ class ZktecoEnrollWizard(models.TransientModel):
                     'bioType':      1,
                     'fingerLabel':  dict(FINGER_LABELS).get(fid, ''),
                     'employeeName': self.employee_id.name,
+                    'serialNumber': devices.serial_number,
                     'deviceNames':  devices.mapped('display_name'),
                 },
             }

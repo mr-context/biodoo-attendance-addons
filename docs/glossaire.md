@@ -19,6 +19,8 @@ termes interdits dans les vues, les menus et les textes affichés par le code.
 | Une journée valorisée pour la paie | **prestation** | work entry |
 | Le droit d'utiliser une pointeuse avec biodoo | **créneau de licence** | slot, emplacement, place |
 | Le gabarit biométrique (doigt, visage, paume) | **empreinte** (biométrique) | template, biodata |
+| L'employé que la pointeuse a confirmé connaître par une empreinte, un visage ou une paume | **enrôlé** — « pas partout » s'il manque une pointeuse autorisée | — |
+| L'empreinte prise ailleurs que la pointeuse ne peut pas lire | **doigt à reposer** | — |
 | Une demande d'un salarié (congé, sortie, mission, prêt) | **demande RH** | ticket |
 | Le relais entre pointeuses et Odoo | **bridge** (service « nats-bridge ») | — |
 | Le canal de messages entre le bridge et Odoo | **bus des pointeuses (NATS)** | — |

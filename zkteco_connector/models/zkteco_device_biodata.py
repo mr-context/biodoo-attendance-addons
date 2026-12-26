@@ -56,6 +56,24 @@ class ZktecoDeviceBiodata(models.Model):
             else:
                 r.finger_label = 'Visage'
 
+    def _zkteco_copy_command(self, pin, device):
+        """La commande qui copie ce gabarit sur `device`, ou None si son lecteur ne le
+        comprendrait pas (autre version d'algorithme, ou version inconnue)."""
+        self.ensure_one()
+        bio_type = int(self.bio_type)
+        # Certains devices uploadent le template sans MajorVer (=0). On retombe alors sur
+        # l'algo déclaré par le device SOURCE pour ce type biométrique (ex. empreinte
+        # FaceDepot = 10.0 même si le BIODATA remontait MajorVer=0).
+        algo = self.major_ver or self.device_user_id.device_id._get_bio_algo_version(bio_type)
+        if algo <= 0 or algo != device._get_bio_algo_version(bio_type):
+            return None
+        template = self.template
+        template = template.decode() if isinstance(template, bytes) else (template or '')
+        if not template:
+            return None
+        return (f'SYNC_BIODATA PIN={pin} TYPE={bio_type} NO={self.finger_id} INDEX=0 VALID=1 '
+                f'MAJOR={algo} MINOR={self.minor_ver} FMT={self.format_code} TMP={template}')
+
     def action_delete_from_device(self):
         """Supprime le template du device (via commande sémantique bridge) puis le record Odoo."""
         for r in self:

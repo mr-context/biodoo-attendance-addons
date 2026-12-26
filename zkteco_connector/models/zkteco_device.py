@@ -190,6 +190,17 @@ class ZktecoDevice(models.Model):
     max_face_count   = fields.Integer(string='Max visages',       readonly=True)
     max_attlog_count = fields.Integer(string='Max logs présence', readonly=True)
 
+    # Sur la fiche employé (contexte employee_id) : où en est CET employé ici.
+    employee_enrollment = fields.Selection([
+        ('enrolled', 'Enrôlé'),
+        ('pending', 'Copie envoyée'),
+        ('copy', 'À copier'),
+        ('finger', 'Doigt à reposer'),
+        ('none', 'Aucune empreinte'),
+    ], string='Enrôlement', compute='_compute_employee_enrollment',
+        help="« À copier » : « Sync données » y copie l'empreinte prise ailleurs. "
+             "« Doigt à reposer » : l'empreinte prise ailleurs n'y est pas lisible.")
+
     # ── Biometric algo versions ────────────────────────────────────
     multi_bio_version = fields.Char(
         string='Version algo bio', readonly=True,
@@ -657,7 +668,8 @@ class ZktecoDevice(models.Model):
         })
 
         def _defer(reason):
-            log.sudo().write({'state': 'pending_publish'})
+            # Entière : elle sera renvoyée telle quelle (une empreinte dépasse 512 caractères).
+            log.sudo().write({'state': 'pending_publish', 'cmd': cmd_str})
             _logger.warning("[zkteco] commande différée (outbox) — %s: %s sur %s",
                             reason, cmd_str[:80], self.serial_number)
 
@@ -710,7 +722,7 @@ class ZktecoDevice(models.Model):
                 {'cmd': log.cmd, 'client_cmd_uuid': log.cmd_uuid},
             )
             if ok:
-                log.write({'state': 'published', 'published_at': fields.Datetime.now()})
+                log.write({'state': 'published', 'published_at': fields.Datetime.now(), 'cmd': log.cmd[:512]})
                 sent += 1
             else:
                 break  # NATS retombé — on réessaiera au prochain bridge.online
@@ -761,6 +773,13 @@ class ZktecoDevice(models.Model):
             return False
         employee.write({'zkteco_authorized_device_ids': [(3, self.id)]})
         return False
+
+    @api.depends_context('employee_id')
+    def _compute_employee_enrollment(self):
+        employee = self.env['hr.employee'].sudo().browse(self.env.context.get('employee_id') or 0).exists()
+        status = employee._zkteco_enrollment_by_device(self.sudo()) if employee else {}
+        for device in self:
+            device.employee_enrollment = status.get(device.sudo(), False)
 
     def _get_bio_algo_version(self, bio_type: int) -> int:
         """Retourne la version d'algo pour un bio_type donné en lisant MultiBioVersion.
