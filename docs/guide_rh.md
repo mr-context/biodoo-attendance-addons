@@ -8,7 +8,9 @@ dans le menu **Présences**, sauf mention contraire.
 Présences → Contrôle des pointages → **À corriger**. Y arrivent seulement les
 pointages qui demandent une action :
 
-- **sortie manquante** (l'employé a oublié de pointer en partant) ;
+- **sortie oubliée** (l'employé n'a pas pointé en partant). Ce n'est jamais une
+  absence : il reste présent ce jour-là, et la journée est comptée selon la politique
+  de présence. Elle arrive ici dans l'heure qui suit la fin de sa journée ;
 - **entrée manquante** ;
 - **retard**, **départ anticipé**, **durée anormale** ;
 - **retenue à décider** (selon la politique de présence de l'employé).

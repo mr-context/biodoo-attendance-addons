@@ -3,7 +3,7 @@
     <data noupdate="0">
 
         <record id="anomaly_no_checkout" model="hr.attendance.anomaly.type">
-            <field name="name">Sortie manquante</field>
+            <field name="name">Sortie oubliée</field>
             <field name="code">no_checkout</field>
             <field name="sequence">1</field>
             <field name="color">1</field>

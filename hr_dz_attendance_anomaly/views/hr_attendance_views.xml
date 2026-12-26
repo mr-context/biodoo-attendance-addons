@@ -117,7 +117,7 @@
                         domain="[('anomaly_ids.code', '=', 'late')]"/>
                 <filter name="filter_early_leave" string="Départs anticipés"
                         domain="[('anomaly_ids.code', '=', 'early_leave')]"/>
-                <filter name="filter_no_checkout" string="Sortie manquante"
+                <filter name="filter_no_checkout" string="Sortie oubliée"
                         domain="[('anomaly_ids.code', '=', 'no_checkout')]"/>
                 <filter name="filter_long_duration" string="Durée excessive"
                         domain="[('anomaly_ids.code', '=', 'long_duration')]"/>

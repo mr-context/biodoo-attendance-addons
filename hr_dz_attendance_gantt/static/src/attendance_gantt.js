@@ -58,7 +58,7 @@ export class AttendanceGanttRenderer extends HrGanttRenderer {
         return [
             { colorIndex: 0, label: _t("Pointage complet") },
             { colorIndex: 10, label: _t("En cours aujourd'hui") },
-            { colorIndex: 1, label: _t("Anomalie : sortie manquante ou plus de 16 h") },
+            { colorIndex: 1, label: _t("Anomalie : sortie oubliée ou plus de 16 h") },
             { corner: "danger", label: _t("Sortie non pointée") },
         ];
     }

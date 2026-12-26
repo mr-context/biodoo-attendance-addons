@@ -58,7 +58,7 @@ class HrAttendancePolicy(models.Model):
     ], string='Traitement des absences', required=True, default='auto',
         help="Automatique : une journée sans pointage devient une absence retenue "
              "(les RH peuvent la corriger).\n"
-             "Manuel : elle apparaît dans « Anomalies à traiter » ; les RH la "
+             "Manuel : elle apparaît dans « Retenues à décider » ; les RH la "
              "retiennent, la tolèrent ou la justifient (congé, maladie, mission…).")
     mode = fields.Selection([
         ('manual', 'Manuel : les RH valident chaque retenue'),
@@ -79,15 +79,15 @@ class HrAttendancePolicy(models.Model):
              "dès que les pointages arrivent).")
     missing_punch_rule = fields.Selection([
         ('planned', 'Compter la journée prévue (oubli de pointer la sortie)'),
-        ('absent', 'Compter une absence si aucun segment n\'est complet'),
         ('ignore', 'Ne compter que le temps pointé complet'),
-        ('hr', 'À trancher par les RH (dans « Anomalies à traiter »)'),
+        ('hr', 'À trancher par les RH (dans « Retenues à décider »)'),
     ], string='Entrée sans sortie', required=True, default='planned',
         help="Que faire d'une journée terminée où l'employé a pointé son entrée "
-             "mais pas sa sortie.\n"
+             "mais pas sa sortie. Ce n'est jamais une absence : la présence reste, "
+             "marquée « Sortie oubliée » dans « À corriger ».\n"
              "À trancher par les RH : seul le temps pointé complet compte en attendant ; "
-             "les heures manquantes vont dans « Anomalies à traiter », où les RH les "
-             "retiennent (absence), les tolèrent (journée comptée) ou les justifient.")
+             "les heures manquantes vont dans « Retenues à décider », où les RH les "
+             "retiennent, les tolèrent (journée comptée) ou les justifient.")
 
     # ── Retards ──────────────────────────────────────────────────────────────
     late_tolerance_minutes = fields.Integer(

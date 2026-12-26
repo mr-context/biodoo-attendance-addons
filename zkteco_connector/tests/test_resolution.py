@@ -14,8 +14,8 @@ def utc(day, hour, minute=0):
     return datetime(2026, 10, day, hour, minute) - timedelta(hours=1)
 
 
-@tagged('post_install', '-at_install', 'dz_attlog')
-class TestResolution(TransactionCase):
+class ResolutionCase(TransactionCase):
+    """Deux employés (jour, nuit), une pointeuse et de quoi pointer."""
 
     @classmethod
     def setUpClass(cls):
@@ -43,6 +43,10 @@ class TestResolution(TransactionCase):
 
     def _atts(self, employee):
         return self.env['hr.attendance'].search([('employee_id', '=', employee.id)], order='check_in')
+
+
+@tagged('post_install', '-at_install', 'dz_attlog')
+class TestResolution(ResolutionCase):
 
     def test_day_pairs_and_burst_is_ignored(self):
         for ts in (utc(5, 8), utc(5, 8, 0) + timedelta(seconds=20), utc(5, 12), utc(5, 13), utc(5, 17)):

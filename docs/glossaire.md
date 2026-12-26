@@ -13,7 +13,7 @@ termes interdits dans les vues, les menus et les textes affichés par le code.
 | Un passage enregistré par la pointeuse | **pointage brut** | attlog, log |
 | Un pointage brut qui n'a pas pu être apparié | **pointage brut rejeté** | anomalie de pointage |
 | La présence reconstituée (entrée → sortie) | **présence** | attendance |
-| Un écart de présence (retard, sortie manquante, durée anormale…) | **anomalie** — et seulement cela | — |
+| Un écart de présence (retard, sortie oubliée, durée anormale…) | **anomalie** — et seulement cela | — |
 | La somme retirée du salaire pour un retard / départ anticipé | **retenue** (« retenues à décider ») | anomalie, déduction |
 | Ce qui doit être corrigé par les RH | **À corriger** (file unique) | à traiter |
 | Une journée valorisée pour la paie | **prestation** | work entry |

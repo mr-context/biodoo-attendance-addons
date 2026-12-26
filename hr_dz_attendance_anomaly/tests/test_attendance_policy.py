@@ -387,3 +387,19 @@ class TestAttendancePolicy(TransactionCase):
         self.assertFalse(self._deductions('missing'))
         self.assertFalse(self._hours(day, 'ABSENT'))
         self.assertAlmostEqual(self._hours(day, 'WORK100'), 8.0)
+
+    @freeze_time('2026-10-08 12:00:00')
+    def test_auto_mode_leaves_forgotten_checkout_to_hr(self):
+        """D18 : sortie oubliée, la journée attend les RH, même en mode automatique. Un
+        seul pointage à 17 h ne coûte pas neuf heures de « retard »."""
+        self.policy.write({'mode': 'auto', 'late_rule': 'per_occurrence', 'late_cost': 'minutes'})
+        day = date(2026, 10, 7)
+        att = self.env['hr.attendance'].create({
+            'employee_id': self.employee.id, 'check_in': datetime(2026, 10, 7, 7, 30)})
+        self.engine.sync(self.employee, day, day)
+        self.assertEqual(self._deductions().mapped('status'), ['to_validate'])
+        self.assertFalse(self._retained())
+        # Les RH ajoutent la sortie : la règle automatique reprend.
+        att.check_out = datetime(2026, 10, 7, 16, 0)
+        self.assertEqual(self._deductions().mapped('status'), ['validated'])
+        self.assertEqual(self._retained(), [(day, 0.5)])

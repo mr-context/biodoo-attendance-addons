@@ -362,9 +362,9 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         holiday        férié (travaillé ou non)
         leave          congé validé, sans pointage
         present        pointé
-        missing_punch  pointé mais une entrée sans sortie (journée terminée)
+        missing_punch  pointé mais une entrée sans sortie (journée terminée) :
+                       jamais une absence, les RH décident
         absent         jour ouvré sans pointage, délai de constat écoulé
-                       (ou entrée seule, si la politique la compte en absence)
         pending        jour ouvré sans pointage, pas encore constatable
         """
         if not fact['in_contract']:
@@ -377,9 +377,6 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         if atts:
             complete = atts.filtered('check_out')
             if fact['finished'] and len(complete) < len(atts):
-                if (not complete and planned > 0 and fact['absence_due']
-                        and policy.missing_punch_rule == 'absent'):
-                    return 'absent'
                 return 'missing_punch'
             return 'present'
         if planned <= 0:
@@ -561,7 +558,7 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         return False
 
     def _missing_punch_decided_by_hr(self, employee, policy):
-        """Point d'extension : vrai si les heures d'une sortie manquante
+        """Point d'extension : vrai si les heures d'une sortie oubliée
         attendent la décision des RH (géré par hr_dz_attendance_anomaly)."""
         return False
 

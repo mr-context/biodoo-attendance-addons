@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <!-- Une journée qui se termine n'écrit rien dans la base : cette tâche
+             range les sorties oubliées dans « À corriger ». -->
+        <record id="ir_cron_forgotten_checkouts" model="ir.cron">
+            <field name="name">Présences : sorties oubliées</field>
+            <field name="model_id" ref="hr_attendance.model_hr_attendance"/>
+            <field name="state">code</field>
+            <field name="code">model._cron_flag_forgotten_checkouts()</field>
+            <field name="interval_number">1</field>
+            <field name="interval_type">hours</field>
+            <field name="active" eval="True"/>
+        </record>
+    </data>
+</odoo>

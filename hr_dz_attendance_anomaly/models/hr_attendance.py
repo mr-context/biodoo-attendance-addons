@@ -183,7 +183,7 @@ class HrAttendance(models.Model):
         # une journée est scindée en plusieurs présences (segments) par les
         # pauses. Le retard ne vaut que pour le PREMIER segment, le départ
         # anticipé que pour le DERNIER ; les bornes intermédiaires (sortie/retour
-        # de pause) ne sont ni un retard ni un départ ni une sortie manquante.
+        # de pause) ne sont ni un retard ni un départ ni une sortie oubliée.
         segs = self._day_segments()
         if len(segs) > 1:
             is_first = segs[0].id == self.id
@@ -193,20 +193,15 @@ class HrAttendance(models.Model):
                 triggered -= triggered.filtered(lambda r: r.code == 'late')
             if not is_last:
                 early_min = 0
-                triggered -= triggered.filtered(
-                    lambda r: r.code in ('early_leave', 'no_checkout'))
+                triggered -= triggered.filtered(lambda r: r.code == 'early_leave')
 
-        # Sortie pas encore pointée sur une journée EN COURS (l'employé est
-        # peut-être encore là) → on n'annonce pas une "sortie manquante".
-        if not self.check_out:
-            tz = self._anomaly_tz()
-            seg_day = pytz.utc.localize(self.check_in).astimezone(tz).date()
-            if seg_day >= datetime.now(tz).date():
-                triggered -= triggered.filtered(lambda r: r.code == 'no_checkout')
+        # L'employé est peut-être encore là → on n'annonce pas une sortie oubliée.
+        if not self.check_out and not self._checkout_forgotten(segs):
+            triggered -= triggered.filtered(lambda r: r.code == 'no_checkout')
 
         # Segment clôturé par une PAUSE EN COURS (sortie de pause non suivie d'un
         # retour) : l'employé est en pause, pas parti → ni départ anticipé ni
-        # sortie manquante. (Un abus de pause est traité par le suivi des pauses,
+        # sortie oubliée. (Un abus de pause est traité par le suivi des pauses,
         # pas par une fausse anomalie de présence.)
         if self._has_open_break():
             early_min = 0
@@ -214,6 +209,34 @@ class HrAttendance(models.Model):
                 lambda r: r.code in ('early_leave', 'no_checkout'))
 
         return triggered, late_min, early_min
+
+    # ── Sortie oubliée ───────────────────────────────────────────────────────
+
+    def _checkout_forgotten(self, segments=None):
+        """La sortie ne viendra plus : l'employé a repointé une entrée ensuite, ou sa
+        journée est finie (3 h après la fin de son poste s'il passe minuit)."""
+        self.ensure_one()
+        if self.check_out:
+            return False
+        segments = self._day_segments() if segments is None else segments
+        if segments and segments[-1] != self:
+            return True
+        tz = self._anomaly_tz()
+        if pytz.utc.localize(self.check_in).astimezone(tz).date() >= datetime.now(tz).date():
+            return False
+        return not self.scheduled_end or fields.Datetime.now() > self.scheduled_end + timedelta(hours=3)
+
+    @api.model
+    def _cron_flag_forgotten_checkouts(self):
+        """Une journée qui se termine n'écrit rien : sans cette tâche, l'oubli de
+        sortie n'arrivait jamais dans « À corriger »."""
+        rule = self.env['hr.attendance.anomaly.type'].search([('code', '=', 'no_checkout')])
+        if not rule:
+            return
+        opened = self.sudo().search([
+            ('check_out', '=', False), ('anomaly_ids', 'not in', rule.ids),
+            ('check_in', '<', fields.Datetime.now())])
+        opened.filtered(lambda att: att._checkout_forgotten())._recompute_day_anomalies()
 
     # ── Segments de journée ──────────────────────────────────────────────────
 

@@ -2,7 +2,9 @@
 import pytz
 from datetime import timedelta
 
-from odoo import models, fields, api
+from odoo import _, api, fields, models
+from odoo.exceptions import ValidationError
+from odoo.tools import format_datetime
 
 # Correspondance ADMS autoritaire (alignée sur le bridge Go adms/types.go).
 VERIFY_MODE_LABELS = {
@@ -216,6 +218,37 @@ class HrAttendance(models.Model):
             if end > start:
                 total += (end - start).total_seconds() / 3600.0
         return total
+
+    @api.constrains('check_in', 'check_out', 'employee_id')
+    def _check_validity(self):
+        """Odoo n'accepte qu'une présence sans sortie par employé : un oubli de sortie
+        interdisait donc d'enregistrer la journée suivante. Ici, une seule par journée
+        de travail — plusieurs si toutes viennent du moteur de pointage, qui en répond
+        (sorties de midi et du soir oubliées). Le reste de la règle est celui d'Odoo."""
+        opened = self.filtered(lambda a: a.check_in and not a.check_out)
+        super(HrAttendance, self - opened)._check_validity()
+        Attlog = self.env['zkteco.device.attlog']
+        for attendance in opened:
+            others = [('employee_id', '=', attendance.employee_id.id), ('id', '!=', attendance.id)]
+            previous = self.search(
+                others + [('check_in', '<=', attendance.check_in)], order='check_in desc', limit=1)
+            if previous.check_out and previous.check_out > attendance.check_in:
+                raise ValidationError(_(
+                    "%(name)s est déjà présent sur ce créneau : arrivée le %(start)s, sortie le %(stop)s.",
+                    name=attendance.employee_id.name, start=format_datetime(self.env, previous.check_in),
+                    stop=format_datetime(self.env, previous.check_out)))
+            day = Attlog._work_day_of(attendance.employee_id, attendance.check_in)
+            for other in self.search(others + [
+                    ('check_out', '=', False),
+                    ('check_in', '>', attendance.check_in - timedelta(days=2)),
+                    ('check_in', '<', attendance.check_in + timedelta(days=2))]):
+                if attendance.zkteco_transaction_id and other.zkteco_transaction_id:
+                    continue
+                if Attlog._work_day_of(other.employee_id, other.check_in) == day:
+                    raise ValidationError(_(
+                        "%(name)s a déjà une présence sans sortie ce jour-là, depuis le %(start)s : "
+                        "complétez-la d'abord.",
+                        name=attendance.employee_id.name, start=format_datetime(self.env, other.check_in)))
 
     def write(self, vals):
         """Toute modification manuelle d'une heure (check_in/check_out) sur une

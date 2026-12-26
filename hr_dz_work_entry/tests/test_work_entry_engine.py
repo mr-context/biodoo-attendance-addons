@@ -101,7 +101,7 @@ class TestWorkEntryEngine(TransactionCase):
 
     @freeze_time('2026-10-08 12:00:00')
     def test_missing_checkout_follows_policy(self):
-        """Entrée sans sortie : la politique décide (journée prévue, absence, rien)."""
+        """Entrée sans sortie : la politique décide (journée prévue, rien)."""
         day = date(2026, 10, 6)
         self._punch(day, 8, None)
         policy = self.employee._dz_attendance_policy()
@@ -111,13 +111,22 @@ class TestWorkEntryEngine(TransactionCase):
         self.assertEqual(self._codes(day), [self.work.code])
         self.assertAlmostEqual(self._entries(day).duration, 8.0)
 
-        policy.missing_punch_rule = 'absent'
-        self.engine.sync(self.employee, day, day)
-        self.assertEqual(self._codes(day), ['ABSENT'])
-
         policy.missing_punch_rule = 'ignore'
         self.engine.sync(self.employee, day, day)
         self.assertFalse(self._entries(day))
+
+    @freeze_time('2026-10-08 12:00:00')
+    def test_missing_checkout_is_never_an_absence(self):
+        """D18 : quel que soit le réglage, l'employé a pointé, il n'est pas absent."""
+        day = date(2026, 10, 6)
+        self._punch(day, 8, None)
+        policy = self.employee._dz_attendance_policy()
+        for rule, label in policy._fields['missing_punch_rule'].selection:
+            with self.subTest(regle=label):
+                policy.missing_punch_rule = rule
+                self.engine.sync(self.employee, day, day)
+                self.assertNotIn('ABSENT', self._codes(day))
+                self.assertEqual(self.engine.day_facts(self.employee, day, day)[0]['status'], 'missing_punch')
 
     @freeze_time('2026-10-08 12:00:00')
     def test_absence_delay(self):

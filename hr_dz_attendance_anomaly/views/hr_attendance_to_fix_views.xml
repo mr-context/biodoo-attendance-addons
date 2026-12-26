@@ -41,7 +41,7 @@
         <field name="context">{}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">Rien à corriger</p>
-            <p>Ici arrivent les pointages qui demandent une action : sortie ou entrée
+            <p>Ici arrivent les pointages qui demandent une action : sortie oubliée, entrée
                manquante, retard, départ anticipé, durée anormale, retenue à décider.
                Corrigez l'heure directement dans la liste (plusieurs lignes à la fois),
                ou « Marquer comme vu » si le pointage est juste.</p>

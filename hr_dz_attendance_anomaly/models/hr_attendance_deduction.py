@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Anomalies à traiter : retard, départ anticipé, absence.
+Retenues à décider : retard, départ anticipé, absence, sortie oubliée.
 
 C'est la SEULE file de décisions RH sur la présence. Une ligne est créée pour
 chaque écart constaté (au-delà de la tolérance pour un retard ou un départ ; pour
@@ -52,12 +52,12 @@ class HrAttendanceDeduction(models.Model):
         ('late',    'Retard'),
         ('early',   'Départ anticipé'),
         ('absence', 'Absence'),
-        ('missing', 'Sortie manquante'),
+        ('missing', 'Sortie oubliée'),
     ], string='Type', required=True)
 
     duration = fields.Float(string='Durée (h)', required=True,
                             help="Retard ou départ : écart constaté. Absence : heures prévues ce jour-là. "
-                                 "Sortie manquante : heures prévues non couvertes par un pointage complet.")
+                                 "Sortie oubliée : heures prévues non couvertes par un pointage complet.")
 
     status = fields.Selection([
         ('to_validate', 'À traiter'),
@@ -346,7 +346,7 @@ class HrAttendanceDeduction(models.Model):
 
     @api.model
     def _sync_missing_punches(self, employee, facts, policy):
-        """Sorties manquantes « à trancher par les RH » : une ligne par journée
+        """Sorties oubliées « à trancher par les RH » : une ligne par journée
         terminée avec une entrée sans sortie, pour les heures prévues que les
         pointages complets ne couvrent pas.
 
@@ -396,7 +396,8 @@ class HrAttendanceDeduction(models.Model):
         """Mode automatique : retient les écarts des journées TERMINÉES.
 
         Pas le jour même : un départ « anticipé » au milieu de la journée peut
-        n'être qu'une pause, la journée n'est jugée qu'une fois finie.
+        n'être qu'une pause, la journée n'est jugée qu'une fois finie. Pas non plus
+        une présence sans sortie : les RH la complètent ou décident.
         """
         if employee._dz_attendance_policy().mode != 'auto':
             return
@@ -407,4 +408,5 @@ class HrAttendanceDeduction(models.Model):
             ('employee_id', '=', employee.id), ('status', '=', 'to_validate'),
             ('deduction_type', 'in', ('late', 'early')),
             ('date', '>=', date_from), ('date', '<=', last),
+            '|', ('attendance_id', '=', False), ('attendance_id.check_out', '!=', False),
         ]).with_user(self.env.ref('base.user_root')).action_validate()

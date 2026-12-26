@@ -15,6 +15,10 @@ _logger = logging.getLogger(__name__)
 # intervalle sont considérés comme UN seul geste (cas "il pointe 4-5 fois à 8:00").
 DEBOUNCE_SECONDS = 60
 
+# Deux « Entrée » de suite à moins de cet écart : le même geste refait (portail puis
+# atelier). Au-delà, la sortie entre les deux a été oubliée.
+DOUBLE_ENTRY_MINUTES = 30
+
 # Codes Status ZKTeco (doc T&A) → sens du pointage quand on respecte la touche.
 STATUS_IN  = {0, 3, 4}   # Check In / Break In / Overtime In
 STATUS_OUT = {1, 2, 5}   # Check Out / Break Out / Overtime Out
@@ -193,17 +197,21 @@ class ZktecoDeviceAttlog(models.Model):
         """Ouvre un formulaire de saisie d'un pointage manquant, pré-rempli depuis
         l'anomalie courante (même employé, même pointeuse, même jour)."""
         self.ensure_one()
+        # Une entrée qui a sa présence, sans heure de sortie : c'est la sortie qui manque.
+        exit_missing = bool(self.attendance_id and not self.attendance_id.check_out)
         ctx = {
             'default_employee_id':      self.employee_id.id,
             'default_device_id':        self.device_id.id,
             'default_pin':              self.pin,
             'default_source':           'manual',
-            'default_status':           0,  # Entrée par défaut
+            'default_status':           1 if exit_missing else 0,
             'default_correction_reason': 'Pointage oublié',
         }
         if self.timestamp:
-            ctx['default_timestamp'] = fields.Datetime.to_string(
-                self._suggest_entry_dt(self.employee_id, self.timestamp))
+            suggested = (self._suggest_exit_dt(self.attendance_id) if exit_missing
+                         else self._suggest_entry_dt(self.employee_id, self.timestamp))
+            if suggested:
+                ctx['default_timestamp'] = fields.Datetime.to_string(suggested)
         return {
             'type':      'ir.actions.act_window',
             'name':      'Ajouter le pointage manquant',
@@ -231,6 +239,28 @@ class ZktecoDeviceAttlog(models.Model):
         h, m = int(hour), int((hour % 1) * 60)
         local = tz.localize(datetime(day.year, day.month, day.day, h, m))
         return local.astimezone(pytz.utc).replace(tzinfo=None)
+
+    @api.model
+    def _suggest_exit_dt(self, attendance):
+        """Heure de sortie suggérée = la fin prévue au planning, avant le pointage
+        suivant de la journée. Rien si le planning ne le dit pas : aux RH de saisir."""
+        employee = attendance.employee_id
+        tz = self._employee_tz(employee)
+        arrival = pytz.utc.localize(attendance.check_in).astimezone(tz).replace(tzinfo=None)
+        day = self._work_day_of(employee, attendance.check_in)
+        midnight = datetime.combine(day, datetime.min.time())
+        calendar = self._calendar_on(employee, day)
+        ends = [midnight + timedelta(hours=line.hour_to)
+                for line in (self._calendar_lines(calendar, day) if calendar else ())]
+        night = self._night_shift(employee, day)
+        if night:
+            ends.append(midnight + timedelta(hours=24 + night[1]))
+        following = self.env['hr.attendance'].sudo().search(
+            [('employee_id', '=', employee.id), ('check_in', '>', attendance.check_in)], order='check_in', limit=1)
+        limit = (pytz.utc.localize(following.check_in).astimezone(tz).replace(tzinfo=None)
+                 if following else datetime.max)
+        ends = [end for end in ends if arrival < end < limit]
+        return tz.localize(max(ends)).astimezone(pytz.utc).replace(tzinfo=None) if ends else None
 
     # ══════════════════════════════════════════════════════════════════
     #  INGESTION — appelée depuis le handler NATS
@@ -484,7 +514,7 @@ class ZktecoDeviceAttlog(models.Model):
         kept = self._debounce(raws)
         use_punch = self._use_punch_state(employee)
         dirs = self._directions(kept, use_punch)
-        segments, anomalies, trailing = self._pair(dirs)
+        segments, anomalies, forgotten, trailing = self._pair(dirs)
 
         has_later = self.sudo().search_count([
             ('employee_id', '=', employee.id),
@@ -492,13 +522,26 @@ class ZktecoDeviceAttlog(models.Model):
         ]) > 0
 
         self._rebuild_attendance(employee, start_utc, end_utc,
-                                 segments, anomalies, trailing, has_later)
+                                 segments, anomalies, forgotten, trailing, has_later)
+
+        if raws:
+            self._flag_older_open(employee, start_utc)
 
         # Pauses : seulement en mode punch ON (les touches Pause sortie/retour
         # bornent le trou). En mode déduction OFF, un trou n'est pas typé.
         if use_punch:
             self._rebuild_breaks(employee, day, start_utc, end_utc,
                                  segments, trailing)
+
+    def _flag_older_open(self, employee, start_utc):
+        """L'employé a repointé : la sortie des journées précédentes ne viendra plus.
+        Leur pointage brut passe en anomalie, leur présence reste."""
+        opened = self.env['hr.attendance'].sudo().search([
+            ('employee_id', '=', employee.id), ('check_out', '=', False),
+            ('check_in', '<', start_utc), ('zkteco_transaction_id', '!=', False)])
+        if opened:
+            self.sudo().search([('attendance_id', 'in', opened.ids), ('state', '=', 'imported')]).write(
+                {'state': 'anomaly'})
 
     def _debounce(self, raws):
         """Réduit les rafales : on garde le 1er pointage, puis on ignore tout
@@ -537,38 +580,43 @@ class ZktecoDeviceAttlog(models.Model):
 
     @staticmethod
     def _pair(dirs):
-        """Apparie in→out en segments. Retourne (segments, anomalies, trailing).
+        """Apparie in→out en segments. Retourne (segments, anomalies, forgotten, trailing).
           - segments : liste de (in_log, out_log)
-          - anomalies: pointages non appariables (double entrée, sortie orpheline)
+          - anomalies: pointages non appariables (entrée refaite, sortie orpheline)
+          - forgotten: liste de (in_log, entrée suivante) — sortie oubliée entre les deux
           - trailing : dernière entrée sans sortie (oubli potentiel) ou None
         """
-        segments, anomalies = [], []
+        segments, anomalies, forgotten = [], [], []
         open_log = None
         for direction, log in dirs:
             if direction == 'in':
-                if open_log is None:
-                    open_log = log
-                else:
-                    anomalies.append(open_log)   # 2 entrées de suite
-                    open_log = log
+                if open_log is not None:         # 2 entrées de suite
+                    if log.timestamp - open_log.timestamp < timedelta(minutes=DOUBLE_ENTRY_MINUTES):
+                        anomalies.append(open_log)
+                    else:
+                        forgotten.append((open_log, log))
+                open_log = log
             else:  # out
                 if open_log is not None:
                     segments.append((open_log, log))
                     open_log = None
                 else:
                     anomalies.append(log)        # sortie orpheline
-        return segments, anomalies, open_log
+        return segments, anomalies, forgotten, open_log
 
     def _rebuild_attendance(self, employee, start_utc, end_utc,
-                            segments, anomalies, trailing, has_later):
+                            segments, anomalies, forgotten, trailing, has_later):
         """Idempotent par DIFF : on rapproche les segments calculés des
         hr.attendance existants via leur `zkteco_transaction_id` (déterministe).
+          - présence gérée sans segment    → unlink (obsolète), en premier : elle
+            ne doit pas chevaucher celles qui la remplacent
           - segment identique déjà présent → on n'y touche pas (l'ID reste stable)
           - check_out qui a bougé          → simple write
           - segment nouveau                → create
-          - présence gérée sans segment    → unlink (obsolète)
-        Les présences corrigées à la main (zkteco_manual_edit) ne sont jamais
-        touchées. Respecte la contrainte « 1 seule présence ouverte » d'Odoo."""
+        Une entrée sans sortie garde sa présence, sans heure de sortie : un oubli
+        de sortie n'est jamais une absence (D18). Les RH la trouvent dans
+        « À corriger ». Les présences corrigées à la main (zkteco_manual_edit) ne
+        sont jamais touchées."""
         # zkteco_skip_manual_flag : les écritures du moteur ne doivent PAS être
         # prises pour des corrections manuelles par le write() de hr.attendance.
         Att = self.env['hr.attendance'].sudo().with_context(zkteco_skip_manual_flag=True)
@@ -582,7 +630,6 @@ class ZktecoDeviceAttlog(models.Model):
         manual  = zkteco_day.filtered('zkteco_manual_edit')
         managed = zkteco_day - manual
         by_txn  = {a.zkteco_transaction_id: a for a in managed}
-        keep_ids = set()
 
         def _clash(c_in, c_out):
             """Présence manuelle chevauchant l'intervalle (c_out=None → ouvert)."""
@@ -593,9 +640,8 @@ class ZktecoDeviceAttlog(models.Model):
                     return m
             return False
 
-        def _upsert(in_log, out_log):
+        def _upsert(vals):
             """Crée ou met à jour la présence du segment, sans churn d'ID."""
-            vals = self._att_vals(in_log, out_log)
             att = by_txn.get(vals['zkteco_transaction_id'])
             if att:
                 # Réconcilie tous les champs (auto-réparation des anciens records
@@ -614,66 +660,36 @@ class ZktecoDeviceAttlog(models.Model):
                     att.write(changed)
             else:
                 att = Att.create(vals)
-            keep_ids.add(att.id)
             return att
 
-        for in_log, out_log in segments:
-            clash = _clash(in_log.timestamp, out_log.timestamp)
+        # (entrée, sortie, fin au plus tard, état du pointage brut). La sortie d'une
+        # entrée suivie d'un autre pointage ne viendra plus : le brut reste signalé,
+        # avec son bouton « Ajouter le pointage manquant ».
+        lines = [(i, o, o.timestamp, 'imported') for i, o in segments]
+        lines += [(i, None, following.timestamp, 'anomaly') for i, following in forgotten]
+        if trailing:
+            lines.append((trailing, None, None, 'anomaly' if has_later else 'imported'))
+        wanted = []
+        for in_log, out_log, limit, state in sorted(lines, key=lambda line: line[0].timestamp):
+            logs = in_log + out_log if out_log else in_log
+            clash = _clash(in_log.timestamp, limit)
             if clash:
                 # déjà couvert par une correction RH : on rattache sans recréer
-                (in_log + out_log).write({'state': 'imported', 'attendance_id': clash.id})
-                continue
-            att = _upsert(in_log, out_log)
-            (in_log + out_log).write({'state': 'imported', 'attendance_id': att.id})
+                logs.write({'state': 'imported', 'attendance_id': clash.id})
+            else:
+                wanted.append((logs, state, self._att_vals(in_log, out_log)))
 
         for log in anomalies:
             log.write({'state': 'anomaly', 'attendance_id': False})
 
-        if trailing:
-            clash = _clash(trailing.timestamp, None)
-            if clash:
-                trailing.write({'state': 'imported', 'attendance_id': clash.id})
-            elif has_later:
-                # un oubli de sortie passé : pas de présence inventée, on flague
-                trailing.write({'state': 'anomaly', 'attendance_id': False})
-            else:
-                # dernière entrée, rien après : présence ouverte (l'employé est
-                # peut-être encore là). On garantit l'unicité de la présence ouverte.
-                self._close_dangling_open(employee, keep_ids=keep_ids,
-                                          by_txn=by_txn, trailing=trailing)
-                att = _upsert(trailing, None)
-                trailing.write({'state': 'imported', 'attendance_id': att.id})
-
-        # Présences gérées par le moteur qui n'ont plus de segment → obsolètes.
-        # .exists() : _close_dangling_open() a pu déjà supprimer certaines de ces
-        # présences ouvertes (leur id reste dans `managed`, périmé) → sans ce filtre
-        # on relance unlink() sur un fantôme = MissingError.
-        obsolete = managed.filtered(lambda a: a.id not in keep_ids).exists()
+        keep = {vals['zkteco_transaction_id'] for _logs, _state, vals in wanted}
+        obsolete = managed.filtered(lambda a: a.zkteco_transaction_id not in keep)
         if obsolete:
             self.sudo().search([('attendance_id', 'in', obsolete.ids)]).write({'attendance_id': False})
             obsolete.unlink()
 
-    def _close_dangling_open(self, employee, keep_ids=(), by_txn=None, trailing=None):
-        """Supprime toute présence ZKTeco ouverte résiduelle (Odoo n'autorise
-        qu'une seule présence ouverte par employé), SAUF celle qui correspond au
-        segment courant (pour éviter le churn). Les bruts redeviennent anomalies."""
-        Att = self.env['hr.attendance'].sudo().with_context(zkteco_skip_manual_flag=True)
-        keep = set(keep_ids)
-        if by_txn is not None and trailing is not None:
-            keep_att = by_txn.get(self._att_vals(trailing)['zkteco_transaction_id'])
-            if keep_att:
-                keep.add(keep_att.id)
-        opens = Att.search([
-            ('employee_id', '=', employee.id),
-            ('check_out', '=', False),
-            ('zkteco_transaction_id', '!=', False),
-            ('zkteco_manual_edit', '=', False),
-            ('id', 'not in', list(keep)),
-        ])
-        if opens:
-            self.sudo().search([('attendance_id', 'in', opens.ids)]).write(
-                {'attendance_id': False, 'state': 'anomaly'})
-            opens.unlink()
+        for logs, state, vals in wanted:
+            logs.write({'state': state, 'attendance_id': _upsert(vals).id})
 
     # ── pauses réelles (Vision B — contrôle RH) ──────────────────────
 
@@ -789,8 +805,7 @@ class ZktecoDeviceAttlog(models.Model):
     @api.model
     def _cron_resolve_recent(self, days_back=RATTRAPAGE_JOURS):
         """Re-résout les N derniers jours pour les employés ayant des bruts
-        récents : rattrape les pointages tardifs, les changements de toggle,
-        et nettoie les présences ouvertes périmées."""
+        récents : rattrape les pointages tardifs et les changements de toggle."""
         since = datetime.utcnow() - timedelta(days=days_back)
         recent = self.sudo().search([
             ('employee_id', '!=', False),

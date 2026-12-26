@@ -2,6 +2,9 @@
 import base64
 import binascii
 import logging
+
+import pytz
+
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 
@@ -114,6 +117,23 @@ class HrEmployee(models.Model):
         groups='hr.group_hr_user,base.group_system',
         help="Pointeuses qui connaissent déjà l'employé sans figurer dans les pointeuses autorisées.",
     )
+
+    def _compute_hours_today(self):
+        """Odoo ajoute à aujourd'hui toute présence sans sortie. Une présence suivie
+        d'une autre est un oubli de sortie, pas du temps de travail d'aujourd'hui."""
+        super()._compute_hours_today()
+        now = fields.Datetime.now()
+        for emp in self:
+            tz = pytz.timezone(emp.tz or 'UTC')
+            midnight = pytz.utc.localize(now).astimezone(tz).replace(hour=0, minute=0, second=0, microsecond=0)
+            midnight = midnight.astimezone(pytz.utc).replace(tzinfo=None)
+            forgotten = self.env['hr.attendance'].search([
+                ('employee_id', '=', emp.id), ('check_out', '=', False), ('check_in', '<=', now),
+                ('id', '!=', emp.last_attendance_id.id)])
+            extra = sum((now - max(att.check_in, midnight)).total_seconds() for att in forgotten) / 3600.0
+            if extra:
+                emp.hours_previously_today = max(emp.hours_previously_today - extra, 0.0)
+                emp.hours_today = max(emp.hours_today - extra, 0.0)
 
     @api.depends('zkteco_pin')
     def _compute_zkteco_linked(self):
