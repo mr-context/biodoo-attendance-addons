@@ -3,9 +3,13 @@
 Chaque test rejoue un blocage réellement subi : un profil ouvre son écran et
 lit chaque champ affiché ; aucune erreur d'accès ne doit survenir.
 """
+from unittest.mock import patch
+
 from lxml import etree
 
 from odoo.tests import TransactionCase, tagged
+
+from ..models.zkteco_device import ZktecoDevice
 
 
 @tagged('post_install', '-at_install', 'droits_profils')
@@ -131,3 +135,46 @@ class TestDroitsProfils(TransactionCase):
         self.assertIn('name="break_ids"', arch)
         self.assertIn('name="attphoto_ids"', arch)
         self.assertEqual(attendance.with_user(user).attphoto_count, 1)
+
+    def test_fiche_employe_avec_pointeuse_d_une_autre_societe(self):
+        """Une pointeuse approuvée dans une autre société bloquait la fiche employé
+        (« Erreur d'accès ») pour tout RH limité à sa société."""
+        other = self.env['res.company'].create({'name': 'Autre société'})
+        here, elsewhere = self.env['zkteco.device'].create([
+            {'serial_number': 'SOCIETE01', 'state': 'approved', 'device_kind': 'ta'},
+            {'serial_number': 'SOCIETE02', 'state': 'approved', 'device_kind': 'ta', 'company_id': other.id}])
+        user = self._user('hr.group_hr_manager', 'zkteco_connector.group_zkteco_manager')
+        self.env.flush_all()
+        self.env.invalidate_all()
+        self._open('hr.employee', 'form', user, self.employee)
+        available = self.employee.with_user(user).zkteco_available_device_ids
+        self.assertIn(here, available)
+        self.assertNotIn(elsewhere, available)
+        # Avec les deux sociétés cochées en haut de l'écran, les deux pointeuses.
+        user.company_ids += other
+        available = self.employee.with_user(user).with_context(
+            allowed_company_ids=(self.env.company + other).ids).zkteco_available_device_ids
+        self.assertIn(elsewhere, available)
+
+    def test_employe_autorise_dans_une_autre_societe(self):
+        """Autorisé aussi sur la pointeuse d'une autre société : la fiche s'ouvre, et les
+        ordres « à toutes les pointeuses » ne partent pas chez les autres sociétés."""
+        other = self.env['res.company'].create({'name': 'Autre société'})
+        elsewhere = self.env['zkteco.device'].create({
+            'serial_number': 'SOCIETE03', 'state': 'approved', 'device_kind': 'ta', 'company_id': other.id})
+        user = self._user('hr.group_hr_manager', 'zkteco_connector.group_zkteco_manager')
+        sent = []
+        with patch.object(ZktecoDevice, '_send_command',
+                          lambda device, cmd, soft=False: sent.append(device.serial_number)):
+            self.employee.with_user(user).action_zkteco_sync()
+            self.assertNotIn('SOCIETE03', sent)
+            self.employee.zkteco_authorized_device_ids = elsewhere
+            self.env.flush_all()
+            self.env.invalidate_all()
+            self._open('hr.employee', 'form', user, self.employee)
+            self.assertFalse(self.employee.with_user(user).zkteco_authorized_device_ids & elsewhere)
+            # Supprimer l'employé l'efface partout où il est, autorisations comprises.
+            sent.clear()
+            self.employee.with_user(user).action_zkteco_remove()
+        self.assertEqual(sent, ['SOCIETE03'])
+        self.assertFalse(self.employee.zkteco_authorized_device_ids)

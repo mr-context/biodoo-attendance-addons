@@ -284,12 +284,20 @@ class HrEmployee(models.Model):
                 + note
             )
 
-    @api.depends('zkteco_authorized_device_ids')
-    def _compute_available_devices(self):
-        all_approved = self.env['zkteco.device'].sudo().search([
+    @api.model
+    def _zkteco_approved_devices(self):
+        """Les pointeuses approuvées des sociétés cochées en haut de l'écran : jamais
+        celles d'une autre société, que l'utilisateur n'a pas le droit de lire."""
+        return self.env['zkteco.device'].search([
             ('state', 'in', ('approved', 'offline')),
             ('device_kind', '=', 'ta'),
+            ('company_id', 'in', self.env.companies.ids),
         ])
+
+    @api.depends('zkteco_authorized_device_ids')
+    @api.depends_context('uid', 'allowed_company_ids')
+    def _compute_available_devices(self):
+        all_approved = self._zkteco_approved_devices()
         for emp in self:
             emp.zkteco_available_device_ids = all_approved - emp.zkteco_authorized_device_ids
 
@@ -538,9 +546,7 @@ class HrEmployee(models.Model):
         self.ensure_one()
         if not self.zkteco_pin:
             return
-        devices = self.zkteco_authorized_device_ids or self.env['zkteco.device'].sudo().search(
-            [('state', 'in', ('approved', 'offline')), ('device_kind', '=', 'ta')]
-        )
+        devices = self.zkteco_authorized_device_ids or self._zkteco_approved_devices()
         for device in devices:
             device._send_command(device._build_enroll_user_cmd(self))
         return {
@@ -569,13 +575,12 @@ class HrEmployee(models.Model):
         targets |= {(user.device_id.id, user.pin) for user in users}
         devices = authorized | users.device_id
         if not devices:
-            devices = self.env['zkteco.device'].sudo().search(
-                [('state', 'in', ('approved', 'offline')), ('device_kind', '=', 'ta')])
+            devices = self._zkteco_approved_devices()
             targets = {(device.id, self.zkteco_pin) for device in devices}
         for device in devices:
             for pin in sorted(pin for device_id, pin in targets if device_id == device.id):
                 device._send_command(f'DELETE_USER PIN={pin}')
-        self._zkteco_set_authorized(self.zkteco_authorized_device_ids, authorized=False)
+        self._zkteco_set_authorized(self.sudo().zkteco_authorized_device_ids, authorized=False)
         return {
             'type': 'ir.actions.client',
             'tag': 'display_notification',
