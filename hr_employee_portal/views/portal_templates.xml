@@ -109,22 +109,21 @@
                                         <!-- Date -->
                                         <td>
                                             <span t-field="att.check_in"
-                                                  t-options='{"format": "EEE dd/MM/yyyy"}'/>
+                                                  t-options='{"format": "EEE dd/MM/yyyy", "tz_name": tz_name}'/>
                                         </td>
                                         <!-- Arrivée -->
                                         <td>
                                             <span t-field="att.check_in"
-                                                  t-options='{"format": "HH:mm"}'/>
+                                                  t-options='{"format": "HH:mm", "tz_name": tz_name}'/>
                                         </td>
                                         <!-- Départ -->
                                         <td>
                                             <t t-if="att.check_out">
                                                 <span t-field="att.check_out"
-                                                      t-options='{"format": "HH:mm"}'/>
+                                                      t-options='{"format": "HH:mm", "tz_name": tz_name}'/>
                                             </t>
-                                            <t t-else="">
-                                                <span class="badge bg-warning text-dark">En cours</span>
-                                            </t>
+                                            <span t-elif="att == ongoing" class="badge bg-info">En cours</span>
+                                            <span t-else="" class="badge bg-warning text-dark">Sortie oubliée</span>
                                         </td>
                                         <!-- Durée -->
                                         <td class="text-end">

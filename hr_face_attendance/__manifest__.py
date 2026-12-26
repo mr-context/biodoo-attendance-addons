@@ -1,6 +1,6 @@
 {
     'name': 'HR Face Attendance',
-    'version': '19.0.1.0.2',
+    'version': '19.0.1.1.0',
     'category': 'Human Resources/Attendances',
     'summary': 'Pointage facial depuis le portail employé (InsightFace + MiniFASNet)',
     'description': """

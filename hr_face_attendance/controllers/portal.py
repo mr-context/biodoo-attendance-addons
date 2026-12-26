@@ -10,7 +10,7 @@ import binascii
 import json
 import logging
 import math
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from odoo import http, fields
 from odoo.http import request
@@ -66,13 +66,18 @@ class FaceAttendancePortal(CustomerPortal):
         if not employee.face_portal_enabled:
             return request.render('hr_face_attendance.portal_not_authorized', {})
 
-        # Historique semaine
-        today = fields.Date.context_today(request.env.user)
-        week_start = today - timedelta(days=today.weekday())
+        # Historique semaine, en heure de l'employé (son compte n'a pas toujours de fuseau)
+        tz = request.env['zkteco.device.attlog'].sudo()._employee_tz(employee)
+        today = datetime.now(tz).replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=None)
+        week_start = tz.localize(today - timedelta(days=today.weekday()))
         week_attendances = request.env['hr.attendance'].sudo().search([
             ('employee_id', '=', employee.id),
-            ('check_in', '>=', fields.Datetime.from_string(str(week_start))),
+            ('check_in', '>=', week_start.astimezone(timezone.utc).replace(tzinfo=None)),
         ], order='check_in desc')
+        # Encore au travail : la dernière présence, sans sortie. Plus ancienne (16 h, la
+        # limite d'Odoo), la sortie a été oubliée.
+        ongoing = week_attendances[:1].filtered(
+            lambda a: not a.check_out and a.check_in > fields.Datetime.now() - timedelta(hours=16))
 
         # Site de travail avec géofence
         work_location = None
@@ -84,8 +89,10 @@ class FaceAttendancePortal(CustomerPortal):
         company = employee.company_id
         values = {
             'employee': employee,
-            'attendance_state': employee.attendance_state,
+            'attendance_state': 'checked_in' if ongoing else 'checked_out',
             'week_attendances': week_attendances,
+            'ongoing': ongoing,
+            'tz_name': tz.zone,
             'work_location': work_location,
             'geofence_enabled': company.face_geofence_enabled,
             'page_name': 'attendance',

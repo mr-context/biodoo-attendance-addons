@@ -10,6 +10,7 @@ from unittest.mock import patch
 from freezegun import freeze_time
 
 import numpy as np
+from lxml import html
 
 from odoo.exceptions import ValidationError
 from odoo.tests import HttpCase, new_test_user, tagged
@@ -126,6 +127,28 @@ class TestFacePortal(HttpCase):
         self.assertTrue(att.check_out)
         self.assertAlmostEqual(att.in_latitude, ALGER[0], places=4)
         self.assertAlmostEqual(att.out_latitude, 36.7545, places=4)
+
+    def _week_table(self):
+        page = html.fromstring(self.url_open('/my/attendance').text)
+        rows = [[' '.join(cell.text_content().split()) for cell in row.iter('td')][:4]
+                for row in page.xpath('//table/tbody/tr')]
+        return [[day.split()[-1], *rest] for day, *rest in rows]      # le nom du jour suit la langue du site
+
+    def test_heures_locales_dans_l_historique(self):
+        """D30 : pointé à 08:58, la page disait 07:58, et une nuit restait à la veille."""
+        self.user.partner_id.tz = False     # un compte portail n'a pas toujours de fuseau
+        with freeze_time('2026-10-06 19:00:00'):
+            self.authenticate('portail_visage', 'portail_visage')
+            self.env['hr.attendance'].create([
+                {'employee_id': self.employee.id, 'check_in': '2026-10-05 07:58:00'},
+                {'employee_id': self.employee.id, 'check_in': '2026-10-05 23:30:00',
+                 'check_out': '2026-10-06 04:05:00'},
+                {'employee_id': self.employee.id, 'check_in': '2026-10-06 16:00:00'}])
+            rows = self._week_table()
+        self.assertEqual(rows, [
+            ['06/10', '17:00', '—', 'En cours'],
+            ['06/10', '00:30', '05:05', '4h35'],
+            ['05/10', '08:58', '—', 'Sortie oubliée']])
 
 
 @tagged('post_install', '-at_install', 'dz_face')

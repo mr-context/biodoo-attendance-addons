@@ -117,10 +117,10 @@
                                     <t t-foreach="week_attendances" t-as="att">
                                         <tr>
                                             <td>
-                                                <t t-esc="att.check_in.strftime('%A %d/%m') if att.check_in else ''"/>
+                                                <span t-field="att.check_in" t-options="{'format': 'EEEE dd/MM', 'tz_name': tz_name}"/>
                                             </td>
                                             <td>
-                                                <t t-esc="att.check_in.strftime('%H:%M') if att.check_in else '—'"/>
+                                                <span t-field="att.check_in" t-options="{'format': 'HH:mm', 'tz_name': tz_name}"/>
                                                 <t t-if="att.in_mode == 'face'">
                                                     <span class="badge bg-info ms-1" title="Pointage facial">
                                                         <i class="fa fa-camera"/>
@@ -128,13 +128,13 @@
                                                 </t>
                                             </td>
                                             <td>
-                                                <t t-esc="att.check_out.strftime('%H:%M') if att.check_out else '—'"/>
+                                                <span t-if="att.check_out" t-field="att.check_out" t-options="{'format': 'HH:mm', 'tz_name': tz_name}"/>
+                                                <t t-else="">—</t>
                                             </td>
                                             <td>
-                                                <t t-if="att.worked_hours">
-                                                    <t t-esc="'%dh%02d' % (int(att.worked_hours), int((att.worked_hours % 1) * 60))"/>
-                                                </t>
-                                                <t t-else="">En cours</t>
+                                                <t t-if="att.check_out" t-esc="'%dh%02d' % divmod(round(att.worked_hours * 60), 60)"/>
+                                                <t t-elif="att == ongoing">En cours</t>
+                                                <span t-else="" class="badge bg-warning text-dark">Sortie oubliée</span>
                                             </td>
                                             <td>
                                                 <t t-if="att.check_in_latitude and att.check_in_longitude">

@@ -97,6 +97,11 @@ class HrEmployeePortal(CustomerPortal):
         values.update({
             'employee':        employee,
             'attendances':     attendances,
+            'tz_name':         dztime.tz_of(employee).zone,     # son compte n'a pas toujours de fuseau
+            # Encore au travail : la dernière présence, sans sortie. Au-delà de 16 h (la
+            # limite d'Odoo), la sortie a été oubliée.
+            'ongoing':         attendances[-1:].filtered(
+                lambda a: not a.check_out and a.check_in > fields.Datetime.now() - timedelta(hours=16)),
             'current_label':   current_label.capitalize(),
             'prev_month':      prev_month,
             'next_month':      next_month,

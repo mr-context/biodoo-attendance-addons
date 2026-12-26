@@ -1,6 +1,6 @@
 {
     'name': 'HR Employee Portal',
-    'version': '19.0.1.0.1',
+    'version': '19.0.1.0.2',
     'category': 'Human Resources',
     'summary': 'Portail RH employé — gestion des accès et pointage',
     'description': """
