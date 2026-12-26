@@ -137,11 +137,19 @@
         </field>
     </record>
 
+    <!-- « Gestion » ouvrait cette page ; un menu qui a des sous-menus n'ouvre plus la sienne. -->
+    <menuitem id="menu_hr_dz_overtime_to_approve"
+              name="Heures supplémentaires à valider"
+              parent="hr_attendance.menu_hr_attendance_view_attendances_management"
+              action="hr_attendance.hr_attendance_management_action"
+              sequence="1"/>
+
+    <!-- Sous « Gestion » : au premier niveau, la barre débordait à 1280 points. -->
     <menuitem id="menu_hr_dz_recovery"
               name="Récupérations"
-              parent="hr_attendance.menu_hr_attendance_root"
+              parent="hr_attendance.menu_hr_attendance_view_attendances_management"
               action="hr_dz_recovery_action"
-              sequence="8"
+              sequence="10"
               groups="hr.group_hr_user,hr_holidays.group_hr_holidays_user"/>
 
 </odoo>
