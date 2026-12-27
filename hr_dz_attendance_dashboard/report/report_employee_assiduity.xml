@@ -59,7 +59,7 @@
                                 <tr>
                                     <th>Heures dues / faites</th>
                                     <td><t t-esc="'%.2f' % s['planned_hours']"/> h / <t t-esc="'%.2f' % s['worked_hours']"/> h
-                                        (écart <t t-esc="'%+.2f' % s['balance_hours']"/> h)</td>
+                                        (écart <t t-esc="'%+.2f' % s['balance_hours']"/> h<t t-if="s['has_day_in_progress']">, sans la journée en cours</t>)</td>
                                     <th>Heures sup. approuvées</th>
                                     <td><t t-esc="'%.2f' % s['overtime_hours']"/> h</td>
                                 </tr>

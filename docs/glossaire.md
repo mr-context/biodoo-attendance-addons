@@ -17,6 +17,7 @@ termes interdits dans les vues, les menus et les textes affichés par le code.
 | La présence reconstituée (entrée → sortie) | **présence** | attendance |
 | Une présence sans sortie, l'employé étant encore au travail | **en cours** | sortie non pointée |
 | Une présence sans sortie, qui ne viendra plus | **sortie oubliée** | absence, sortie manquante |
+| Les heures faites moins les heures dues, sans la journée en cours | **écart d'heures** | solde, delta |
 | Un écart de présence (retard, sortie oubliée, durée anormale…) | **anomalie** — et seulement cela | — |
 | La somme retirée du salaire pour un retard / départ anticipé | **retenue** (« retenues à décider ») | anomalie, déduction |
 | Ce qui doit être corrigé par les RH | **À corriger** (file unique) | à traiter |

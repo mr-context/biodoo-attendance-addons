@@ -6,7 +6,6 @@ Les journées viennent du moteur de prestations (day_facts) : même planning,
 mêmes fériés et même constat d'absence que la paie."""
 
 import logging
-from datetime import datetime
 
 from odoo import models, fields, api, _
 from odoo.exceptions import UserError
@@ -26,11 +25,12 @@ class AttendanceAnomalyReportLine(models.TransientModel):
 
     date = fields.Date(string='Date')
     dayofweek_label = fields.Char(string='Jour')
-    scheduled_hours = fields.Float(string='H. prévues', digits=(4, 2))
+    # Sans arrondi : l'écart additionne les mêmes heures que la page Assiduité.
+    scheduled_hours = fields.Float(string='H. prévues')
 
     check_in = fields.Datetime(string='Entrée')
     check_out = fields.Datetime(string='Sortie')
-    worked_hours = fields.Float(string='H. travaillées', digits=(4, 2))
+    worked_hours = fields.Float(string='H. travaillées')
 
     status = fields.Selection([
         ('present', 'Présent'),
@@ -133,17 +133,17 @@ class AttendanceAnomalyReport(models.TransientModel):
         self.line_ids.unlink()
 
         engine = self.env['hr.dz.work.entry.engine']
-        now = datetime.now(engine._tz(employee)).replace(tzinfo=None)   # comme les créneaux prévus
         lines_vals = []
         for fact in engine.day_facts(employee, self.date_from, self.date_to):
             status, day = fact['status'], fact['day']
             if status in ('off', 'pending') and not fact['attendances']:
                 continue
+            due, worked, in_progress = engine.day_balance(employee, fact)
             line_vals = {
                 'wizard_id': self.id,
                 'date': day,
                 'dayofweek_label': DAYS_FR[day.weekday()],
-                'scheduled_hours': fact['planned'],
+                'scheduled_hours': due,
             }
             attendances = fact['attendances']
             if status == 'holiday' and not attendances:
@@ -157,13 +157,12 @@ class AttendanceAnomalyReport(models.TransientModel):
                     'status': 'anomaly' if any(attendances.mapped('is_anomaly')) else 'present',
                     'check_in': first.check_in,
                     'check_out': last.check_out,
-                    'worked_hours': sum(attendances.mapped('worked_hours')),
+                    'worked_hours': worked,
                     'late_minutes': first.late_minutes,
                     'early_leave_minutes': last.early_leave_minutes,
                     'anomaly_ids': [(6, 0, attendances.anomaly_ids.ids)],
                     'attendance_id': first.id,
-                    'in_progress': now < max((stop for _start, stop in fact['intervals']), default=now)
-                    or any(not att.check_out and not att._checkout_forgotten() for att in attendances),
+                    'in_progress': in_progress,
                 })
             else:
                 line_vals['status'] = 'absent'

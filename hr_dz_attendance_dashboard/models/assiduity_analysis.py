@@ -237,6 +237,7 @@ class HrDzAssiduityAnalysis(models.AbstractModel):
         if first_in and sched_start:
             offset = round((first_in - sched_start).total_seconds() / 60)
         codes = set(atts.mapped('anomaly_ids.code'))
+        due, worked, in_progress = self._engine().day_balance(employee, fact)
         note = ''
         if fact['holiday']:
             note = fact['holiday'].name or ''
@@ -246,7 +247,10 @@ class HrDzAssiduityAnalysis(models.AbstractModel):
             'day': fact['day'],
             'status': fact['status'],
             'planned': round(fact['planned'], 2),
-            'worked': round(sum(atts.mapped('worked_hours')), 2),
+            'worked': round(worked, 2),
+            # Écart d'heures : non arrondi, pour additionner juste.
+            'balance': (due, worked),
+            'in_progress': in_progress,
             'late_min': late_min,
             'early_min': early_min,
             'offset': offset,
@@ -291,8 +295,9 @@ class HrDzAssiduityAnalysis(models.AbstractModel):
         early = [r for r in rows if r['early_min'] > 0]
         absent = [r for r in rows if r['status'] == 'absent']
         missing = [r for r in rows if r['status'] == 'missing_punch']
-        planned_hours = sum(r['planned'] for r in expected)
-        worked_hours = sum(r['worked'] for r in rows)
+        done = [r['balance'] for r in rows if not r['in_progress']]
+        planned_hours = sum(due for due, _worked in done)
+        worked_hours = sum(worked for _due, worked in done)
         late_minutes = sum(r['late_min'] for r in late)
         summary = {
             'expected_days': len(expected),
@@ -313,6 +318,7 @@ class HrDzAssiduityAnalysis(models.AbstractModel):
             'planned_hours': round(planned_hours, 2),
             'worked_hours': round(worked_hours, 2),
             'balance_hours': round(worked_hours - planned_hours, 2),
+            'has_day_in_progress': any(r['in_progress'] for r in rows),
             'overtime_hours': round(sum(r['overtime'] for r in rows), 2),
             'tolerance_edge_count': sum(1 for r in rows if r['tolerance_edge']),
             'suspect_count': sum(1 for r in rows if r['suspect']),

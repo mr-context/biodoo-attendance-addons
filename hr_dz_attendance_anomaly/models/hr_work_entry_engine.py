@@ -1,9 +1,26 @@
 # -*- coding: utf-8 -*-
+from datetime import datetime
+
 from odoo import models
 
 
 class HrDzWorkEntryEngine(models.AbstractModel):
     _inherit = 'hr.dz.work.entry.engine'
+
+    def day_balance(self, employee, fact):
+        """Heures dues et faites d'une journée : (dues, faites, en cours).
+
+        SEUL calcul de l'écart d'heures : la feuille de présence imprimée et la page
+        Assiduité l'additionnent. Rien n'est dû un jour de repos, férié ou de congé.
+        « En cours » : l'horaire du jour n'est pas fini, ou l'employé est encore au
+        travail ; la journée ne compte pas encore, sinon elle passe pour un déficit."""
+        due = fact['planned'] if fact['status'] in ('present', 'missing_punch', 'absent') else 0.0
+        attendances = fact['attendances']
+        now = datetime.now(self._tz(employee)).replace(tzinfo=None)     # comme les créneaux prévus
+        in_progress = bool(attendances) and (
+            now < max((stop for _start, stop in fact['intervals']), default=now)
+            or any(attendances.mapped(lambda att: not att.check_out and not att._checkout_forgotten())))
+        return due, sum(attendances.mapped('worked_hours')), in_progress
 
     def _absence_decided_by_hr(self, employee, policy):
         """Mode manuel : l'absence va dans « Retenues à décider »."""

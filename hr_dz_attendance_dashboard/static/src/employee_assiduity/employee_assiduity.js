@@ -226,7 +226,8 @@ export class EmployeeAssiduity extends Component {
                 tone: s.break_over_count ? "warning" : "", drill: "break_over",
             }),
             kpi("balance", "Écart d'heures", this.hours(s.balance_hours, true), null, {
-                sub: `${this.hours(s.worked_hours)} faites / ${this.hours(s.planned_hours)} dues`,
+                sub: `${this.hours(s.worked_hours)} faites / ${this.hours(s.planned_hours)} dues`
+                    + (s.has_day_in_progress ? ", sans la journée en cours" : ""),
                 tone: s.balance_hours < 0 ? "danger" : "",
             }),
             kpi("overtime", "Heures sup. approuvées", this.hours(s.overtime_hours), null, {
