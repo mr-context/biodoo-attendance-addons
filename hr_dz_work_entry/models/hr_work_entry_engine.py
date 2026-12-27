@@ -141,7 +141,7 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         # n'est pas un créneau du jour J (sinon : « prévu 00:00-24:00 », retard
         # de 6 h et départ anticipé de 10 h sur chaque nuit — T32).
         if any(l.hour_to >= 24 for l in self._day_lines(calendar, day - timedelta(days=1))):
-            lines = lines.filtered(lambda a: a.hour_from > 0)
+            lines -= self._night_tail(calendar, day)
         if not lines:
             return []
 
@@ -157,23 +157,79 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         intervals = sorted(interval(line.hour_from, line.hour_to) for line in lines)
         # … et la nuit commencée le jour J se prolonge sur la ligne 0-x du lendemain.
         next_midnight = midnight + timedelta(days=1)
-        tail = self._day_lines(calendar, day + timedelta(days=1)).filtered(lambda a: a.hour_from == 0)
-        if tail:
-            intervals = [(start, next_midnight + timedelta(hours=max(tail.mapped('hour_to'))))
+        tail = self._night_tail(calendar, day + timedelta(days=1))
+        if tail and any(stop == next_midnight for _start, stop in intervals):
+            first = tail.filtered(lambda a: a.hour_from == 0)
+            intervals = [(start, next_midnight + timedelta(hours=max(first.mapped('hour_to'))))
                          if stop == next_midnight else (start, stop)
                          for start, stop in intervals]
+            # Après la pause de la nuit : toujours la nuit du jour J.
+            intervals += [(next_midnight + timedelta(hours=line.hour_from),
+                           next_midnight + timedelta(hours=line.hour_to)) for line in tail - first]
         return intervals
 
     @api.model
-    def _day_lines(self, calendar, day):
-        """Lignes de travail (hors pause déjeuner) du planning pour ce jour,
-        semaine paire/impaire comprise."""
+    def _day_lines(self, calendar, day, lunch=False):
+        """Lignes de travail (hors pause déjeuner, sauf demande) du planning pour ce
+        jour, semaine paire/impaire comprise."""
         lines = calendar.attendance_ids.filtered(
-            lambda a: a.dayofweek == str(day.weekday()) and a.day_period != 'lunch')
+            lambda a: a.dayofweek == str(day.weekday()) and (lunch or a.day_period != 'lunch'))
         if calendar.two_weeks_calendar:
             week_type = str(self.env['resource.calendar.attendance'].get_week_type(day))
             lines = lines.filtered(lambda a: a.week_type == week_type)
         return lines
+
+    @api.model
+    def _night_tail(self, calendar, day):
+        """Lignes de ce jour qui finissent une nuit commencée la veille : celle qui part
+        de 0 h, et ce qui suit sa pause (0-2, pause 2-3, puis 3-6)."""
+        lines = self._day_lines(calendar, day, lunch=True).sorted('hour_from')
+        tail = lines.filtered(lambda a: a.hour_from == 0 and a.day_period != 'lunch')
+        reach = max(tail.mapped('hour_to'), default=None)
+        while tail:
+            pause = lines.filtered(lambda a: a.day_period == 'lunch' and a.hour_from == reach)[:1]
+            after = lines.filtered(lambda a: a.day_period != 'lunch' and pause and a.hour_from == pause.hour_to)
+            if not after:
+                break
+            tail |= after
+            reach = max(after.mapped('hour_to'))
+        return tail
+
+    @api.model
+    def _ends_next_day(self, calendar, day):
+        """Le poste de ce jour passe-t-il minuit ?"""
+        midnight = datetime.combine(day + timedelta(days=1), time.min)
+        return any(stop > midnight for _start, stop in self._usual_intervals(calendar, day))
+
+    @api.model
+    def _expected_hours(self, employee, calendar, day):
+        """Heures attendues ce jour-là, pour les horaires qu'Odoo lit mal ; None pour un
+        horaire de jour ordinaire.
+
+        Poste de nuit : la nuit appartient tout entière au jour où elle commence. Odoo la
+        coupe à minuit : il attendait 3 h de la première nuit de la semaine, et les 5
+        autres passaient en heures sup.
+
+        Rien n'est attendu un férié ni un congé d'une journée."""
+        if not calendar or calendar.flexible_hours or not (
+                self._ends_next_day(calendar, day) or self._ends_next_day(calendar, day - timedelta(days=1))):
+            return None
+        tz = self._tz(employee)
+        day_start, day_stop = self._utc_bounds(day, day, tz)
+        intervals = self._planned_intervals(employee, calendar, day)
+        hours = self._hours_of(intervals)
+        spans = [(self._to_utc(start, tz), self._to_utc(stop, tz)) for start, stop in intervals]
+        if not hours or self._holiday_on(
+                self._public_holidays(employee.company_id, day, day, tz), day, calendar):
+            return 0.0
+        whole = hours
+        for leave in self._validated_leaves(employee, day_start, max(day_stop, spans[-1][1])):
+            if leave.request_unit_hours:
+                hours -= sum(max(0.0, (min(stop, leave.date_to) - max(start, leave.date_from)).total_seconds())
+                             for start, stop in spans) / 3600.0
+            elif day in self._local_days(leave.date_from, leave.date_to, tz, day, day):
+                hours -= whole / 2 if leave.request_unit_half else whole
+        return max(hours, 0.0)
 
     @staticmethod
     def _hours_of(intervals):
@@ -207,7 +263,7 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         planned = self._planned_intervals(employee, calendar, day)
         return None if planned == usual else self._hours_of(planned)
 
-    # ── Jours fériés ─────────────────────────────────────────────────────────
+    # ── Jours fériés et congés ───────────────────────────────────────────────
 
     @api.model
     def _public_holidays(self, company, date_from, date_to, tz):
@@ -242,6 +298,13 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         return (holiday and holiday.work_entry_type_id) or self.env.ref(
             'hr_dz_work_entry.work_entry_type_public_holiday', raise_if_not_found=False
         ) or self.env['hr.work.entry.type'].search([('code', '=', 'FERIE')], limit=1)
+
+    @api.model
+    def _validated_leaves(self, employee, start, stop):
+        """Congés validés de l'employé qui touchent ces bornes UTC."""
+        return self.env['hr.leave'].sudo().search([
+            ('employee_id', '=', employee.id), ('state', '=', 'validate'),
+            ('date_from', '<', stop), ('date_to', '>', start)])
 
     # ── Types de prestation ──────────────────────────────────────────────────
 
@@ -377,15 +440,9 @@ class HrDzWorkEntryEngine(models.AbstractModel):
 
         # Congés validés de l'employé.
         leaves = {}
-        if 'hr.leave' in self.env:
-            for leave in self.env['hr.leave'].search([
-                ('employee_id', '=', employee.id),
-                ('state', '=', 'validate'),
-                ('date_from', '<', utc_to),
-                ('date_to', '>', utc_from),
-            ]):
-                for day in self._local_days(leave.date_from, leave.date_to, tz, date_from, date_to):
-                    leaves.setdefault(day, leave)
+        for leave in self._validated_leaves(employee, utc_from, utc_to):
+            for day in self._local_days(leave.date_from, leave.date_to, tz, date_from, date_to):
+                leaves.setdefault(day, leave)
 
         facts = []
         day = date_from
@@ -396,10 +453,7 @@ class HrDzWorkEntryEngine(models.AbstractModel):
             fact = {
                 'day': day,
                 'version': version,
-                'in_contract': bool(
-                    version.contract_date_start
-                    and version.contract_date_start <= day
-                    and (not version.contract_date_end or version.contract_date_end >= day)),
+                'in_contract': bool(version.contract_date_start) and self._in_contract(version, day),
                 # Prestations calculées depuis les pointages (sinon : Odoo,
                 # d'après l'horaire, pour le personnel dispensé de pointage).
                 'from_attendance': version.work_entry_source == 'attendance',
@@ -417,6 +471,13 @@ class HrDzWorkEntryEngine(models.AbstractModel):
             facts.append(fact)
             day += timedelta(days=1)
         return facts
+
+    @api.model
+    def _in_contract(self, version, day):
+        """Sans date de contrat, rien ne sort le jour du contrat."""
+        return not version.contract_date_start or (
+            version.contract_date_start <= day
+            and (not version.contract_date_end or version.contract_date_end >= day))
 
     @api.model
     def _day_status(self, fact, policy):

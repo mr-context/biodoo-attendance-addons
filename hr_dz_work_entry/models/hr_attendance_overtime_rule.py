@@ -59,6 +59,12 @@ class HrAttendanceOvertimeRule(models.Model):
                 if time_start <= att.check_out and att.check_in <= time_stop)
         return Intervals(intervals, keep_distinct=True)
 
+    def _generate_overtime_vals(self, employee, attendances, version_map):
+        """Odoo calcule en heures à virgule : une journée faite à l'heure pile laissait
+        parfois un milliardième d'heure sup. Moins d'une seconde n'en est pas une."""
+        return [vals for vals in super()._generate_overtime_vals(employee, attendances, version_map)
+                if vals['duration'] * 3600 >= 1]
+
     def _dz_outside_schedule(self, attendances, version_map):
         """« En dehors de tel horaire » : les jours où cet horaire est remplacé
         (Ramadan), les heures sup. commencent à la fin du créneau de ce jour-là."""
@@ -84,14 +90,20 @@ class HrAttendanceOvertimeRule(models.Model):
     def _get_expected_hours_from_contract(self, date, version, period='day'):
         """Heures au-delà desquelles commencent les heures sup. : celles de l'horaire
         qui s'applique vraiment ce jour-là (Ramadan compris). Odoo lit le planning ;
-        seuls les jours où il est remplacé sont repris ici. Un férié ou un congé
-        n'attend toujours aucune heure."""
+        seuls sont repris ici les jours où il est remplacé, et les postes de nuit qu'il
+        coupe à minuit. Un férié ou un congé n'attend toujours aucune heure."""
         expected = super()._get_expected_hours_from_contract(date, version, period)
         engine, employee = self.env['hr.dz.work.entry.engine'].sudo(), version.employee_id.sudo()
         monday = date - timedelta(days=date.weekday())
         native = expected
         for day in [date] if period == 'day' else [monday + timedelta(days=n) for n in range(7)]:
-            calendar = engine._calendar(employee, employee._get_version(day))
+            current = employee._get_version(day)
+            calendar = engine._calendar(employee, current)
+            hours = engine._expected_hours(employee, calendar, day)
+            if hours is not None:
+                expected += (hours if engine._in_contract(current, day) else 0.0) \
+                    - super()._get_expected_hours_from_contract(day, version)
+                continue
             special = engine._special_hours(employee, calendar, day)
             if special is None:
                 continue
