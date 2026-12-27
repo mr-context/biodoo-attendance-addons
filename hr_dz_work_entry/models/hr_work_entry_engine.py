@@ -414,7 +414,8 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         Retourne une liste de dicts (un par jour) : day, version, in_contract,
         from_attendance, planned (heures), intervals (créneaux locaux), flexible (horaire
         sans créneaux), attendances, overtime ({taux: heures approuvées}), overtime_lines
-        (lignes approuvées), holiday, leave, finished, absence_due, status (voir _day_status).
+        (lignes approuvées), beyond (heures au-delà de l'horaire, approuvées ou non),
+        holiday, leave, finished, absence_due, status (voir _day_status).
         """
         employee = employee.sudo()
         tz = self._tz(employee)
@@ -431,17 +432,20 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         ], order='check_in'):
             att_by_day[self._local_date(att.check_in, tz)] |= att
 
-        # Heures supplémentaires APPROUVÉES (règles et validation d'Odoo),
-        # par jour et par taux de majoration.
+        # Heures supplémentaires (règles et validation d'Odoo). Approuvées : par jour et
+        # par taux de majoration. Refusées ou à approuver : seulement « beyond ».
         overtime = defaultdict(lambda: defaultdict(float))
         overtime_lines = defaultdict(lambda: self.env['hr.attendance.overtime.line'])
+        beyond = defaultdict(float)
         for line in self.env['hr.attendance.overtime.line'].search([
             ('employee_id', '=', employee.id),
             ('date', '>=', date_from),
             ('date', '<=', date_to),
-            ('status', '=', 'approved'),
         ], order='date, id'):
             if line.amount_rate > 1.0:
+                granted = line.manual_duration if line.status == 'approved' else 0.0
+                beyond[line.date] += max(line.duration, granted)
+            if line.amount_rate > 1.0 and line.status == 'approved':
                 overtime[line.date][round(line.amount_rate, 4)] += line.manual_duration
                 overtime_lines[line.date] |= line
 
@@ -471,6 +475,7 @@ class HrDzWorkEntryEngine(models.AbstractModel):
                 'flexible': bool(calendar and calendar.flexible_hours),
                 'attendances': att_by_day.get(day, self.env['hr.attendance']),
                 'overtime': dict(overtime.get(day, {})),
+                'beyond': beyond.get(day, 0.0),
                 'overtime_lines': overtime_lines.get(day, self.env['hr.attendance.overtime.line']),
                 'holiday': self._holiday_on(holidays, day, calendar),
                 'leave': leaves.get(day),
@@ -650,7 +655,14 @@ class HrDzWorkEntryEngine(models.AbstractModel):
 
         complete = fact['attendances'].filtered('check_out')
         overtime = fact['overtime']
-        normal = sum(complete.mapped('worked_hours')) - sum(overtime.values())
+        # Le travail normal est celui de l'horaire : une heure sup. refusée ou pas encore
+        # approuvée n'en est pas (D42). Quand il ne resterait rien (jour de repos ou
+        # férié travaillé, puis refusé), la présence garde ses heures : le jour compte
+        # toujours pour le panier et le transport.
+        worked = sum(complete.mapped('worked_hours'))
+        normal = worked - fact['beyond']
+        if normal < 0.01:
+            normal = worked - sum(overtime.values())
         if status == 'missing_punch' and (
                 policy.missing_punch_rule == 'planned'
                 or (policy.missing_punch_rule == 'hr'

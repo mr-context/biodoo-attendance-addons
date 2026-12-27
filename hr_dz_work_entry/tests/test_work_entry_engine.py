@@ -157,7 +157,7 @@ class TestWorkEntryEngine(TransactionCase):
                    for e in entries if e.work_entry_type_id.overtime_rate > 1}
         self.assertEqual(by_rate, {1.5: 2.0, 1.85: 1.0}, 'refusées ignorées, taux 185 % créé')
         work = entries.filtered(lambda e: e.work_entry_type_id == self.work)
-        self.assertAlmostEqual(work.duration, 8.0 - 3.0)
+        self.assertAlmostEqual(work.duration, 8.0 - 7.0, msg='les 4 h refusées ne sont pas du travail normal (D42)')
 
     def test_planned_intervals_single_definition(self):
         """Le prévu : pause exclue, poste de nuit sur deux jours."""

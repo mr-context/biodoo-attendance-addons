@@ -52,6 +52,45 @@ class TestOvertimeDecision(TransactionCase):
             ('employee_id', '=', self.employee.id), ('date', '=', day),
             ('work_entry_type_id.overtime_rate', '>', 1)]).mapped('duration')), 2)
 
+    def _entries(self, day=LUNDI):
+        """{code: heures} des prestations de ce jour."""
+        return {entry.work_entry_type_id.code: round(entry.duration, 2) for entry in self.env['hr.work.entry'].search([
+            ('employee_id', '=', self.employee.id), ('date', '=', day)])}
+
+    # ── Travail normal : l'horaire, quelle que soit la décision (D42) ─────────
+
+    def test_heure_refusee_absente_du_travail_normal(self):
+        self._punch(LUNDI, 8, 19)
+        self.assertEqual(self._entries(), {'WORK100': 8.0, 'OT50': 3.0})
+        self._lines().action_refuse()
+        self.assertEqual(self._entries(), {'WORK100': 8.0})
+        self._lines().action_approve()
+        self.assertEqual(self._entries(), {'WORK100': 8.0, 'OT50': 3.0})
+
+    def test_heure_a_approuver_absente_du_travail_normal(self):
+        self.company.attendance_overtime_validation = 'by_manager'
+        self._punch(LUNDI, 8, 19)
+        self.assertEqual(self._lines().status, 'to_approve')
+        self.assertEqual(self._entries(), {'WORK100': 8.0})
+
+    def test_heures_accordees_en_partie(self):
+        """Trois heures faites, une accordée : les deux autres ne sont pas du travail normal."""
+        self._punch(LUNDI, 8, 19)
+        self._lines().manual_duration = 1.0
+        self.assertEqual(self._entries(), {'WORK100': 8.0, 'OT50': 1.0})
+
+    def test_jour_de_repos_refuse_reste_un_jour_de_presence(self):
+        """Rien de prévu ce jour-là : la présence reste visible (panier, transport)."""
+        vendredi = date(2026, 10, 9)
+        self._punch(vendredi, 8, 13)
+        self.assertEqual(self._entries(vendredi), {'OT50': 5.0})
+        self._lines(vendredi).action_refuse()
+        self.assertEqual(self._entries(vendredi), {'WORK100': 5.0})
+
+    def test_journee_courte_sans_heure_sup_inchangee(self):
+        self._punch(LUNDI, 8, 14)
+        self.assertEqual(self._entries(), {'WORK100': 6.0})
+
     # ── Refus ────────────────────────────────────────────────────────────────
 
     def test_refus_garde_quand_un_autre_jour_change(self):
