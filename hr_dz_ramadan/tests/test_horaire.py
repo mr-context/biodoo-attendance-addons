@@ -255,6 +255,20 @@ class TestHoraire(RamadanCase):
             right = self.env['hr.dz.recovery'].search([('employee_id', '=', self.homme.id), ('date', '=', day)])
             self.assertEqual((right.hours, right.days), (8.0, 1.0), day)
 
+    @freeze_time('2026-12-05 08:00:00')
+    def test_minimum_de_recuperation_pendant_le_ramadan(self):
+        """Un vendredi de Ramadan suit la même règle que les autres vendredis."""
+        self.policy.write({'recovery_enabled': True, 'recovery_basis': 'flat',
+                           'recovery_flat_minimum': 1.0, 'recovery_flat_threshold': 4.0})
+        self._period()
+        for employee, day, stop, hours, entries in (
+                (self.homme, date(2026, 11, 13), 9.5, [], {'OT50': 0.5}),
+                (self.homme, date(2026, 11, 20), 10, [4.0], {'MAJ50': 1.0}),
+                (self.femme, date(2026, 11, 20), 13, [8.0], {'MAJ50': 4.0})):
+            self._punch(employee, day, 9, stop)
+            rights = self.env['hr.dz.recovery'].search([('employee_id', '=', employee.id), ('date', '=', day)])
+            self.assertEqual((rights.mapped('hours'), self._entries(employee, day)), (hours, entries))
+
     # ── Personnel dispensé de pointage ───────────────────────────────────────
 
     @freeze_time('2026-12-05 08:00:00')

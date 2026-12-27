@@ -165,6 +165,15 @@ class HrDzRecovery(models.Model):
     # ── Synchronisation depuis le moteur ─────────────────────────────────────
 
     @api.model
+    def _used_days(self, employee, date_from, date_to):
+        """Jours dont le repos a déjà servi : pris (même en partie), payé ou perdu."""
+        return set(self.sudo().search([
+            ('employee_id', '=', employee.id),
+            ('date', '>=', date_from), ('date', '<=', date_to),
+            ('state', '!=', 'cancelled'),
+        ]).filtered(lambda rec: rec.state in ('paid', 'lost') or rec.taken_hours > 0).mapped('date'))
+
+    @api.model
     def _sync_days(self, employee, policy, recovery_days):
         """Aligne les droits sur les journées recalculées par le moteur.
 
@@ -208,6 +217,8 @@ class HrDzRecovery(models.Model):
                        if (abs(rec[k] - v) > 1e-6 if isinstance(v, float) else rec[k] != v)}
             if not changed:
                 continue
+            if rec.taken_hours > 0 and set(changed) == {'hours'}:
+                continue    # mêmes pointages : seul un réglage a changé depuis
             if hours < rec.taken_hours - 1e-6:
                 changed['hours'] = rec.taken_hours
                 changed['needs_review'] = True

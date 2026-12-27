@@ -6,6 +6,8 @@ ont décidé. La décision est écrite ici quand ils la prennent, et rendue à c
 nouvelle ligne qui couvre les mêmes heures."""
 from odoo import api, fields, models, _
 
+from ..tools import hours_label
+
 EPSILON = 1e-4
 
 COMPENSATIONS = [
@@ -118,9 +120,4 @@ class HrAttendanceOvertimeDecision(models.Model):
         attendance.message_post(body=_(
             "Heures sup. : %(before)s %(said)s par les RH, %(now)s constatées depuis la correction du "
             "pointage. À revoir.",
-            before=self._hours_label(self.duration), said=said, now=self._hours_label(found)))
-
-    @staticmethod
-    def _hours_label(hours):
-        minutes = round(hours * 60)
-        return '%d h %02d' % divmod(minutes, 60) if minutes % 60 else '%d h' % (minutes // 60)
+            before=hours_label(self.duration), said=said, now=hours_label(found)))

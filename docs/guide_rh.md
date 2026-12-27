@@ -57,6 +57,21 @@ corrigé ensuite. Deux nuances :
   qu'il a vues. S'il y en a plus après une correction, la ligne redevient « à
   approuver ».
 
+**Récupérations : à partir de combien d'heures ?** Présences → Configuration →
+Politiques de présence. Avec le forfait (« journée ou demi-journée »), deux seuils
+règlent un jour de repos ou férié travaillé :
+
+- **Pas de récupération en dessous de** : ces heures ne sont pas perdues, elles sont
+  payées en heures supplémentaires, majoration comprise. 0 = pas de minimum ;
+- **Journée entière à partir de** : entre les deux seuils, une demi-journée. Deux
+  seuils égaux : jamais de demi-journée. Pour donner une journée dès une heure
+  travaillée le vendredi, mettez 1 h aux deux.
+
+La politique affiche la règle en une phrase. Votre choix sur une ligne d'heures sup.
+(colonne « Compensation ») passe toujours avant. Un repos déjà pris ou payé ne bouge
+pas si vous changez un seuil. Si les heures sup. passent par un responsable, le repos
+n'apparaît qu'après son accord.
+
 ## 5. Les alertes qui arrivent seules
 
 Dans vos activités (cloche en haut de l'écran) :

@@ -97,8 +97,13 @@
                             <field name="recovery_rest_day_mode" widget="radio"/>
                             <field name="recovery_holiday_mode" widget="radio"/>
                             <field name="recovery_basis" widget="radio"/>
+                            <field name="recovery_flat_minimum" widget="float_time"
+                                   invisible="recovery_basis != 'flat'"/>
                             <field name="recovery_flat_threshold" widget="float_time"
                                    invisible="recovery_basis != 'flat'"/>
+                            <div class="text-muted mb-2" colspan="2" invisible="not recovery_rule_label">
+                                <field name="recovery_rule_label" nolabel="1"/>
+                            </div>
                         </group>
                         <group string="Quand le prendre">
                             <field name="recovery_validity" widget="radio"/>

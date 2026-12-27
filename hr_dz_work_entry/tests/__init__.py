@@ -3,3 +3,4 @@ from . import test_recovery
 from . import test_menus
 from . import test_droits
 from . import test_overtime_decision
+from . import test_recovery_minimum

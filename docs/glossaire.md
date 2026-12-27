@@ -18,6 +18,8 @@ termes interdits dans les vues, les menus et les textes affichés par le code.
 | Un écart de présence (retard, sortie oubliée, durée anormale…) | **anomalie** — et seulement cela | — |
 | La somme retirée du salaire pour un retard / départ anticipé | **retenue** (« retenues à décider ») | anomalie, déduction |
 | Ce qui doit être corrigé par les RH | **À corriger** (file unique) | à traiter |
+| Le repos gagné en travaillant un jour de repos ou férié | **récupération** | repos compensateur, crédit |
+| Les heures travaillées sous lesquelles il n'y a pas de repos | **minimum** (« Pas de récupération en dessous de ») | seuil bas |
 | Une journée valorisée pour la paie | **prestation** | work entry |
 | Le droit d'utiliser une pointeuse avec biodoo | **créneau de licence** | slot, emplacement, place |
 | Le gabarit biométrique (doigt, visage, paume) | **empreinte** (biométrique) | template, biodata |

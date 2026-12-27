@@ -447,8 +447,10 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         kept = WorkEntry.browse()
         recovery_days = {}
         facts = self.day_facts(employee, date_from, date_to)
+        used_days = self.env['hr.dz.recovery']._used_days(employee, date_from, date_to)
         for fact in facts:
             day = fact['day']
+            fact['recovery_used'] = day in used_days
             fact['overtime_split'] = self._overtime_split(fact, policy, cap_state)
             day_entries = existing_by_day[day]
             owned_by_hr = day_entries.filtered(
@@ -501,9 +503,15 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         temps rendu en repos) ou 'recovered' (tout rendu en repos). SEUL
         endroit qui en décide : une heure ne peut être ni payée deux fois ni
         à la fois payée et rendue. Ordre : choix des RH sur la ligne, puis
-        plafond mensuel des jours ouvrés, puis politique.
+        minimum d'un jour de repos, puis plafond mensuel des jours ouvrés, puis
+        politique.
         """
         kind = self._day_kind(fact)
+        # Tout le travail du jour compte pour le minimum, sauf ce que les RH paient.
+        # Un repos déjà pris ou réglé a servi : ses heures ne redeviennent pas payées
+        # parce qu'un réglage a changé depuis.
+        too_short = not fact.get('recovery_used') and policy._recovery_below_minimum(kind, sum(
+            line.manual_duration for line in fact['overtime_lines'] if line.dz_compensation != 'paid'))
         split = []
         for line in fact['overtime_lines']:
             rate, hours = round(line.amount_rate, 4), line.manual_duration
@@ -512,7 +520,7 @@ class HrDzWorkEntryEngine(models.AbstractModel):
             if policy.recovery_enabled and line.dz_compensation:
                 split.append((rate, hours, line.dz_compensation))
                 continue
-            treatment = policy._recovery_mode(kind)
+            treatment = 'paid' if too_short else policy._recovery_mode(kind)
             if kind == 'weekday' and cap_state is not None:
                 month = (fact['day'].year, fact['day'].month)
                 if cap_state['month'] != month:

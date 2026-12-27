@@ -27,6 +27,8 @@ from datetime import timedelta
 from odoo import api, fields, models, _
 from odoo.exceptions import ValidationError
 
+from ..tools import hours_label
+
 COSTS = [
     ('minutes', 'Temps réel'),
     ('half_day', 'Demi-journée'),
@@ -172,8 +174,16 @@ class HrAttendancePolicy(models.Model):
         help="Temps réel : 8 h travaillées = 8 h de repos, 4 h = 4 h.\n"
              "Forfait : à partir du seuil, une journée de repos ; en dessous, une "
              "demi-journée.")
+    recovery_flat_minimum = fields.Float(
+        string='Pas de récupération en dessous de (h)', default=0.0,
+        help="Travailler moins longtemps que cela un jour de repos ou férié ne donne "
+             "aucun repos : ces heures sont payées en heures supplémentaires, "
+             "majoration comprise. 0 = la première minute donne déjà un repos.")
     recovery_flat_threshold = fields.Float(
-        string='Journée entière à partir de (h)', default=4.0)
+        string='Journée entière à partir de (h)', default=4.0,
+        help="Entre le minimum et ce seuil : une demi-journée. Si les deux sont égaux, "
+             "il n'y a jamais de demi-journée.")
+    recovery_rule_label = fields.Char(compute='_compute_recovery_rule_label', string='Règle appliquée')
     recovery_validity = fields.Selection([
         ('days', 'Dans un délai en jours'),
         ('next_month_end', 'Avant la fin du mois suivant'),
@@ -207,7 +217,7 @@ class HrAttendancePolicy(models.Model):
         'AND absence_after_days >= 1)',
         'Tolérances et arrondis positifs ; une absence se constate au plus tôt le lendemain.')
     _recovery_positive = models.Constraint(
-        'CHECK(recovery_overtime_cap >= 0 AND recovery_flat_threshold >= 0 '
+        'CHECK(recovery_overtime_cap >= 0 AND recovery_flat_threshold >= 0 AND recovery_flat_minimum >= 0 '
         'AND recovery_validity_days >= 0 AND recovery_reminder_days >= 0)',
         'Les réglages des récupérations doivent être positifs.')
 
@@ -216,6 +226,31 @@ class HrAttendancePolicy(models.Model):
         for p in self:
             if p.recovery_validity == 'days' and p.recovery_validity_days < 1:
                 raise ValidationError(_("Indiquez en combien de jours une récupération doit être prise."))
+
+    @api.constrains('recovery_enabled', 'recovery_basis', 'recovery_flat_minimum', 'recovery_flat_threshold')
+    def _check_recovery_minimum(self):
+        for p in self:
+            if (p.recovery_enabled and p.recovery_basis == 'flat'
+                    and p.recovery_flat_minimum > p.recovery_flat_threshold):
+                raise ValidationError(_(
+                    "Le minimum pour une récupération (%(minimum)s) dépasse le seuil de la journée entière "
+                    "(%(full)s) : il doit être plus petit, ou égal.",
+                    minimum=hours_label(p.recovery_flat_minimum), full=hours_label(p.recovery_flat_threshold)))
+
+    @api.depends('recovery_enabled', 'recovery_basis', 'recovery_flat_minimum', 'recovery_flat_threshold')
+    def _compute_recovery_rule_label(self):
+        first = _("la première minute")
+        for p in self:
+            if not p.recovery_enabled or p.recovery_basis != 'flat':
+                p.recovery_rule_label = False
+                continue
+            low, full = (hours_label(h) if h > 0 else first
+                         for h in (p.recovery_flat_minimum, p.recovery_flat_threshold))
+            parts = [_("rien sous %s") % low] if p.recovery_flat_minimum > 0 else []
+            if p.recovery_flat_minimum < p.recovery_flat_threshold:
+                parts.append(_("une demi-journée dès %s") % low)
+            parts.append(_("une journée dès %s") % full)
+            p.recovery_rule_label = _("Un jour de repos travaillé : %s.") % ', '.join(parts)
 
     @api.depends('employee_ids')
     def _compute_employee_count(self):
@@ -353,6 +388,12 @@ class HrAttendancePolicy(models.Model):
             'holiday': self.recovery_holiday_mode,
         }.get(kind, self.recovery_overtime_mode) or 'paid'
 
+    def _recovery_below_minimum(self, kind, hours):
+        """Forfait : trop peu d'heures un jour de repos ou férié pour gagner un repos."""
+        self.ensure_one()
+        return (kind in ('rest_day', 'holiday') and self.recovery_basis == 'flat'
+                and round(hours, 4) < round(self.recovery_flat_minimum, 4))
+
     def _recovery_expiry(self, day):
         """Date limite pour prendre le repos acquis le jour `day` (False = aucune)."""
         self.ensure_one()
@@ -370,7 +411,9 @@ class HrAttendancePolicy(models.Model):
         Mixte : le temps travaillé (la majoration est payée à part).
         Récupéré : temps × taux (la majoration est rendue en repos aussi).
         Forfait (jour de repos / férié seulement) : une journée à partir du
-        seuil, une demi-journée en dessous.
+        seuil, une demi-journée en dessous. Minimum égal au seuil : jamais de
+        demi-journée. Des heures sous le minimum n'arrivent ici que si les RH les
+        ont mises en repos eux-mêmes (voir _overtime_split du moteur).
         """
         self.ensure_one()
         worked = sum(hours for _rate, hours, _t in banked)
@@ -378,6 +421,8 @@ class HrAttendancePolicy(models.Model):
             return 0.0
         if kind in ('rest_day', 'holiday') and self.recovery_basis == 'flat':
             full = self._day_hours(employee, day)
-            return full if worked >= self.recovery_flat_threshold else full / 2.0
+            threshold = self.recovery_flat_threshold
+            whole = round(worked, 4) >= round(threshold, 4) or 0 < threshold <= self.recovery_flat_minimum
+            return full if whole else full / 2.0
         return sum(hours * (rate if treatment == 'recovered' else 1.0)
                    for rate, hours, treatment in banked)
