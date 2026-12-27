@@ -51,6 +51,23 @@ employé a un **bandeau rouge** « Prestations non recalculées » sur sa fiche,
 cause y est écrite (contrat manquant, horaire absent…) : corrigez-la, le calcul
 de nuit réessaie.
 
+**Quand commencent les heures supplémentaires ?**
+
+- *Horaire de jour* : au-delà des heures prévues ce jour-là.
+- *Équipe de nuit* : une nuit appartient au jour où elle commence. Celle du dimanche
+  22 h au lundi 6 h est la journée du dimanche, même si le lundi est férié ou si le
+  mois change à minuit.
+- *Horaire flexible* : au-delà de la durée du jour (3 h pour 11 h faites sur 8 h). Tous
+  les jours se valent, vendredi et samedi compris ; seul un férié est payé en entier.
+- *Jour de repos ou férié* : dès la première heure.
+
+Une heure refusée, ou pas encore approuvée, ne s'ajoute pas au travail normal : 11 h
+faites pour 8 h prévues donnent 8 h de travail.
+
+**Jours fériés** (Congés → Configuration → Jours fériés). Un nom et des dates
+suffisent : le type de prestation « Jour férié » est déjà rempli. Changez-le seulement
+pour un jour à payer autrement.
+
 **Heures supplémentaires : votre décision reste.** Un refus, un accord, une durée
 corrigée ou un choix de compensation tient même si un pointage de la semaine est
 corrigé ensuite. Deux nuances :
@@ -95,6 +112,12 @@ Dans vos activités (cloche en haut de l'écran) :
 4. **Préparer le virement** : fichier CSV (matricule, nom, compte, net).
 5. **Valider le lot** : les bulletins ne bougent plus. Une correction de
    pointage après clôture se traite le mois suivant.
+
+**Vous corrigez une présence en cours de mois ?** Avec le recalcul automatique, le
+bulletin en brouillon suit : entrée ou sortie changée, présence supprimée ou déplacée
+dans un autre mois, pause saisie, heure sup. accordée ou refusée. Le mois apparaît dans
+Paie → « Recalculs de paie ». Si son bulletin est déjà validé, il ne change pas : la
+ligne passe en erreur et le dit.
 
 **Les états à imprimer** (Présences → Contrôle des pointages) :
 
