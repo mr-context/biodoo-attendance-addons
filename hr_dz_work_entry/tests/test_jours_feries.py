@@ -1,13 +1,14 @@
-"""D44 : un férié compte avec ou sans « type de prestation » saisi."""
+"""D43, D44 : un férié compte sur ses jours d'Alger, ni la veille ni le lendemain, et
+avec ou sans « type de prestation » saisi."""
 from datetime import date
 
 from freezegun import freeze_time
 
 from odoo.tests.common import tagged
 
-from .common import OvertimeCase
+from .common import OvertimeCase, at
 
-LUNDI, MARDI, MERCREDI = (date(2026, 10, day) for day in (5, 6, 7))
+LUNDI, MARDI, MERCREDI, JEUDI = (date(2026, 10, day) for day in (5, 6, 7, 8))
 
 
 @tagged('post_install', '-at_install', 'dz_feries')
@@ -17,6 +18,45 @@ class TestJoursFeries(OvertimeCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.meriem = cls._employee('Meriem', cls.jour)
+
+    def _worked(self, employee, *days):
+        for day in days:
+            self._punch(employee, day, 8, 16)
+        return [self._overtime(employee, day) for day in days]
+
+    # ── D43 : la veille ──────────────────────────────────────────────────────
+
+    def test_veille_et_lendemain_sont_des_jours_normaux(self):
+        self._holiday(MARDI)
+        self.assertEqual(self._worked(self.meriem, LUNDI, MARDI, MERCREDI), [0.0, 8.0, 0.0])
+
+    def test_ferie_de_deux_jours(self):
+        self._holiday(MARDI, MERCREDI)
+        self.assertEqual(self._worked(self.meriem, LUNDI, MARDI, MERCREDI, JEUDI), [0.0, 8.0, 8.0, 0.0])
+
+    def test_heures_sup_de_la_veille(self):
+        """Resté deux heures de plus la veille : deux heures sup., pas la journée."""
+        self._holiday(MARDI)
+        self._punch(self.meriem, LUNDI, 8, 18)
+        self.assertEqual(self._overtime(self.meriem, LUNDI), 2.0)
+
+    @freeze_time('2026-10-09 12:00:00')
+    def test_ferie_travaille_paye_comme_avant(self):
+        self._holiday(MARDI)
+        self._worked(self.meriem, LUNDI, MARDI)
+        self.assertEqual(self._entries(self.meriem, LUNDI), {'WORK100': 8.0})
+        self.assertEqual(self._entries(self.meriem, MARDI), {'FERIE': 8.0, 'OT50': 8.0})
+
+    def test_ferie_d_un_autre_planning(self):
+        """Férié réservé à un autre planning : ni férié ni heures sup. ici."""
+        self._holiday(MARDI, calendar_id=self.nuit.id)
+        self.assertEqual(self._worked(self.meriem, MARDI), [0.0])
+
+    def test_ferie_d_une_autre_societe(self):
+        autre = self.env['res.company'].create({'name': 'Ailleurs'})
+        self.env['resource.calendar.leaves'].with_company(autre).create({
+            'name': 'Aïd', 'date_from': at(MARDI, 0), 'date_to': at(MARDI, 23, 59)})
+        self.assertEqual(self._worked(self.meriem, MARDI), [0.0])
 
     # ── D44 : sans type de prestation ────────────────────────────────────────
 

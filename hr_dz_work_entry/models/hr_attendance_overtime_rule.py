@@ -29,8 +29,10 @@ class HrAttendanceOvertimeRule(models.Model):
         start_dt = min(attendances.mapped('check_in'))
         end_dt = max(attendances.mapped('check_out'))
         engine = self.env['hr.dz.work.entry.engine']
-        holidays = company.resource_calendar_id._get_unusual_days(start_dt, end_dt, company_id=company) \
+        unusual = company.resource_calendar_id._get_unusual_days(start_dt, end_dt, company_id=company) \
             if company.resource_calendar_id else {}
+        dates = attendances.mapped('date')
+        holidays = engine._public_holidays(employee.company_id, min(dates), max(dates), engine._tz(employee))
         want_rest = self.timing_type == 'non_work_days'
 
         intervals = []
@@ -43,8 +45,8 @@ class HrAttendanceOvertimeRule(models.Model):
                 is_rest = (not engine._planned_intervals(employee, calendar, date)
                            and engine._special_hours(employee, calendar, date) is None)
             else:
-                is_rest = bool(holidays.get(date.strftime('%Y-%m-%d')))
-            if not is_rest and self._dz_is_public_holiday(company, date):
+                is_rest = bool(unusual.get(date.strftime('%Y-%m-%d')))
+            if not is_rest and engine._holiday_on(holidays, date, calendar):
                 is_rest = True
             if is_rest != want_rest:
                 continue
@@ -56,14 +58,6 @@ class HrAttendanceOvertimeRule(models.Model):
                 for att in day_attendances
                 if time_start <= att.check_out and att.check_in <= time_stop)
         return Intervals(intervals, keep_distinct=True)
-
-    def _dz_is_public_holiday(self, company, date):
-        """Jour férié de la société (congé global sans ressource)."""
-        return bool(self.env['resource.calendar.leaves'].sudo().search_count([
-            ('resource_id', '=', False),
-            ('company_id', 'in', (company.id, False)),
-            ('date_from', '<', f'{date} 23:59:59'),
-            ('date_to', '>', f'{date} 00:00:00')], limit=1))
 
     def _dz_outside_schedule(self, attendances, version_map):
         """« En dehors de tel horaire » : les jours où cet horaire est remplacé
