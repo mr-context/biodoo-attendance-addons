@@ -336,7 +336,7 @@ class HrDzRecovery(models.Model):
     def action_view_allocation(self):
         self.ensure_one()
         return {
-            'type': 'ir.actions.act_window', 'res_model': 'hr.leave.allocation',
+            'type': 'ir.actions.act_window', 'name': _('Attribution'), 'res_model': 'hr.leave.allocation',
             'res_id': self.allocation_id.id, 'view_mode': 'form',
         }
 

@@ -111,6 +111,7 @@ class HrContractArticle(models.Model):
 
         return {
             'type': 'ir.actions.act_window',
+            'name': _('Nouvelle version de la clause'),
             'res_model': 'hr.contract.article',
             'res_id': new_article.id,
             'view_mode': 'form',

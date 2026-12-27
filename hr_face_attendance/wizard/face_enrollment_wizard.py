@@ -131,6 +131,7 @@ class FaceEnrollmentWizard(models.TransientModel):
     def _reload(self):
         return {
             'type': 'ir.actions.act_window',
+            'name': _('Enregistrer le visage'),
             'res_model': 'face.enrollment.wizard',
             'res_id': self.id,
             'views': [[False, 'form']],

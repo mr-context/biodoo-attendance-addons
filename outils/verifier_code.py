@@ -26,6 +26,9 @@
       retenues sont refusés. Un champ sans libellé n'est pas vu ici : Odoo lui
       fabrique un nom anglais, refusé par zkteco_connector/tests/test_vocabulaire.py.
 
+  R7  Fenêtre ouverte par le code (`ir.actions.act_window`) sans `name` : Odoo lui
+      met alors son propre nom, « Odoo », en titre (défaut D36).
+
 Usage : python3 outils/verifier_code.py [--liste]
 """
 import ast
@@ -180,6 +183,16 @@ def check_r6_python(tree):
     return sorted({(line, msg) for line, text in shown for msg in _word_issues(text)})
 
 
+def check_r7(tree):
+    issues = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Dict):
+            values = {key.value: value for key, value in zip(node.keys, node.values) if isinstance(key, ast.Constant)}
+            if getattr(values.get('type'), 'value', None) == 'ir.actions.act_window' and 'name' not in values:
+                issues.append((node.lineno, 'R7 fenêtre sans nom : son titre serait « Odoo »'))
+    return issues
+
+
 def check_r6_xml(text):
     blank = lambda match: re.sub(r'[^\n]', ' ', match.group())
     text = re.sub(r'<!--.*?-->', blank, text, flags=re.S)
@@ -219,7 +232,7 @@ def main():
             issues.append((path, exc.lineno or 0, 'syntaxe : %s' % exc.msg))
             continue
         for line, msg in check_r1(path, tree, lines) + check_r2(path, lines) + check_r3(path, lines) + \
-                check_r6_python(tree):
+                check_r6_python(tree) + check_r7(tree):
             issues.append((path, line, msg))
     issues += check_r4()
     issues += check_r6()
