@@ -206,19 +206,28 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         """Heures attendues ce jour-là, pour les horaires qu'Odoo lit mal ; None pour un
         horaire de jour ordinaire.
 
-        Poste de nuit : la nuit appartient tout entière au jour où elle commence. Odoo la
-        coupe à minuit : il attendait 3 h de la première nuit de la semaine, et les 5
-        autres passaient en heures sup.
+        - Poste de nuit : la nuit appartient tout entière au jour où elle commence. Odoo
+          la coupe à minuit : il attendait 3 h de la première nuit de la semaine, et les
+          5 autres passaient en heures sup.
+        - Horaire flexible : la durée du jour. Odoo lit la journée en heure universelle,
+          donc sur deux jours d'Alger, et attendait le double.
 
         Rien n'est attendu un férié ni un congé d'une journée."""
-        if not calendar or calendar.flexible_hours or not (
-                self._ends_next_day(calendar, day) or self._ends_next_day(calendar, day - timedelta(days=1))):
+        if not calendar:
             return None
         tz = self._tz(employee)
         day_start, day_stop = self._utc_bounds(day, day, tz)
-        intervals = self._planned_intervals(employee, calendar, day)
-        hours = self._hours_of(intervals)
-        spans = [(self._to_utc(start, tz), self._to_utc(stop, tz)) for start, stop in intervals]
+        if calendar.flexible_hours:
+            special = self._special_hours(employee, calendar, day)
+            hours, spans = calendar.hours_per_day if special is None else special, [(day_start, day_stop)]
+            if not hours:
+                return None
+        elif self._ends_next_day(calendar, day) or self._ends_next_day(calendar, day - timedelta(days=1)):
+            intervals = self._planned_intervals(employee, calendar, day)
+            hours = self._hours_of(intervals)
+            spans = [(self._to_utc(start, tz), self._to_utc(stop, tz)) for start, stop in intervals]
+        else:
+            return None
         if not hours or self._holiday_on(
                 self._public_holidays(employee.company_id, day, day, tz), day, calendar):
             return 0.0
@@ -403,9 +412,9 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         ils ne peuvent pas se contredire.
 
         Retourne une liste de dicts (un par jour) : day, version, in_contract,
-        from_attendance, planned (heures), intervals (créneaux locaux), attendances, overtime
-        ({taux: heures approuvées}), overtime_lines (lignes approuvées), holiday,
-        leave, finished, absence_due, status (voir _day_status).
+        from_attendance, planned (heures), intervals (créneaux locaux), flexible (horaire
+        sans créneaux), attendances, overtime ({taux: heures approuvées}), overtime_lines
+        (lignes approuvées), holiday, leave, finished, absence_due, status (voir _day_status).
         """
         employee = employee.sudo()
         tz = self._tz(employee)
@@ -459,6 +468,7 @@ class HrDzWorkEntryEngine(models.AbstractModel):
                 'from_attendance': version.work_entry_source == 'attendance',
                 'intervals': intervals,
                 'planned': self._hours_of(intervals),
+                'flexible': bool(calendar and calendar.flexible_hours),
                 'attendances': att_by_day.get(day, self.env['hr.attendance']),
                 'overtime': dict(overtime.get(day, {})),
                 'overtime_lines': overtime_lines.get(day, self.env['hr.attendance.overtime.line']),
@@ -565,7 +575,8 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         """Nature d'une journée pour les récupérations."""
         if fact['holiday']:
             return 'holiday'
-        return 'rest_day' if fact['planned'] <= 0 else 'weekday'
+        # Horaire flexible : pas de créneaux, mais ce n'est pas un jour de repos.
+        return 'rest_day' if fact['planned'] <= 0 and not fact['flexible'] else 'weekday'
 
     def _overtime_cap_state(self, employee, policy, date_from):
         """Compteur du plafond mensuel d'heures sup. payées (None sans plafond),

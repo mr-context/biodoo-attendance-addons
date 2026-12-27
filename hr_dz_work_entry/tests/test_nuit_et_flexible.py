@@ -1,4 +1,5 @@
-"""D40 : une nuit faite comme prévu ne donne aucune heure sup."""
+"""D40, D41 : une nuit faite comme prévu ne donne aucune heure sup., et un horaire
+flexible n'en donne qu'au-delà de la durée du jour."""
 from datetime import date, timedelta
 
 from freezegun import freeze_time
@@ -93,3 +94,60 @@ class TestEquipeDeNuit(OvertimeCase):
         Rule = self.env['hr.attendance.overtime.rule']
         self.assertAlmostEqual(
             Rule._get_expected_hours_from_contract(date(2026, 10, 6), self.veilleur.version_id, 'week'), 40.0)
+
+
+@tagged('post_install', '-at_install', 'dz_nuit')
+class TestHorairesFlexibles(OvertimeCase):
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.sami = cls._employee('Sami', cls.souple)
+
+    @freeze_time('2026-10-12 12:00:00')
+    def test_seules_les_heures_en_trop(self):
+        self._punch(self.sami, DIMANCHE, 8, 19)
+        self._punch(self.sami, SEMAINE[1], 11, 19)
+        self._punch(self.sami, SEMAINE[2], 9, 14)
+        self.assertEqual([self._overtime(self.sami, day) for day in SEMAINE[:3]], [3.0, 0.0, 0.0])
+        self.assertEqual([self._entries(self.sami, day) for day in SEMAINE[:3]],
+                         [{'WORK100': 8.0, 'OT50': 3.0}, {'WORK100': 8.0}, {'WORK100': 5.0}])
+
+    def test_volume_de_la_semaine(self):
+        """Pour une règle à la semaine : 40 h, et sa part en moins par jour férié."""
+        Rule = self.env['hr.attendance.overtime.rule']
+        version = self.sami.version_id
+        self.assertAlmostEqual(Rule._get_expected_hours_from_contract(date(2026, 10, 6), version, 'week'), 40.0)
+        self._holiday(date(2026, 10, 6))
+        self.assertAlmostEqual(
+            Rule._get_expected_hours_from_contract(date(2026, 10, 6), version, 'week'), 40.0 * 6 / 7)
+
+    def test_conge_de_quelques_heures(self):
+        """Deux heures de congé, puis huit heures de travail : deux heures sup."""
+        leave_type = self.env['hr.leave.type'].create({
+            'name': 'Congé (heures)', 'requires_allocation': False, 'leave_validation_type': 'no_validation',
+            'request_unit': 'hour'})
+        self.env['hr.leave'].create({
+            'employee_id': self.sami.id, 'holiday_status_id': leave_type.id, 'request_unit_hours': True,
+            'request_date_from': DIMANCHE, 'request_date_to': DIMANCHE,
+            'request_hour_from': 8, 'request_hour_to': 10})
+        self._punch(self.sami, DIMANCHE, 10, 18)
+        self.assertEqual(self._overtime(self.sami, DIMANCHE), 2.0)
+
+    @freeze_time('2026-10-12 12:00:00')
+    def test_ferie_travaille(self):
+        self._holiday(date(2026, 10, 6))
+        for day in SEMAINE[1:4]:
+            self._punch(self.sami, day, 9, 17)
+        self.assertEqual([self._overtime(self.sami, day) for day in SEMAINE[1:4]], [0.0, 8.0, 0.0])
+        self.assertEqual(self._entries(self.sami, date(2026, 10, 6)).get('OT50'), 8.0)
+
+    @freeze_time('2026-10-12 12:00:00')
+    def test_pas_de_recuperation_de_jour_de_repos(self):
+        """Trois heures en plus ne valent pas un jour de repos travaillé."""
+        policy = self.sami._dz_attendance_policy()
+        policy.write({'recovery_enabled': True, 'recovery_rest_day_mode': 'recovered',
+                      'recovery_overtime_mode': 'paid'})
+        self._punch(self.sami, DIMANCHE, 8, 19)
+        self.assertEqual(self._entries(self.sami, DIMANCHE), {'WORK100': 8.0, 'OT50': 3.0})
+        self.assertFalse(self.env['hr.dz.recovery'].search([('employee_id', '=', self.sami.id)]))

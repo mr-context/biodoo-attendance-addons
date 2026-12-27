@@ -40,10 +40,9 @@ class HrAttendanceOvertimeRule(models.Model):
             version = version_map[employee][date]
             calendar = version.resource_calendar_id or employee.resource_calendar_id
             if calendar:
-                # Horaires flexibles : pas de créneaux, mais une durée attendue pendant
-                # le Ramadan. Ce jour-là est un jour travaillé, pas un jour de repos.
-                is_rest = (not engine._planned_intervals(employee, calendar, date)
-                           and engine._special_hours(employee, calendar, date) is None)
+                # Horaires flexibles : pas de créneaux, mais une durée attendue chaque
+                # jour. Seul un férié y est un jour de repos.
+                is_rest = not calendar.flexible_hours and not engine._planned_intervals(employee, calendar, date)
             else:
                 is_rest = bool(unusual.get(date.strftime('%Y-%m-%d')))
             if not is_rest and engine._holiday_on(holidays, date, calendar):
@@ -89,33 +88,36 @@ class HrAttendanceOvertimeRule(models.Model):
 
     def _get_expected_hours_from_contract(self, date, version, period='day'):
         """Heures au-delà desquelles commencent les heures sup. : celles de l'horaire
-        qui s'applique vraiment ce jour-là (Ramadan compris). Odoo lit le planning ;
-        seuls sont repris ici les jours où il est remplacé, et les postes de nuit qu'il
-        coupe à minuit. Un férié ou un congé n'attend toujours aucune heure."""
-        expected = super()._get_expected_hours_from_contract(date, version, period)
+        qui s'applique vraiment ce jour-là. Odoo lit le planning ; sont repris ici les
+        jours où il est remplacé (Ramadan), les postes de nuit et les horaires flexibles
+        (_expected_hours du moteur). Un férié ou un congé n'attend aucune heure."""
+        native = super()._get_expected_hours_from_contract
         engine, employee = self.env['hr.dz.work.entry.engine'].sudo(), version.employee_id.sudo()
         monday = date - timedelta(days=date.weekday())
-        native = expected
-        for day in [date] if period == 'day' else [monday + timedelta(days=n) for n in range(7)]:
+        days = [date] if period == 'day' else [monday + timedelta(days=n) for n in range(7)]
+        expected = {}
+        for day in days:
             current = employee._get_version(day)
             calendar = engine._calendar(employee, current)
             hours = engine._expected_hours(employee, calendar, day)
             if hours is not None:
-                expected += (hours if engine._in_contract(current, day) else 0.0) \
-                    - super()._get_expected_hours_from_contract(day, version)
+                if not engine._in_contract(current, day):
+                    hours = 0.0
+                elif period == 'week' and calendar.flexible_hours:
+                    # Un volume pour la semaine, sans jours fixes : chaque jour réduit,
+                    # férié ou de congé enlève sa part de ce volume.
+                    volume = calendar.hours_per_week or calendar.full_time_required_hours
+                    hours = volume / 7 * hours / calendar.hours_per_day
+                expected[day] = hours
                 continue
             special = engine._special_hours(employee, calendar, day)
             if special is None:
                 continue
-            if period == 'week' and calendar.flexible_hours:
-                # Un volume pour la semaine, sans jours fixes : chaque jour réduit
-                # enlève sa part de ce volume.
-                expected -= native / 7 * (1 - special / engine._usual_hours(calendar, day))
-                continue
-            counted = super()._get_expected_hours_from_contract(day, version)
             start, stop = (utc.localize(datetime.combine(day, bound)) for bound in (time.min, time.max))
             resource = employee.resource_id
             whole = sum((b - a).total_seconds() / 3600.0 for a, b, _lines in
                         calendar._attendance_intervals_batch(start, stop, resource)[resource.id])
-            expected += special * (min(counted / whole, 1.0) if whole else 0.0) - counted
-        return max(expected, 0.0)
+            expected[day] = special * (min(native(day, version) / whole, 1.0) if whole else 0.0)
+        if not expected:
+            return native(date, version, period)
+        return sum(expected[day] if day in expected else native(day, version) for day in days)
