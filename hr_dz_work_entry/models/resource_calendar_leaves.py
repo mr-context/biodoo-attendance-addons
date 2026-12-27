@@ -1,4 +1,10 @@
-from odoo import api, models
+from datetime import timedelta
+
+import pytz
+
+from odoo import api, fields, models
+
+from .hr_work_entry_engine import DEFAULT_TZ
 
 
 class ResourceCalendarLeaves(models.Model):
@@ -11,12 +17,22 @@ class ResourceCalendarLeaves(models.Model):
         return self._has_field_access(self._fields['work_entry_type_id'], 'write')
 
     @api.model
-    def default_get(self, fields):
-        """À l'écran des jours fériés, le type est déjà proposé."""
-        res = super().default_get(fields)
-        if ({'work_entry_type_id', 'resource_id'} <= set(fields) and self._dz_can_set_type()
-                and not res.get('work_entry_type_id') and not res.get('resource_id')):
-            res['work_entry_type_id'] = self.env['hr.dz.work.entry.engine']._holiday_type().id
+    def default_get(self, fields_list):
+        """À l'écran des jours fériés : le type est déjà proposé, et la journée va de 0 h à
+        23 h 59 à l'heure de l'utilisateur. Odoo prend le fuseau du planning de la
+        société ; resté en heure universelle, il proposait 1 h → 0 h 59 le lendemain."""
+        res = super().default_get(fields_list)
+        if 'resource_id' not in fields_list or res.get('resource_id'):
+            return res
+        engine = self.env['hr.dz.work.entry.engine']
+        if 'work_entry_type_id' in fields_list and not res.get('work_entry_type_id') and self._dz_can_set_type():
+            res['work_entry_type_id'] = engine._holiday_type().id
+        if {'date_from', 'date_to'} <= set(fields_list) and not (
+                {'default_date_from', 'default_date_to'} & set(self.env.context)):
+            tz = pytz.timezone(self.env.context.get('tz') or self.env.user.tz or DEFAULT_TZ)
+            today = engine._local_date(fields.Datetime.now(), tz)
+            start, stop = engine._utc_bounds(today, today, tz)
+            res.update(date_from=start, date_to=stop - timedelta(seconds=1))
         return res
 
     @api.onchange('resource_id')

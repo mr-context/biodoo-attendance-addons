@@ -47,6 +47,8 @@ _logger = logging.getLogger(__name__)
 
 ENGINE_CTX = 'dz_work_entry_engine'
 DEFAULT_TZ = 'Africa/Algiers'
+# Un férié saisi en heure universelle ou européenne déborde de 1 h sur le jour voisin.
+HOLIDAY_OVERFLOW = timedelta(hours=2)
 
 
 class HrDzWorkEntryEngine(models.AbstractModel):
@@ -280,9 +282,10 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         prestations, les heures sup. et les rapports ne peuvent pas se contredire.
 
         Odoo garde un férié en heure universelle (l'Aïd du 20 commence le 19 à 23 h) :
-        il est ramené ici aux jours d'Alger. Sans type de prestation, c'est un jour
-        férié ordinaire (_holiday_type) ; une période « temps de travail » n'en est un
-        que si un type a été choisi."""
+        il est ramené ici aux jours d'Alger. Enregistré dans un autre fuseau, il déborde
+        d'une heure sur le jour d'à côté, qui reste un jour normal (HOLIDAY_OVERFLOW).
+        Sans type de prestation, c'est un jour férié ordinaire (_holiday_type) ; une
+        période « temps de travail » n'en est un que si un type a été choisi."""
         start, stop = self._utc_bounds(date_from, date_to, tz)
         by_day = defaultdict(lambda: self.env['resource.calendar.leaves'].sudo())
         for leave in self.env['resource.calendar.leaves'].sudo().search([
@@ -292,7 +295,9 @@ class HrDzWorkEntryEngine(models.AbstractModel):
             '|', ('work_entry_type_id', '!=', False), ('time_type', '=', 'leave'),
         ]):
             for day in self._local_days(leave.date_from, leave.date_to, tz, date_from, date_to):
-                by_day[day] |= leave
+                day_start, day_stop = self._utc_bounds(day, day, tz)
+                if min(leave.date_to, day_stop) - max(leave.date_from, day_start) > HOLIDAY_OVERFLOW:
+                    by_day[day] |= leave
         return by_day
 
     @api.model
