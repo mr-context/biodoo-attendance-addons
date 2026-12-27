@@ -6,8 +6,9 @@ import { shortHours } from "@hr_dz_gantt/hr_gantt_helpers";
 
 /**
  * Présences : heures d'entrée et de sortie dans la barre (jour, semaine),
- * durée en vue mois ; bulle qui dit l'essentiel — arrivée, sortie (ou « non
- * pointée » en rouge), durée, heures sup., origine du pointage.
+ * durée en vue mois ; bulle qui dit l'essentiel — arrivée, sortie (« en cours »
+ * tant que l'employé est au travail, « non pointée » en rouge s'il l'a oubliée),
+ * durée, heures sup., origine du pointage.
  */
 export class AttendanceGanttRenderer extends HrGanttRenderer {
     get popoverShowsPeriod() {
@@ -28,8 +29,10 @@ export class AttendanceGanttRenderer extends HrGanttRenderer {
             if (record.overtime_hours > 0) {
                 lines.push({ label: _t("Heures sup."), text: shortHours(record.overtime_hours) });
             }
-        } else {
+        } else if (record.checkout_forgotten) {
             lines.push({ label: _t("Sortie"), text: _t("non pointée"), className: "text-danger fw-bold" });
+        } else {
+            lines.push({ label: _t("Sortie"), text: _t("en cours") });
         }
         const origin = [this.modeLabel("in_mode", record.in_mode)];
         if (record.check_out && record.out_mode && record.out_mode !== record.in_mode) {
@@ -48,23 +51,31 @@ export class AttendanceGanttRenderer extends HrGanttRenderer {
         return `${from} – ${to}`;
     }
 
+    /** Présence sans sortie : au travail, ou sortie oubliée. */
+    openLabel(record) {
+        return record.checkout_forgotten ? _t("sortie non pointée") : _t("en cours");
+    }
+
     getPillTitle(pill) {
-        const worked = pill.record.check_out ? ` (${shortHours(pill.record.worked_hours)})` : _t(" — sortie non pointée");
-        return `${pill.start.toFormat("dd/MM HH:mm")} → ${pill.record.check_out ? pill.stop.toFormat("HH:mm") : "?"}${worked}`;
+        const from = pill.start.toFormat("dd/MM HH:mm");
+        if (!pill.record.check_out) {
+            return `${from} — ${this.openLabel(pill.record)}`;
+        }
+        return `${from} → ${pill.stop.toFormat("HH:mm")} (${shortHours(pill.record.worked_hours)})`;
     }
 
     /** Couleurs d'Odoo pour les présences (champ `color` de hr.attendance). */
     get staticLegend() {
         return [
             { colorIndex: 0, label: _t("Pointage complet") },
-            { colorIndex: 10, label: _t("En cours aujourd'hui") },
+            { colorIndex: 10, label: _t("En cours") },
             { colorIndex: 1, label: _t("Anomalie : sortie oubliée ou plus de 16 h") },
-            { corner: "danger", label: _t("Sortie non pointée") },
+            { corner: "danger", label: _t("Sortie oubliée") },
         ];
     }
 
     getPopoverTitle(pill) {
-        const to = pill.record.check_out ? pill.stop.toFormat("HH:mm") : _t("sortie non pointée");
+        const to = pill.record.check_out ? pill.stop.toFormat("HH:mm") : this.openLabel(pill.record);
         return _t("Pointage du %(day)s : %(from)s → %(to)s", {
             day: pill.start.toFormat("dd/MM"), from: pill.start.toFormat("HH:mm"), to });
     }

@@ -24,6 +24,10 @@ Deux gestes suffisent :
 
 Les retenues se décident dans **Retenues à décider** : retenir, ou ne pas retenir.
 
+**La vue Gantt des présences** suit la même règle : une présence sans sortie est verte
+et « en cours » tant que l'employé est au travail. Elle ne passe au rouge, « sortie non
+pointée », que si la sortie est vraiment oubliée.
+
 ## 2. Un nouvel employé
 
 1. Employés → Nouveau. Le **matricule** est attribué seul (unique par société).

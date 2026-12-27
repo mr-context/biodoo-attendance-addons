@@ -212,6 +212,14 @@ class HrAttendance(models.Model):
 
     # ── Sortie oubliée ───────────────────────────────────────────────────────
 
+    # Pas stocké : c'est l'heure qui passe, pas une écriture, qui en fait un oubli.
+    checkout_forgotten = fields.Boolean(string='Sortie oubliée', compute='_compute_checkout_forgotten')
+
+    @api.depends('check_in', 'check_out', 'employee_id')
+    def _compute_checkout_forgotten(self):
+        for att in self:
+            att.checkout_forgotten = bool(att.check_in and not att.check_out and att._checkout_forgotten())
+
     def _checkout_forgotten(self, segments=None):
         """La sortie ne viendra plus : l'employé a repointé une entrée ensuite, ou sa
         journée est finie (3 h après la fin de son poste s'il passe minuit)."""

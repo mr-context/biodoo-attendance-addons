@@ -21,10 +21,11 @@
                    create="0"
                    delete="0"
                    disable_drag_drop="1"
-                   decoration-danger="not check_out">
+                   decoration-danger="checkout_forgotten">
                 <!-- Lus pour la barre et la bulle (mise en forme par le JS). -->
                 <field name="check_in" invisible="1"/>
                 <field name="check_out" invisible="1"/>
+                <field name="checkout_forgotten" invisible="1"/>
                 <field name="worked_hours" invisible="1"/>
                 <field name="overtime_hours" invisible="1"/>
                 <field name="in_mode" invisible="1"/>
