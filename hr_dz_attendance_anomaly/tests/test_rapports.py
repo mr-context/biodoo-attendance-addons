@@ -1,4 +1,5 @@
-"""« Tableau des absences » et « Rapport présence » : boutons, titre (D19), journée en cours (D26)."""
+"""« Tableau des absences » et « Rapport présence » : boutons, titre (D19), journée en cours (D26),
+impression du tableau (D33)."""
 from datetime import datetime
 
 from freezegun import freeze_time
@@ -99,8 +100,78 @@ class TestBoutonsDesRapports(HttpCase):
 
     def test_tableau_des_absences(self):
         self._check('hr_dz_attendance_anomaly.action_absence_report', 'Tableau des absences',
-                    ['Générer le tableau', 'Annuler'], ['Nouvelle analyse', 'Fermer'])
+                    ['Générer le tableau', 'Annuler'], ['Nouvelle analyse', 'Imprimer (PDF)', 'Fermer'])
 
     def test_rapport_presence(self):
         self._check('hr_dz_attendance_anomaly.action_anomaly_report_employee', 'Rapport présence',
                     ['Analyser', 'Annuler'], ['Nouvelle analyse', 'Voir les pointages', 'Imprimer (PDF)', 'Fermer'])
+
+
+@tagged('post_install', '-at_install', 'dz_rapports')
+class TestImpressionDesAbsences(TransactionCase):
+    """D33 : le tableau des absences s'imprime, comme la feuille de présence."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.company = cls.env['res.company'].create({'name': 'Briqueterie du Sahel'})
+        cls.env.user.write({'company_ids': [(4, cls.company.id)]})
+        calendar = cls.env['resource.calendar'].create({
+            'name': '8 h - 16 h', 'tz': 'Africa/Algiers', 'company_id': cls.company.id,
+            'attendance_ids': [(5, 0, 0)] + [
+                (0, 0, {'name': 'Jour', 'dayofweek': str(day), 'hour_from': 8, 'hour_to': 16,
+                        'day_period': 'morning'}) for day in range(5)]})
+        cls.employees = cls.env['hr.employee']
+        for name in ('Zohra Aït-Ouali', 'Abdelkader Benabderrahmane'):
+            employee = cls.env['hr.employee'].create({
+                'name': name, 'tz': 'Africa/Algiers', 'company_id': cls.company.id,
+                'resource_calendar_id': calendar.id})
+            employee.version_id.write({
+                'contract_date_start': '2026-01-01', 'resource_calendar_id': calendar.id,
+                'work_entry_source': 'attendance'})
+            cls.employees |= employee
+        # Du 5 au 7 octobre : la première absente un jour, le second absent trois jours.
+        cls.env['hr.attendance'].create([
+            {'employee_id': cls.employees[0].id, 'check_in': datetime(2026, 10, day, 7),
+             'check_out': datetime(2026, 10, day, 15)} for day in (5, 6)])
+
+    def _analysed(self, employees=None):
+        with freeze_time('2026-10-20 12:00:00'):
+            report = self.env['attendance.absence.report'].with_company(self.company).create({
+                'date_from': '2026-10-05', 'date_to': '2026-10-07',
+                'employee_ids': [(6, 0, (employees or self.employees).ids)]})
+            report.action_analyze()
+        return report
+
+    def _html(self, report):
+        return self.env['ir.actions.report']._render_qweb_html(
+            'hr_dz_attendance_anomaly.report_absence_table_document', report.ids)[0].decode()
+
+    def test_tableau_imprime(self):
+        html = self._html(self._analysed())
+        for text in ('Tableau des absences', 'Briqueterie du Sahel', '05/10/2026', '07/10/2026',
+                     'Zohra Aït-Ouali', 'Abdelkader Benabderrahmane', '100,0', '33,3'):
+            self.assertIn(text, html)
+        for title in ('Employé', 'Département', 'Jours ouvrés', 'Présences', 'Absences', 'Congés', 'Retards',
+                      'Départs anticipés', "Taux d'absence"):
+            self.assertRegex(html, r'<th[^>]*>\s*%s' % title)
+        self.assertLess(html.index('Abdelkader'), html.index('Zohra'), "le plus absent d'abord")
+
+    def test_jours_d_absence_cites(self):
+        html = self._html(self._analysed(self.employees[0]))
+        self.assertIn('Mer.\u00a007/10', html)
+        self.assertNotIn('Mar.\u00a006/10', html)
+
+    def test_une_ligne_par_employe_et_par_motif(self):
+        """Un mois d'absences d'une équipe tient sur une page ou deux, pas vingt."""
+        report = self._analysed(self.employees[1])
+        self.assertEqual(report.summary_ids._printed_days(),
+                         [('Absent (injustifié)', 3, 'Lun.\u00a005/10, Mar.\u00a006/10, Mer.\u00a007/10')])
+        report.summary_ids.day_ids[1].write({'status': 'leave', 'leave_name': 'Maladie'})
+        self.assertEqual(report.summary_ids._printed_days(), [
+            ('Absent (injustifié)', 2, 'Lun.\u00a005/10, Mer.\u00a007/10'), ('Congé (justifié) — Maladie', 1, 'Mar.\u00a006/10')])
+
+    def test_bouton_imprimer(self):
+        action = self.env.ref('hr_dz_attendance_anomaly.action_report_absence_table').report_action(
+            self._analysed(), config=False)
+        self.assertEqual((action['type'], action['report_type']), ('ir.actions.report', 'qweb-pdf'))

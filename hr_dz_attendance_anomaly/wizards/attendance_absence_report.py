@@ -64,6 +64,20 @@ class AttendanceAbsenceSummary(models.TransientModel):
     day_ids = fields.One2many(
         'attendance.absence.day', 'summary_id', string='Jours absents')
 
+    def _printed_days(self):
+        """[(motif, nombre, « Lun. 05/10, Mar. 06/10 »)] pour la feuille imprimée."""
+        self.ensure_one()
+        labels = dict(self.day_ids._fields['status']._description_selection(self.env))
+        # L'année n'est utile que si la période en touche deux.
+        two_years = self.wizard_id.date_from.year != self.wizard_id.date_to.year
+        groups = {}
+        for day in self.day_ids.sorted('date'):
+            reason = ' — '.join(filter(None, (labels[day.status], day.leave_name)))
+            # Espace insécable : le jour et sa date restent sur la même ligne.
+            groups.setdefault(reason, []).append('%s.\u00a0%s' % (
+                day.dayofweek_label[:3], day.date.strftime('%d/%m/%Y' if two_years else '%d/%m')))
+        return [(reason, len(days), ', '.join(days)) for reason, days in groups.items()]
+
 
 class AttendanceAbsenceReport(models.TransientModel):
     _name = 'attendance.absence.report'
@@ -103,6 +117,11 @@ class AttendanceAbsenceReport(models.TransientModel):
             wiz.total_leave_days = sum(wiz.summary_ids.mapped('leave_days'))
             wiz.employees_with_absence = len(
                 wiz.summary_ids.filtered(lambda s: s.absent_days > 0))
+
+    def _companies(self):
+        """Sociétés des employés du tableau : écrites sur la feuille imprimée."""
+        self.ensure_one()
+        return self.summary_ids.employee_id.company_id.sudo() or self.env.company
 
     # ── Analyse ───────────────────────────────────────────────────────────
     def action_analyze(self):

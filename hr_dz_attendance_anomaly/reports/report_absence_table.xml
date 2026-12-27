@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="action_report_absence_table" model="ir.actions.report">
+        <field name="name">Tableau des absences</field>
+        <field name="model">attendance.absence.report</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">hr_dz_attendance_anomaly.report_absence_table_document</field>
+        <field name="report_file">hr_dz_attendance_anomaly.report_absence_table_document</field>
+        <field name="print_report_name">'Tableau des absences - %s au %s' % (object.date_from.strftime('%d-%m-%Y'), object.date_to.strftime('%d-%m-%Y'))</field>
+        <field name="binding_model_id" ref="model_attendance_absence_report"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_absence_table_document">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-set="companies" t-value="o._companies()"/>
+                <!-- En-tête de la société des employés ; plusieurs sociétés : celle de l'utilisateur. -->
+                <t t-set="company_id" t-value="companies if len(companies) == 1 else res_company"/>
+                <t t-set="jour" t-value="{'widget': 'date', 'format': 'dd/MM/yyyy'}"/>
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <h2>Tableau des absences</h2>
+                        <div class="row mb-3">
+                            <div class="col-7">
+                                <strong>Société :</strong> <span t-out="', '.join(companies.mapped('name'))"/><br/>
+                                <span t-if="o.department_id">
+                                    <strong>Département :</strong> <span t-field="o.department_id.name"/><br/>
+                                </span>
+                            </div>
+                            <div class="col-5 text-end">
+                                <strong>Période :</strong>
+                                <span t-out="o.date_from" t-options="jour"/> — <span t-out="o.date_to" t-options="jour"/>
+                            </div>
+                        </div>
+
+                        <table class="table table-sm table-bordered mb-3">
+                            <tbody>
+                                <tr>
+                                    <td><strong>Employés analysés</strong></td>
+                                    <td class="text-end"><span t-field="o.total_employees"/></td>
+                                    <td><strong>Employés absents</strong></td>
+                                    <td class="text-end"><span t-field="o.employees_with_absence"/></td>
+                                    <td><strong>Total absences</strong></td>
+                                    <td class="text-end"><span t-field="o.total_absent_days"/></td>
+                                    <td><strong>Total congés</strong></td>
+                                    <td class="text-end"><span t-field="o.total_leave_days"/></td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <t t-set="lines" t-value="o.summary_ids.sorted(lambda s: (-s.absent_days, s.employee_id.name))"/>
+                        <table class="table table-sm table-striped">
+                            <thead>
+                                <tr>
+                                    <th>Employé</th>
+                                    <th>Département</th>
+                                    <th class="text-end">Jours ouvrés</th>
+                                    <th class="text-end">Présences</th>
+                                    <th class="text-end">Absences</th>
+                                    <th class="text-end">Congés</th>
+                                    <th class="text-end">Retards</th>
+                                    <th class="text-end">Départs anticipés</th>
+                                    <th class="text-end">Taux d'absence (%)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr t-foreach="lines" t-as="line">
+                                    <td><span t-field="line.employee_id.name"/></td>
+                                    <td><span t-field="line.department_id.name"/></td>
+                                    <td class="text-end"><span t-field="line.work_days"/></td>
+                                    <td class="text-end"><span t-field="line.present_days"/></td>
+                                    <td class="text-end"><span t-field="line.absent_days"/></td>
+                                    <td class="text-end"><span t-field="line.leave_days"/></td>
+                                    <td class="text-end"><span t-field="line.late_count"/></td>
+                                    <td class="text-end"><span t-field="line.early_count"/></td>
+                                    <td class="text-end"><span t-out="('%.1f' % line.absence_rate).replace('.', ',')"/></td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <t t-if="lines.day_ids">
+                            <h4 class="mt-4">Jours d'absence et de congé</h4>
+                            <table class="table table-sm table-striped">
+                                <thead>
+                                    <tr>
+                                        <th style="width: 24%">Employé</th>
+                                        <th style="width: 22%">Motif</th>
+                                        <th class="text-end" style="width: 8%">Nombre</th>
+                                        <th>Jours</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <t t-foreach="lines" t-as="line">
+                                        <tr t-foreach="line._printed_days()" t-as="printed">
+                                            <td><span t-field="line.employee_id.name"/></td>
+                                            <td><span t-out="printed[0]"/></td>
+                                            <td class="text-end"><span t-out="printed[1]"/></td>
+                                            <td><span t-out="printed[2]"/></td>
+                                        </tr>
+                                    </t>
+                                </tbody>
+                            </table>
+                        </t>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+</odoo>

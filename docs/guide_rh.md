@@ -96,6 +96,13 @@ Dans vos activités (cloche en haut de l'écran) :
 5. **Valider le lot** : les bulletins ne bougent plus. Une correction de
    pointage après clôture se traite le mois suivant.
 
+**Les états à imprimer** (Présences → Contrôle des pointages) :
+
+- **Tableau des absences** : tous les employés sur une période, puis « Imprimer
+  (PDF) ». La feuille porte la société, la période, le tableau, et la liste des jours
+  d'absence et de congé de chacun ;
+- **Rapport présence** d'un employé : sa feuille de présence, jour par jour.
+
 **Écart d'heures.** La feuille de présence et la page Assiduité de l'employé donnent le
 même chiffre : heures faites moins heures dues. La journée en cours n'y compte pas
 encore. Rien n'est dû un jour de repos, férié ou de congé : y travailler compte en plus.
