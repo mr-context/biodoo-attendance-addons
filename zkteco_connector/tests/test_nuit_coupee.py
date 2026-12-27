@@ -106,7 +106,12 @@ class TestNuitCoupeePointee(ResolutionCase):
     def test_sans_le_module_des_prestations(self):
         """Le connecteur des pointeuses seul lit la même nuit dans le planning."""
         days = [date(2026, 10, day) for day in range(4, 11)]
-        for employee in (self.guard, self.night_emp, self.day_emp):
+        evening = self.env['hr.employee'].create({
+            'name': 'Du soir', 'tz': 'Africa/Algiers', 'resource_calendar_id': self.env['resource.calendar'].create({
+                'name': '16 h - minuit', 'tz': 'Africa/Algiers', 'attendance_ids': [
+                    (0, 0, {'name': 'Soir', 'dayofweek': day, 'hour_from': 16, 'hour_to': 24, 'day_period': 'afternoon'})
+                    for day in '60123']}).id})
+        for employee in (self.guard, self.night_emp, evening, self.day_emp):
             expected = [self.Attlog._night_bounds(employee, day) for day in days]
             with patch.object(type(self.Attlog), '_dz_engine', lambda self: None):
                 self.assertEqual([self.Attlog._night_bounds(employee, day) for day in days], expected)
@@ -150,3 +155,52 @@ class TestChangementDHoraire(ResolutionCase):
             self._device_punch(agent, moment, status)
         pause = self.env['zkteco.attendance.break'].search([('employee_id', '=', agent.id)])
         self.assertEqual((pause.duration_allowed, round(pause.tolerance * 60)), (1.0, 7))
+
+
+@tagged('post_install', '-at_install', 'dz_attlog', 'dz_nuit_coupee')
+class TestPosteQuiFinitAMinuit(ResolutionCase):
+    """16 h - 24 h : personne ne pointe sa sortie à minuit pile. Quelques minutes après,
+    c'est encore la sortie du soir, pas l'entrée du lendemain."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.startClassPatcher(freeze_time('2026-10-12 12:00:00'))
+
+    def _agent(self, *lines):
+        calendar = self.env['resource.calendar'].create({
+            'name': 'Soir', 'tz': 'Africa/Algiers', 'attendance_ids': [
+                (0, 0, {'name': 'Soir', 'dayofweek': day, 'hour_from': start, 'hour_to': stop, 'day_period': period})
+                for day in '60123' for start, stop, period in lines]})
+        agent = self.env['hr.employee'].create({
+            'name': 'Du soir', 'zkteco_pin': '507', 'tz': 'Africa/Algiers', 'resource_calendar_id': calendar.id})
+        agent.version_id.write({'date_version': date(2026, 1, 1), 'contract_date_start': date(2026, 1, 1)})
+        return agent
+
+    def _check_week(self, agent, *moments):
+        """moments : (jour en plus, heure, minute), par paires, chaque jour du dimanche au jeudi."""
+        punches = [utc(day + more, hour, minute) for day in range(4, 9) for more, hour, minute in moments]
+        for moment in punches:
+            self._device_punch(agent, moment)
+        attendances = self._atts(agent)
+        self.assertEqual([(a.check_in, a.check_out) for a in attendances], list(zip(punches[::2], punches[1::2])))
+        self.assertEqual(attendances.mapped('date'),
+                         [date(2026, 10, day) for day in range(4, 9) for _half in range(len(moments) // 2)])
+        self.assertFalse(self.Attlog.search([('employee_id', '=', agent.id), ('state', '=', 'anomaly')]))
+        return attendances
+
+    def test_sorti_peu_apres_minuit(self):
+        attendances = self._check_week(self._agent((16, 24, 'afternoon')), (0, 16, 0), (1, 0, 6))
+        self.assertEqual([round(hours, 2) for hours in attendances.mapped('worked_hours')], [8.1] * 5)
+
+    def test_sorti_juste_avant_minuit(self):
+        self._check_week(self._agent((16, 24, 'afternoon')), (0, 16, 0), (0, 23, 58))
+
+    def test_sorti_apres_minuit_avec_une_pause(self):
+        self._check_week(
+            self._agent((16, 20, 'afternoon'), (20, 20.5, 'lunch'), (20.5, 24, 'afternoon')),
+            (0, 16, 0), (0, 20, 0), (0, 20, 30), (1, 0, 6))
+
+    def test_reprise_apres_minuit(self):
+        """Pause à 23 h 45, reprise à 0 h 15 : toujours la journée du soir."""
+        self._check_week(self._agent((16, 24, 'afternoon')), (0, 16, 0), (0, 23, 45), (1, 0, 15), (1, 1, 30))

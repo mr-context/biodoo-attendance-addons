@@ -56,7 +56,7 @@ class HrDzDayRefresh(models.Model):
                 if day > last or (len(slots) == 2 and len(mine) == 1):
                     continue
                 days.append(day)
-                evening = evening or any(0 < stop <= start for start, stop in mine)
+                evening = evening or any(stop <= start or stop == 24 for start, stop in mine)
         return days, evening
 
     @api.model

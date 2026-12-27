@@ -222,7 +222,8 @@ class HrDzWorkEntryEngine(models.AbstractModel):
     @api.model
     def _night_bounds(self, employee, day):
         """(début, milieu, limite) de la nuit prévue qui commence ce jour-là, en heure
-        locale ; None si le poste ne passe pas minuit.
+        locale ; None si le poste finit avant minuit. S'il finit à minuit pile (16 h -
+        24 h), la sortie se pointe après : c'est encore cette journée-là.
 
         Une arrivée d'avant la limite est encore celle de cette nuit : 3 h après sa fin,
         au plus tard 1 h avant le poste suivant (passage nuit → jour sans repos)."""
@@ -232,8 +233,8 @@ class HrDzWorkEntryEngine(models.AbstractModel):
 
         midnight = datetime.combine(day + timedelta(days=1), time.min)
         intervals = planned(day)
-        stop = max((stop for _start, stop in intervals), default=midnight)
-        if stop <= midnight:
+        stop = max((stop for _start, stop in intervals), default=None)
+        if stop is None or stop < midnight:
             return None
         # Le poste du soir, pauses comprises ; pas la matinée d'un horaire coupé.
         start = max(start for start, _stop in intervals if start < midnight)

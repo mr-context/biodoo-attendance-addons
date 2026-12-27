@@ -310,6 +310,17 @@ class TestPointeuse(RamadanCase):
         self.assertEqual(self._presences(), [(utc(JOUR, 20), utc(JOUR, 26)), (utc(JOUR, 44), utc(JOUR, 50))])
 
     @freeze_time('2026-12-05 08:00:00')
+    def test_horaire_du_soir_qui_finit_a_minuit(self):
+        """20 h - 24 h, sorti à 0 h 06 deux soirs de suite, période saisie avant ou après."""
+        soirs = [(utc(JOUR, 20), utc(JOUR, 24.1)), (utc(JOUR, 44), utc(JOUR, 48.1))]
+        period = self._period(mode='same', hour_from=20, hour_to=24)
+        self._brut(*soirs[0], *soirs[1])
+        self.assertEqual(self._presences(), soirs)
+        period.unlink()
+        self._period(mode='same', hour_from=20, hour_to=24)
+        self.assertEqual(self._presences(), soirs)
+
+    @freeze_time('2026-12-05 08:00:00')
     def test_heures_proposees_et_pause(self):
         self._period()
         self.assertEqual(self.Attlog._suggest_entry_dt(self.homme, utc(JOUR, 16)), utc(JOUR, 9))

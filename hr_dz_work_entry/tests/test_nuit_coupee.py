@@ -232,3 +232,21 @@ class TestChangementDHoraire(NuitCoupeeCase):
         self._cut_night(agent, MARDI)
         self.assertEqual(self._days(agent), [LUNDI, MARDI, MARDI])
         self.assertFalse(self._lines(agent))
+
+
+@tagged('post_install', '-at_install', 'dz_nuit', 'dz_nuit_coupee')
+class TestPosteQuiFinitAMinuit(NuitCoupeeCase):
+
+    def test_heures_en_plus_du_bon_jour(self):
+        agent = self._employee('Du soir', self._calendar('Soir', [(day, 16, 24) for day in '60123']))
+        self._cut_night(agent, DIMANCHE, start=16, pause=24, back=24.25, stop=25.75)
+        self._punch(agent, LUNDI, 16, 25.5)
+        self.assertEqual(self._days(agent), [DIMANCHE, DIMANCHE, LUNDI])
+        self.assertEqual([self._overtime(agent, day) for day in SEMAINE[:3]], [1.5, 1.5, 0.0])
+        self.assertEqual([self._entries(agent, day)['WORK100'] for day in SEMAINE[:2]], [8.0, 8.0])
+
+    def test_jour_sans_horaire(self):
+        """Repos, planning vide ou horaire flexible : aucune nuit, et aucune erreur."""
+        for calendar in (self.nuit, self.souple, self._calendar('Vide', [])):
+            employee = self._employee(calendar.name, calendar)
+            self.assertIsNone(self.engine._night_bounds(employee, SAMEDI))
