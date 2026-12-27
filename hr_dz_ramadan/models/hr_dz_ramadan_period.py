@@ -9,7 +9,7 @@ lendemain restent des jours normaux, l'an dernier garde l'horaire de l'an
 dernier, et un recalcul fait des mois plus tard donne le même résultat.
 
 Créer, modifier ou supprimer une période refait les jours dont l'horaire change
-(hr.dz.ramadan.refresh).
+(hr.dz.day.refresh).
 """
 
 from collections import defaultdict
@@ -92,7 +92,7 @@ class HrDzRamadanPeriod(models.Model):
     missing_sex_info = fields.Char(compute='_compute_missing_sex', compute_sudo=True)
 
     # Ce qu'il montre après : jours refaits, bulletins déjà validés, décisions à revoir.
-    refresh_ids = fields.One2many('hr.dz.ramadan.refresh', 'period_id', string='Jours recalculés', copy=False)
+    refresh_ids = fields.One2many('hr.dz.day.refresh', 'period_id', string='Jours recalculés', copy=False)
     refresh_count = fields.Integer(compute='_compute_refresh')
     refresh_todo_count = fields.Integer(compute='_compute_refresh')
     refresh_error_count = fields.Integer(compute='_compute_refresh')
@@ -532,4 +532,4 @@ class HrDzRamadanPeriod(models.Model):
                 if old.get(day) != new.get(day):
                     changed[key][day] = [slots for slots in (old.get(day), new.get(day)) if slots]
         if changed:
-            self.env['hr.dz.ramadan.refresh'].sudo()._enqueue(self, changed)
+            self.env['hr.dz.day.refresh'].sudo()._enqueue(self, changed)

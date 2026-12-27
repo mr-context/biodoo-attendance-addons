@@ -237,7 +237,7 @@ class TestRecalcul(RamadanCase):
     # ── Grand effectif, erreurs ──────────────────────────────────────────────
 
     def test_grand_effectif_en_arriere_plan(self):
-        self.patch(type(self.env['hr.dz.ramadan.refresh']), 'IMMEDIATE_LIMIT', 1)
+        self.patch(type(self.env['hr.dz.day.refresh']), 'IMMEDIATE_LIMIT', 1)
         self._punch(self.homme, JOUR, 9, 16)
         self._punch(self.femme, JOUR, 9, 15)
         period = self._period()
@@ -245,7 +245,7 @@ class TestRecalcul(RamadanCase):
         self.assertEqual(period.refresh_todo_count, 2)
         self.assertTrue(self._deductions(self.femme, JOUR), "pas encore traité")
         with self.enter_registry_test_mode():
-            self.env.ref('hr_dz_ramadan.ir_cron_ramadan_refresh').method_direct_trigger()
+            self.env.ref('hr_dz_work_entry.ir_cron_day_refresh').method_direct_trigger()
         self.assertEqual(set(period.refresh_ids.mapped('state')), {'done'})
         self.assertFalse(self._deductions(self.femme, JOUR))
 
@@ -261,7 +261,7 @@ class TestRecalcul(RamadanCase):
                 raise ValueError('panne')
             return original(engine, employee, date_from, date_to)
         self.patch(Engine, 'schedule_changed', en_panne)
-        with self.assertLogs('odoo.addons.hr_dz_ramadan', 'ERROR'):
+        with self.assertLogs('odoo.addons.hr_dz_work_entry.models.hr_dz_day_refresh', 'ERROR'):
             period = self._period()
         lines = {r.employee_id: r for r in period.refresh_ids}
         self.assertEqual((lines[self.homme].state, lines[self.femme].state), ('error', 'done'))

@@ -9,7 +9,8 @@ from .hr_work_entry_engine import DEFAULT_TZ
 
 class ResourceCalendarLeaves(models.Model):
     """Un férié saisi sans « type de prestation » est un jour férié ordinaire. Avant, le
-    moteur l'ignorait et tout le monde était absent ce jour-là."""
+    moteur l'ignorait et tout le monde était absent ce jour-là. Saisi, déplacé ou supprimé
+    après coup, il refait les jours concernés (hr.dz.day.refresh)."""
     _inherit = 'resource.calendar.leaves'
 
     def _dz_can_set_type(self):
@@ -41,6 +42,44 @@ class ResourceCalendarLeaves(models.Model):
         if self.resource_id and self.work_entry_type_id == self.env['hr.dz.work.entry.engine']._holiday_type():
             self.work_entry_type_id = False
 
+    # ── Saisi, déplacé ou supprimé après coup ────────────────────────────────
+
+    def _dz_holiday_facts(self):
+        """{férié: ce qui change une journée}. Une indisponibilité personnelle et une
+        période « temps de travail » sans type n'en sont pas (voir _public_holidays)."""
+        return {holiday.id: (holiday.company_id, holiday.calendar_id, holiday.date_from, holiday.date_to,
+                             holiday.work_entry_type_id, holiday.name)
+                for holiday in self.sudo()
+                if not holiday.resource_id and (holiday.work_entry_type_id or holiday.time_type == 'leave')}
+
+    @api.model
+    def _dz_refresh_holidays(self, before, after):
+        """Refait les jours déjà passés de chaque férié qui a changé : ceux qu'il quitte
+        et ceux qu'il gagne."""
+        Refresh = self.env['hr.dz.day.refresh'].sudo()
+        spans = {fact for key in before.keys() | after.keys()
+                 if (before.get(key) or ())[:-1] != (after.get(key) or ())[:-1]     # le nom ne compte pas
+                 for fact in (before.get(key), after.get(key)) if fact}
+        lines = Refresh.browse()
+        for company, calendar, start, stop, _type, name in spans:
+            lines |= Refresh._add_holiday(company, calendar, start, stop, name)
+        Refresh._start(lines)
+
+    def write(self, vals):
+        if not {'date_from', 'date_to', 'company_id', 'calendar_id', 'resource_id', 'time_type',
+                'work_entry_type_id'} & set(vals):
+            return super().write(vals)
+        before = self._dz_holiday_facts()
+        result = super().write(vals)
+        self._dz_refresh_holidays(before, self._dz_holiday_facts())
+        return result
+
+    def unlink(self):
+        before = self._dz_holiday_facts()
+        result = super().unlink()
+        self._dz_refresh_holidays(before, {})
+        return result
+
     @api.model_create_multi
     def create(self, vals_list):
         if self._dz_can_set_type():
@@ -48,4 +87,6 @@ class ResourceCalendarLeaves(models.Model):
             vals_list = [vals if vals.get('work_entry_type_id') else dict(vals, work_entry_type_id=(
                 not vals.get('resource_id') and vals.get('time_type', 'leave') == 'leave' and ordinary))
                 for vals in vals_list]
-        return super().create(vals_list)
+        holidays = super().create(vals_list)
+        holidays._dz_refresh_holidays({}, holidays._dz_holiday_facts())
+        return holidays

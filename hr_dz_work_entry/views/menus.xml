@@ -27,4 +27,13 @@
         sequence="30"
         groups="hr.group_hr_manager"/>
 
+    <!-- Fériés et Ramadan saisis après coup -->
+    <menuitem
+        id="menu_hr_dz_day_refresh"
+        name="Jours recalculés"
+        parent="hr_attendance.menu_hr_attendance_configuration"
+        action="hr_dz_day_refresh_action"
+        sequence="35"
+        groups="hr.group_hr_user"/>
+
 </odoo>

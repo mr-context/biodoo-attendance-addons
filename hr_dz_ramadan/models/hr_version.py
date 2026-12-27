@@ -13,5 +13,5 @@ class HrVersion(models.Model):
         result = super().write(vals)
         changed = [e for e, sex in before.items() if (sex == 'female') != (e.sex == 'female')]
         if changed:
-            self.env['hr.dz.ramadan.refresh'].sudo()._enqueue_sex_change(changed)
+            self.env['hr.dz.day.refresh'].sudo()._enqueue_sex_change(changed)
         return result

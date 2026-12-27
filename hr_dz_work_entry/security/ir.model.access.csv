@@ -11,3 +11,5 @@ access_dz_recovery_holiday_user,dz.recovery.holiday.user,model_hr_dz_recovery,hr
 access_hr_attendance_overtime_rule_officer,hr.attendance.overtime.rule.officer,hr_attendance.model_hr_attendance_overtime_rule,hr_attendance.group_hr_attendance_officer,1,0,0,0
 access_overtime_decision_att_officer,overtime.decision.att.officer,model_hr_attendance_overtime_decision,hr_attendance.group_hr_attendance_officer,1,0,0,0
 access_overtime_decision_hr_user,overtime.decision.hr.user,model_hr_attendance_overtime_decision,hr.group_hr_user,1,0,0,0
+access_day_refresh_att_officer,day.refresh.att.officer,model_hr_dz_day_refresh,hr_attendance.group_hr_attendance_officer,1,0,0,0
+access_day_refresh_hr_user,day.refresh.hr.user,model_hr_dz_day_refresh,hr.group_hr_user,1,0,0,0

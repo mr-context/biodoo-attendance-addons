@@ -1,6 +1,6 @@
 {
     'name': 'Algérie - Horaires de Ramadan',
-    'version': '19.0.1.0.0',
+    'version': '19.0.1.1.0',
     'category': 'Human Resources/Attendances',
     'summary': "Horaire réduit pendant le Ramadan, le même pour tous ou un pour les hommes et un pour les femmes",
     'description': """
@@ -25,7 +25,6 @@ Les plannings ne sont jamais modifiés : le moteur de prestations
     'data': [
         'security/hr_dz_ramadan_security.xml',
         'security/ir.model.access.csv',
-        'data/ir_cron_data.xml',
         'views/hr_dz_ramadan_templates.xml',
         'views/hr_dz_ramadan_views.xml',
         'views/resource_calendar_views.xml',

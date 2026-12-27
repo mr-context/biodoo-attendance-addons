@@ -6,3 +6,4 @@ from . import test_overtime_decision
 from . import test_recovery_minimum
 from . import test_jours_feries
 from . import test_nuit_et_flexible
+from . import test_ferie_apres_coup
