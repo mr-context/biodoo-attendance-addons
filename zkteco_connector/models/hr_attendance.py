@@ -1,5 +1,4 @@
 # -*- coding: utf-8 -*-
-import pytz
 from datetime import timedelta
 
 from odoo import _, api, fields, models
@@ -293,9 +292,7 @@ class HrAttendance(models.Model):
             {'zkteco_manual_edit': False})
         for att in self:
             if att.employee_id and att.check_in:
-                tz = Attlog._employee_tz(att.employee_id)
-                day = pytz.utc.localize(att.check_in).astimezone(tz).date()
-                Attlog._resolve_one_day(att.employee_id, day)
+                Attlog._resolve_one_day(att.employee_id, Attlog._work_day_of(att.employee_id, att.check_in))
 
     def _compute_attphoto_count(self):
         for att in self:

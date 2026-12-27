@@ -47,6 +47,10 @@ _logger = logging.getLogger(__name__)
 
 ENGINE_CTX = 'dz_work_entry_engine'
 DEFAULT_TZ = 'Africa/Algiers'
+# Retour d'une nuit de travail : au-delà, c'est la journée suivante.
+NIGHT_MARGIN = timedelta(hours=3)
+# Arrivé en avance : jusque-là, c'est déjà le début de la nuit.
+NIGHT_EARLY = timedelta(hours=4)
 # Un férié saisi en heure universelle ou européenne déborde de 1 h sur le jour voisin.
 HOLIDAY_OVERFLOW = timedelta(hours=2)
 
@@ -142,7 +146,7 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         # J+1) : la ligne 0-6 du jour J appartient à la nuit de la veille, elle
         # n'est pas un créneau du jour J (sinon : « prévu 00:00-24:00 », retard
         # de 6 h et départ anticipé de 10 h sur chaque nuit — T32).
-        if any(l.hour_to >= 24 for l in self._day_lines(calendar, day - timedelta(days=1))):
+        if self._reaches_midnight(calendar, day - timedelta(days=1)):
             lines -= self._night_tail(calendar, day)
         if not lines:
             return []
@@ -159,12 +163,13 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         intervals = sorted(interval(line.hour_from, line.hour_to) for line in lines)
         # … et la nuit commencée le jour J se prolonge sur la ligne 0-x du lendemain.
         next_midnight = midnight + timedelta(days=1)
-        tail = self._night_tail(calendar, day + timedelta(days=1))
-        if tail and any(stop == next_midnight for _start, stop in intervals):
+        tail = self._night_tail(calendar, day + timedelta(days=1)) if self._reaches_midnight(calendar, day) else None
+        if tail:
             first = tail.filtered(lambda a: a.hour_from == 0)
-            intervals = [(start, next_midnight + timedelta(hours=max(first.mapped('hour_to'))))
-                         if stop == next_midnight else (start, stop)
-                         for start, stop in intervals]
+            if first:
+                intervals = [(start, next_midnight + timedelta(hours=max(first.mapped('hour_to'))))
+                             if stop == next_midnight else (start, stop)
+                             for start, stop in intervals]
             # Après la pause de la nuit : toujours la nuit du jour J.
             intervals += [(next_midnight + timedelta(hours=line.hour_from),
                            next_midnight + timedelta(hours=line.hour_to)) for line in tail - first]
@@ -182,20 +187,86 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         return lines
 
     @api.model
-    def _night_tail(self, calendar, day):
+    def _reaches_midnight(self, calendar, day):
+        """Le poste de ce jour, ou sa pause, va-t-il jusqu'à minuit ?"""
+        return any(line.hour_to >= 24 for line in self._day_lines(calendar, day, lunch=True))
+
+    @api.model
+    def _night_tail(self, calendar, day, lunch=False):
         """Lignes de ce jour qui finissent une nuit commencée la veille : celle qui part
-        de 0 h, et ce qui suit sa pause (0-2, pause 2-3, puis 3-6)."""
-        lines = self._day_lines(calendar, day, lunch=True).sorted('hour_from')
-        tail = lines.filtered(lambda a: a.hour_from == 0 and a.day_period != 'lunch')
-        reach = max(tail.mapped('hour_to'), default=None)
-        while tail:
-            pause = lines.filtered(lambda a: a.day_period == 'lunch' and a.hour_from == reach)[:1]
-            after = lines.filtered(lambda a: a.day_period != 'lunch' and pause and a.hour_from == pause.hour_to)
-            if not after:
+        de 0 h, et ce qui suit une pause (0-2, pause 2-3, puis 3-6). `lunch` : ses pauses."""
+        tail, reach, paused = self.env['resource.calendar.attendance'], 0.0, True
+        for line in self._day_lines(calendar, day, lunch=True).sorted('hour_from'):
+            is_pause = line.day_period == 'lunch'
+            if line.hour_from != reach or not (paused or is_pause):
                 break
-            tail |= after
-            reach = max(after.mapped('hour_to'))
-        return tail
+            tail, reach, paused = tail | line, line.hour_to, is_pause
+        return tail.filtered(lambda line: (line.day_period == 'lunch') == lunch)
+
+    @api.model
+    def _planned_pause(self, employee, calendar, day):
+        """Durée de pause prévue ce jour-là (heures). Celle d'une nuit lui appartient,
+        même après minuit. Aucune un jour où un créneau continu remplace le planning."""
+        if not calendar or self._special_hours(employee, calendar, day) is not None:
+            return 0.0
+        following = day + timedelta(days=1)
+        pauses = self._day_lines(calendar, day, lunch=True).filtered(lambda line: line.day_period == 'lunch')
+        if self._reaches_midnight(calendar, day - timedelta(days=1)):
+            pauses -= self._night_tail(calendar, day, lunch=True)
+        if self._reaches_midnight(calendar, day):
+            pauses |= self._night_tail(calendar, following, lunch=True)
+        return sum(line.hour_to - line.hour_from for line in pauses)
+
+    # ── Journée de travail ───────────────────────────────────────────────────
+
+    @api.model
+    def _night_bounds(self, employee, day):
+        """(début, milieu, limite) de la nuit prévue qui commence ce jour-là, en heure
+        locale ; None si le poste ne passe pas minuit.
+
+        Une arrivée d'avant la limite est encore celle de cette nuit : 3 h après sa fin,
+        au plus tard 1 h avant le poste suivant (passage nuit → jour sans repos)."""
+        def planned(moment):
+            return self._planned_intervals(
+                employee, self._calendar(employee, employee._get_version(moment)), moment)
+
+        midnight = datetime.combine(day + timedelta(days=1), time.min)
+        intervals = planned(day)
+        stop = max((stop for _start, stop in intervals), default=midnight)
+        if stop <= midnight:
+            return None
+        # Le poste du soir, pauses comprises ; pas la matinée d'un horaire coupé.
+        start = max(start for start, _stop in intervals if start < midnight)
+        for before, until in reversed(intervals):
+            if before < start and start - until <= NIGHT_MARGIN:
+                start = before
+        limit = stop + NIGHT_MARGIN
+        following = planned(day + timedelta(days=1))
+        if following:
+            limit = min(limit, following[0][0] - timedelta(hours=1))
+        return start, start + (stop - start) / 2, max(limit, midnight)
+
+    @api.model
+    def _work_day(self, employee, check_in, day):
+        """Journée de travail d'une arrivée : `day`, son jour local, ou la veille si elle
+        reprend une nuit commencée la veille.
+
+        La nuit a eu lieu si quelqu'un l'a commencée : une arrivée entre 4 h avant son
+        début et son milieu. Sinon (rotation non saisie, remplacement), une équipe sur
+        l'horaire de nuit qui travaille le matin garde sa matinée."""
+        previous = day - timedelta(days=1)
+        night = self._night_bounds(employee, previous)
+        if not night:
+            return day
+        tz = self._tz(employee)
+        start, middle, limit = (self._to_utc(moment, tz) for moment in night)
+        if check_in >= limit:
+            return day
+        if check_in < middle or self.env['hr.attendance'].sudo().search_count([
+                ('employee_id', '=', employee.id), ('check_in', '>=', start - NIGHT_EARLY),
+                ('check_in', '<', middle)], limit=1):
+            return previous
+        return day
 
     @api.model
     def _ends_next_day(self, calendar, day):
@@ -432,10 +503,10 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         att_by_day = defaultdict(lambda: self.env['hr.attendance'])
         for att in self.env['hr.attendance'].search([
             ('employee_id', '=', employee.id),
-            ('check_in', '>=', utc_from),
-            ('check_in', '<', utc_to),
+            ('date', '>=', date_from),
+            ('date', '<=', date_to),
         ], order='check_in'):
-            att_by_day[self._local_date(att.check_in, tz)] |= att
+            att_by_day[att.date] |= att
 
         # Heures supplémentaires (règles et validation d'Odoo). Approuvées : par jour et
         # par taux de majoration. Refusées ou à approuver : seulement « beyond ».
@@ -774,16 +845,19 @@ class HrDzWorkEntryEngine(models.AbstractModel):
     def schedule_changed(self, employee, date_from, date_to):
         """L'horaire prévu de ces jours n'est plus le même (période de Ramadan créée,
         modifiée, supprimée) : ce qui en découlait est refait, dans l'ordre —
-        heures travaillées, heures sup., prestations du personnel dispensé de
-        pointage, puis rapprochement prévu / réel.
+        jour des présences, heures travaillées, heures sup., prestations du personnel
+        dispensé de pointage, puis rapprochement prévu / réel.
 
         Ce que les RH ont décidé, saisi ou validé reste en place.
         """
         engine, employee = self.sudo(), employee.sudo()
         tz = engine._tz(employee)
-        start, stop = engine._utc_bounds(date_from, date_to, tz)
-        attendances = engine.env['hr.attendance'].search([
-            ('employee_id', '=', employee.id), ('check_in', '>=', start), ('check_in', '<', stop),
+        Attendance = engine.env['hr.attendance']
+        Attendance.search([
+            ('employee_id', '=', employee.id), ('date', '>=', date_from - timedelta(days=1)),
+            ('date', '<=', date_to + timedelta(days=1))])._dz_redate()
+        attendances = Attendance.search([
+            ('employee_id', '=', employee.id), ('date', '>=', date_from), ('date', '<=', date_to),
         ], order='check_in')
         engine._replay_attendances(employee, attendances, date_from, date_to)
         engine._replay_calendar_entries(employee, date_from, date_to)
@@ -845,8 +919,7 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         days_by_employee = defaultdict(set)
         for att in attendances.sudo():
             if att.employee_id and att.check_in:
-                tz = self._tz(att.employee_id)
-                days_by_employee[att.employee_id].add(self._local_date(att.check_in, tz))
+                days_by_employee[att.employee_id].add(att.date)
         self.sync_days(days_by_employee)
 
     @api.model

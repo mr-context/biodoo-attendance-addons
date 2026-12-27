@@ -7,6 +7,7 @@ ainsi remplacée par la présence réelle dès la synchronisation.
 """
 
 from collections import defaultdict
+from datetime import timedelta
 
 from odoo import api, models, fields
 from odoo.fields import Domain
@@ -29,13 +30,57 @@ class HrAttendance(models.Model):
     )
 
     def _dz_touched_days(self):
-        engine = self.env['hr.dz.work.entry.engine']
         days = defaultdict(set)
         for att in self.sudo():
             if att.employee_id and att.check_in:
-                tz = engine._tz(att.employee_id)
-                days[att.employee_id].add(engine._local_date(att.check_in, tz))
+                days[att.employee_id].add(att.date)
         return days
+
+    # ── Journée de travail ───────────────────────────────────────────────────
+
+    @api.depends('check_in', 'employee_id')
+    def _compute_date(self):
+        """Le jour auquel appartient une présence, décidé ici et nulle part ailleurs :
+        heures sup., absences, retards, prestations, paie et rapports lisent `date`. Une
+        nuit coupée par une pause appartient tout entière au jour où elle commence."""
+        super()._compute_date()
+        engine = self.env['hr.dz.work.entry.engine'].sudo()
+        for att in self:
+            if att.employee_id and att.check_in:
+                att.date = engine._work_day(att.employee_id.sudo()._origin, att.check_in, att.date)
+
+    def _dz_arrivals(self):
+        return {(att.employee_id, att.check_in, att.date) for att in self.sudo() if att.employee_id and att.check_in}
+
+    @api.model
+    def _dz_redate_followers(self, arrivals):
+        """La reprise d'après la pause dépend du début de la nuit : arrivé après elle,
+        corrigé ou supprimé, il change son jour."""
+        followers = self.browse()
+        for employee, check_in, day in arrivals:
+            if self.env['hr.dz.work.entry.engine'].sudo()._night_bounds(employee, day):
+                followers |= self.sudo().search([
+                    ('employee_id', '=', employee.id), ('check_in', '>', check_in),
+                    ('check_in', '<', check_in + timedelta(days=1))])
+        followers._dz_redate()
+
+    def _dz_redate(self):
+        """Relit le jour de ces présences ; heures sup. et prestations suivent pour
+        l'ancien jour et pour le nouveau."""
+        former = {att: att.date for att in self}
+        domain = self._get_overtimes_to_update_domain()
+        self.env.add_to_compute(self._fields['date'], self)
+        moved = self.filtered(lambda att: att.date != former[att])
+        if moved:
+            moved._update_overtime(Domain.OR([domain, moved._get_overtimes_to_update_domain()]))
+            moved._dz_day_changed({att: former[att] for att in moved})
+
+    def _dz_day_changed(self, former):
+        """Point d'extension : ces présences ont changé de jour ({présence: jour d'avant})."""
+        days = self._dz_touched_days()
+        for att, day in former.items():
+            days[att.employee_id].add(day)
+        self.env['hr.dz.work.entry.engine'].sync_days(days)
 
     @staticmethod
     def _dz_merge(*mappings):
@@ -69,6 +114,7 @@ class HrAttendance(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         records = super().create(vals_list)
+        self._dz_redate_followers(records._dz_arrivals())
         if not self.env.context.get('dz_skip_work_entry_sync'):
             self.env['hr.dz.work.entry.engine'].sync_days(records._dz_touched_days())
         return records
@@ -77,7 +123,11 @@ class HrAttendance(models.Model):
         sync = (not self.env.context.get('dz_skip_work_entry_sync')
                 and _SYNC_FIELDS.intersection(vals))
         before = self._dz_touched_days() if sync else {}
+        moving = bool({'check_in', 'employee_id'} & set(vals))
+        arrivals = self._dz_arrivals() if moving else set()
         res = super().write(vals)
+        if moving:
+            self._dz_redate_followers(arrivals | self._dz_arrivals())
         if sync:
             self.env['hr.dz.work.entry.engine'].sync_days(
                 self._dz_merge(before, self._dz_touched_days()))
@@ -86,7 +136,9 @@ class HrAttendance(models.Model):
     def unlink(self):
         sync = not self.env.context.get('dz_skip_work_entry_sync')
         before = self.exists()._dz_touched_days() if sync else {}
+        arrivals = self.exists()._dz_arrivals()
         res = super().unlink()
+        self._dz_redate_followers(arrivals)
         if sync:
             self.env['hr.dz.work.entry.engine'].sync_days(before)
         return res

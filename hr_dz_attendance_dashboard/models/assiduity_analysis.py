@@ -551,10 +551,8 @@ class HrDzAssiduityAnalysis(models.AbstractModel):
         else:
             scope = employee.company_id.name
             peers = Employee.search([('company_id', '=', employee.company_id.id)])
-        tz = self._engine()._tz(employee)
-        utc_from, utc_to = self._engine()._utc_bounds(date_from, date_to, tz)
         base = [('employee_id', 'in', peers.ids),
-                ('check_in', '>=', utc_from), ('check_in', '<', utc_to)]
+                ('date', '>=', date_from), ('date', '<=', date_to)]
         Attendance = self.env['hr.attendance'].sudo()
         stats = defaultdict(lambda: {'late_count': 0, 'late_minutes': 0, 'early_count': 0,
                                      'early_minutes': 0, 'worked_hours': 0.0})

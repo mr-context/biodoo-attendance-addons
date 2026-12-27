@@ -71,8 +71,7 @@ class AttendanceDashboardController(http.Controller):
         today_attendances = Attendance.search([
             in_scope,
             ('employee_id.company_id', '=', company.id),
-            ('check_in', '>=', start_utc),
-            ('check_in', '<', end_utc),
+            ('date', '=', d),
         ])
         present_employee_ids = set(today_attendances.mapped('employee_id').ids)
 

@@ -2,7 +2,6 @@
 import logging
 from datetime import datetime, timedelta
 
-import pytz
 
 from odoo import models, fields, api, _
 from odoo.tools.safe_eval import safe_eval
@@ -101,8 +100,6 @@ class HrAttendance(models.Model):
         if not self.check_in or not self.employee_id:
             return
         Deduction = self.env['hr.attendance.deduction']
-        engine = self.env['hr.dz.work.entry.engine']
-        date = engine._local_date(self.check_in, engine._tz(self.employee_id))
 
         for dtype, minutes in [('late', late_min), ('early', early_min)]:
             existing = self.deduction_ids.filtered(lambda d: d.deduction_type == dtype)
@@ -110,12 +107,12 @@ class HrAttendance(models.Model):
                 hours = minutes / 60.0
                 pending = existing.filtered(lambda d: d.status == 'to_validate')
                 if pending:
-                    pending.write({'duration': hours})
+                    pending.write({'duration': hours, 'date': self.date})
                 elif not existing:
                     Deduction.create({
                         'employee_id':   self.employee_id.id,
                         'attendance_id': self.id,
-                        'date':          date,
+                        'date':          self.date,
                         'deduction_type': dtype,
                         'duration':      hours,
                     })
@@ -230,7 +227,7 @@ class HrAttendance(models.Model):
         if segments and segments[-1] != self:
             return True
         tz = self._anomaly_tz()
-        if pytz.utc.localize(self.check_in).astimezone(tz).date() >= datetime.now(tz).date():
+        if self.date >= datetime.now(tz).date():
             return False
         return not self.scheduled_end or fields.Datetime.now() > self.scheduled_end + timedelta(hours=3)
 
@@ -258,18 +255,9 @@ class HrAttendance(models.Model):
         return self._tz_for_employee(self.employee_id)
 
     def _day_segments_for(self, emp_id, day):
-        """Tous les segments (présences) d'un employé pour une journée locale,
+        """Tous les segments (présences) d'un employé pour une journée de travail,
         triés par heure d'arrivée."""
-        emp = self.env['hr.employee'].browse(emp_id)
-        tz = self._tz_for_employee(emp)
-        start = tz.localize(datetime(day.year, day.month, day.day)).astimezone(
-            pytz.UTC).replace(tzinfo=None)
-        end = start + timedelta(days=1)
-        return self.search([
-            ('employee_id', '=', emp_id),
-            ('check_in', '>=', start),
-            ('check_in', '<', end),
-        ], order='check_in')
+        return self.search([('employee_id', '=', emp_id), ('date', '=', day)], order='check_in')
 
     def _has_open_break(self):
         """Vrai si ce segment se termine sur une pause EN COURS (sortie de pause
@@ -288,23 +276,17 @@ class HrAttendance(models.Model):
         self.ensure_one()
         if not self.check_in or not self.employee_id:
             return self
-        tz = self._anomaly_tz()
-        day = pytz.utc.localize(self.check_in).astimezone(tz).date()
-        return self._day_segments_for(self.employee_id.id, day)
+        return self._day_segments_for(self.employee_id.id, self.date)
 
-    def _recompute_day_anomalies(self):
+    def _recompute_day_anomalies(self, also=()):
         """Recalcule anomalies + déductions pour TOUS les segments des journées
         concernées : la position 1er/dernier segment d'une présence dépend de
         ses voisines, donc l'ajout/retrait d'un segment doit réévaluer le jour
-        entier (sinon le 1er segment garde un faux « départ anticipé »)."""
+        entier (sinon le 1er segment garde un faux « départ anticipé »).
+        `also` : autres {(id employé, jour)} à réévaluer."""
         if self.env.context.get('anomaly_skip_recompute'):
             return
-        days = set()
-        for att in self:
-            if att.check_in and att.employee_id:
-                tz = att._anomaly_tz()
-                day = pytz.utc.localize(att.check_in).astimezone(tz).date()
-                days.add((att.employee_id.id, day))
+        days = set(also) | {(att.employee_id.id, att.date) for att in self if att.check_in and att.employee_id}
         recompute = self.with_context(anomaly_skip_recompute=True)
         for emp_id, day in days:
             segs = recompute._day_segments_for(emp_id, day)
@@ -345,7 +327,7 @@ class HrAttendance(models.Model):
             attendance.anomaly_ids = [(6, 0, triggered.ids)]
 
     def _scheduled_bounds(self):
-        """(début du premier créneau, fin du dernier) prévus le jour LOCAL du pointage,
+        """(début du premier créneau, fin du dernier) prévus le jour de la présence,
         en UTC ; (False, False) un jour non travaillé.
 
         Le « prévu » vient du moteur de prestations (_planned_intervals) : même
@@ -356,8 +338,7 @@ class HrAttendance(models.Model):
         engine, employee = self.env['hr.dz.work.entry.engine'], self.employee_id
         if not self.check_in or not employee:
             return False, False
-        tz = engine._tz(employee)
-        day = engine._local_date(self.check_in, tz)
+        tz, day = engine._tz(employee), self.date
         intervals = engine._planned_intervals(employee, engine._calendar(employee, employee._get_version(day)), day)
         if not intervals:
             return False, False
@@ -412,19 +393,16 @@ class HrAttendance(models.Model):
         if not self:
             return True
         # Mémorise les journées touchées pour réévaluer les segments restants.
-        affected = set()
-        for att in self:
-            if att.check_in and att.employee_id:
-                tz = att._anomaly_tz()
-                day = pytz.utc.localize(att.check_in).astimezone(tz).date()
-                affected.add((att.employee_id.id, day))
+        affected = {(att.employee_id.id, att.date) for att in self if att.check_in and att.employee_id}
         res = super().unlink()
-        Att = self.browse()
-        for emp_id, day in affected:
-            segs = Att._day_segments_for(emp_id, day)
-            if segs:
-                segs._recompute_day_anomalies()
+        self.browse()._recompute_day_anomalies(affected)
         return res
+
+    def _dz_day_changed(self, former):
+        """Rattachée à un autre jour : heures prévues relues, les deux jours rejugés."""
+        super()._dz_day_changed(former)
+        self._refresh_scheduled_times()
+        self._recompute_day_anomalies({(att.employee_id.id, day) for att, day in former.items()})
 
     # ── Actions ──────────────────────────────────────────────────────────────
 

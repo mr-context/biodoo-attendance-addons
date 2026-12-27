@@ -140,7 +140,7 @@ class ZktecoDeviceAttlog(models.Model):
     def _inverse_touche(self):
         """Le RH change la touche → on garde l'originale, on trace le correcteur,
         et on re-résout la journée (le pointage faux/orphelin se réapparie)."""
-        Employee = self.env['hr.employee'].sudo()
+        corrected = self.browse()
         for log in self:
             if not log.touche:
                 continue
@@ -149,10 +149,8 @@ class ZktecoDeviceAttlog(models.Model):
                 continue
             log.status = new_status
             log.corrected_by = self.env.user.id
-            if log.employee_id and log.timestamp:
-                tz = self._employee_tz(log.employee_id)
-                day = pytz.utc.localize(log.timestamp).astimezone(tz).date()
-                self._resolve_one_day(Employee.browse(log.employee_id.id), day)
+            corrected |= log
+        corrected.filtered('timestamp')._resolve_days_for_logs()
 
     @api.depends('status', 'original_status')
     def _compute_is_corrected(self):
@@ -225,23 +223,18 @@ class ZktecoDeviceAttlog(models.Model):
 
     @api.model
     def _suggest_entry_dt(self, employee, ref_ts):
-        """Heure d'entrée suggérée = embauche prévue le jour du punch orphelin,
-        à défaut 08:00 local."""
+        """Heure d'entrée suggérée = la prise de poste prévue avant ce pointage : ce
+        jour-là, ou la veille au soir pour une nuit. À défaut 08:00 local."""
         tz = self._employee_tz(employee) if employee else pytz.utc
-        day = pytz.utc.localize(ref_ts).astimezone(tz).date()
-        hour = 8.0
-        cal = employee.resource_calendar_id if employee else None
-        special = self._special_slots(employee, day) if employee else None
-        if special:
-            hour = special[0][0]
-        elif cal:
-            dow = str(day.weekday())
-            lines = cal.attendance_ids.filtered(lambda l: l.dayofweek == dow)
-            if lines:
-                hour = min(lines.mapped('hour_from'))
-        h, m = int(hour), int((hour % 1) * 60)
-        local = tz.localize(datetime(day.year, day.month, day.day, h, m))
-        return local.astimezone(pytz.utc).replace(tzinfo=None)
+        local = pytz.utc.localize(ref_ts).astimezone(tz).replace(tzinfo=None)
+        day = local.date()
+        slots = self._day_slots(employee, day) if employee else []
+        start = slots[0][0] if slots else datetime.combine(day, datetime.min.time()) + timedelta(hours=8)
+        if employee and start > local:
+            night = self._night_bounds(employee, day - timedelta(days=1))
+            if night and local < night[2]:
+                start = night[0]
+        return tz.localize(start).astimezone(pytz.utc).replace(tzinfo=None)
 
     @api.model
     def _suggest_exit_dt(self, attendance):
@@ -250,21 +243,12 @@ class ZktecoDeviceAttlog(models.Model):
         employee = attendance.employee_id
         tz = self._employee_tz(employee)
         arrival = pytz.utc.localize(attendance.check_in).astimezone(tz).replace(tzinfo=None)
-        day = self._work_day_of(employee, attendance.check_in)
-        midnight = datetime.combine(day, datetime.min.time())
-        calendar = self._calendar_on(employee, day)
-        special = self._special_slots(employee, day)
-        ends = [midnight + timedelta(hours=stop) for _start, stop in special] if special else [
-            midnight + timedelta(hours=line.hour_to)
-            for line in (self._calendar_lines(calendar, day) if calendar else ())]
-        night = None if special else self._night_shift(employee, day)
-        if night:
-            ends.append(midnight + timedelta(hours=24 + night[1]))
+        slots = self._day_slots(employee, self._work_day_of(employee, attendance.check_in))
         following = self.env['hr.attendance'].sudo().search(
             [('employee_id', '=', employee.id), ('check_in', '>', attendance.check_in)], order='check_in', limit=1)
         limit = (pytz.utc.localize(following.check_in).astimezone(tz).replace(tzinfo=None)
                  if following else datetime.max)
-        ends = [end for end in ends if arrival < end < limit]
+        ends = [end for _start, end in slots if arrival < end < limit]
         return tz.localize(max(ends)).astimezone(pytz.utc).replace(tzinfo=None) if ends else None
 
     # ══════════════════════════════════════════════════════════════════
@@ -402,113 +386,111 @@ class ZktecoDeviceAttlog(models.Model):
         return (version and version.resource_calendar_id) or employee.resource_calendar_id
 
     @api.model
-    def _calendar_lines(self, calendar, day):
-        """Lignes de travail du planning pour ce jour (semaine paire/impaire
-        comprise, pause déjeuner exclue)."""
+    def _dz_engine(self):
+        """Le moteur de prestations, s'il est installé (couplage souple) : lui seul connaît
+        les horaires remplacés à certaines dates (Ramadan)."""
+        return self.env['hr.dz.work.entry.engine'].sudo() if 'hr.dz.work.entry.engine' in self.env else None
+
+    @api.model
+    def _calendar_lines(self, calendar, day, lunch=False):
+        """Lignes de travail du planning pour ce jour (semaine paire/impaire comprise,
+        pause déjeuner exclue sauf demande)."""
         lines = calendar.attendance_ids.filtered(
-            lambda a: a.dayofweek == str(day.weekday()) and a.day_period != 'lunch')
+            lambda a: a.dayofweek == str(day.weekday()) and (lunch or a.day_period != 'lunch'))
         if calendar.two_weeks_calendar:
             week_type = str(self.env['resource.calendar.attendance'].get_week_type(day))
             lines = lines.filtered(lambda a: a.week_type == week_type)
         return lines
 
     @api.model
-    def _special_slots(self, employee, day):
-        """Créneaux [(début, fin)] en heures après minuit si l'horaire du planning est
-        remplacé ce jour-là (Ramadan), sinon None.
+    def _night_tail(self, calendar, day):
+        """Sans le moteur : lignes de ce jour, pauses comprises, qui finissent la nuit de la
+        veille. Odoo impose de saisir une nuit en deux (22-24, puis 0-6 le lendemain)."""
+        tail, reach, paused = self.env['resource.calendar.attendance'], 0.0, True
+        if any(line.hour_to >= 24 for line in self._calendar_lines(calendar, day - timedelta(days=1), lunch=True)):
+            for line in self._calendar_lines(calendar, day, lunch=True).sorted('hour_from'):
+                is_pause = line.day_period == 'lunch'
+                if line.hour_from != reach or not (paused or is_pause):
+                    break
+                tail, reach, paused = tail | line, line.hour_to, is_pause
+        return tail
 
-        Couplage souple : c'est le moteur de prestations (hr_dz_work_entry) qui le
-        sait ; sans lui, le planning s'applique toujours."""
-        if 'hr.dz.work.entry.engine' not in self.env:
-            return None
-        engine, employee = self.env['hr.dz.work.entry.engine'].sudo(), employee.sudo()
-        calendar = self._calendar_on(employee, day)
-        if not calendar or engine._special_hours(employee, calendar, day) is None:
-            return None
+    @api.model
+    def _day_slots(self, employee, day):
+        """Créneaux prévus [(début, fin)] de ce jour, en heure locale. Une nuit appartient
+        au jour où elle commence, et se lit dans l'horaire de CE jour-là : le lendemain,
+        l'employé a pu changer d'horaire."""
+        engine, calendar = self._dz_engine(), self._calendar_on(employee, day)
+        if not calendar:
+            return []
+        if engine is not None:
+            return engine._planned_intervals(employee.sudo(), calendar, day)
         midnight = datetime.combine(day, datetime.min.time())
-        return [tuple((moment - midnight).total_seconds() / 3600.0 for moment in interval)
-                for interval in engine._planned_intervals(employee, calendar, day)] or None
+        following = day + timedelta(days=1)
+
+        def hours(line, offset=0):
+            stop = line.hour_to if line.hour_to > line.hour_from else line.hour_to + 24
+            return midnight + timedelta(hours=offset + line.hour_from), midnight + timedelta(hours=offset + stop)
+
+        return sorted(
+            [hours(line) for line in self._calendar_lines(calendar, day) - self._night_tail(calendar, day)]
+            + [hours(line, 24) for line in self._night_tail(calendar, following) if line.day_period != 'lunch'])
 
     @api.model
-    def _night_shift(self, employee, day):
-        """Si un poste de nuit commence le jour `day` : (heure de début, heure de
-        fin après le minuit suivant) ; sinon None.
-
-        Odoo impose de saisir une nuit en deux lignes (22-24 le jour J, 0-6 le
-        lendemain) : une ligne qui finit à 24 h ouvre une nuit, la ligne 0-x du
-        lendemain la ferme. Les formes « 22 → 30 » et « 22 → 6 » sont aussi
-        reconnues (T32 : seule la forme impossible à saisir l'était)."""
-        cal = self._calendar_on(employee, day)
-        if not cal:
+    def _night_bounds(self, employee, day):
+        """(début, milieu, limite) de la nuit prévue qui commence ce jour-là, en heure
+        locale, ou None. Un pointage d'avant la limite est encore celui de cette nuit :
+        3 h après sa fin, au plus tard 1 h avant le poste suivant (nuit → jour sans repos)."""
+        engine = self._dz_engine()
+        if engine is not None:
+            return engine._night_bounds(employee.sudo(), day)
+        midnight = datetime.combine(day + timedelta(days=1), datetime.min.time())
+        slots = self._day_slots(employee, day)
+        stop = max((stop for _start, stop in slots), default=midnight)
+        if stop <= midnight:
             return None
-        special = self._special_slots(employee, day)
-        if special:
-            start, stop = special[0][0], special[-1][1]
-            return (start, stop - 24.0) if stop > 24.0 else None
-        starts, ends = [], []
-        for line in self._calendar_lines(cal, day):
-            if line.hour_from <= 0:
-                continue
-            if line.hour_to > 24:
-                end = line.hour_to - 24
-            elif line.hour_to <= line.hour_from:
-                end = line.hour_to
-            elif line.hour_to >= 24:
-                nxt = day + timedelta(days=1)
-                tail = self._calendar_lines(self._calendar_on(employee, nxt), nxt).filtered(
-                    lambda a: a.hour_from == 0)
-                end = max(tail.mapped('hour_to')) if tail else 0.0
-            else:
-                continue
-            starts.append(line.hour_from)
-            ends.append(end)
-        return (min(starts), max(ends)) if ends else None
+        start = max(start for start, _stop in slots if start < midnight)
+        for before, until in reversed(slots):
+            if before < start and start - until <= timedelta(hours=3):
+                start = before
+        limit = stop + timedelta(hours=3)
+        following = self._day_slots(employee, day + timedelta(days=1))
+        if following:
+            limit = min(limit, following[0][0] - timedelta(hours=1))
+        return start, start + (stop - start) / 2, max(limit, midnight)
 
     @api.model
-    def _day_offset_hours(self, employee, day):
-        """Début de la journée de travail `day`, en heures après son minuit.
+    def _day_start(self, employee, day):
+        """Début de la journée de travail `day`, en heure locale.
 
-        0 d'ordinaire. Si la veille était un poste de nuit, la journée commence
-        3 h après la fin de cette nuit (la sortie de 06:00 reste avec l'entrée de
-        22:00 de la veille), mais au plus tard 1 h avant la première prise de
-        poste du jour (passage nuit → jour sans repos). Les journées se suivent
-        sans se chevaucher : la journée D finit où commence D+1."""
-        prev = day - timedelta(days=1)
-        night = self._night_shift(employee, prev)
-        if night is None or not self._punched_in_evening(employee, prev, night[0]):
-            return 0.0
-        offset = night[1] + 3.0
-        cal = self._calendar_on(employee, day)
-        special = self._special_slots(employee, day)
-        starts = [start for start, _stop in special] if special else [
-            l.hour_from for l in self._calendar_lines(cal, day) if l.hour_from > 0] if cal else []
-        if starts:
-            offset = min(offset, min(starts) - 1.0)
-        return max(0.0, min(offset, 23.0))
+        Minuit d'ordinaire. Si la veille était un poste de nuit, la journée commence à la
+        limite de cette nuit : la sortie de 06:00 et la reprise de 03:00 restent avec
+        l'entrée de 22:00 de la veille. Les journées se suivent sans se chevaucher : la
+        journée D finit où commence D+1."""
+        night = self._night_bounds(employee, day - timedelta(days=1))
+        if night and self._night_has_begun(employee, *night[:2]):
+            return night[2]
+        return datetime.combine(day, datetime.min.time())
 
     @api.model
-    def _punched_in_evening(self, employee, day, night_start):
-        """La nuit prévue a-t-elle eu lieu : un pointage entre 4 h avant la prise
-        de poste et minuit ? Sinon (rotation non saisie, remplacement), la
-        journée suivante commence à minuit comme d'habitude : une équipe sur
-        l'horaire de nuit qui travaille le matin n'est pas coupée en deux."""
+    def _night_has_begun(self, employee, start, middle):
+        """La nuit prévue a-t-elle eu lieu : un pointage entre 4 h avant la prise de poste
+        et le milieu de la nuit ? Sinon (rotation non saisie, remplacement), la journée
+        suivante commence à minuit comme d'habitude : une équipe sur l'horaire de nuit
+        qui travaille le matin n'est pas coupée en deux."""
         tz = self._employee_tz(employee)
-        start = tz.localize(datetime.combine(day, datetime.min.time())
-                            + timedelta(hours=max(0.0, night_start - 4.0)))
-        stop = tz.localize(datetime.combine(day + timedelta(days=1), datetime.min.time()))
         return bool(self.sudo().search_count([
             ('employee_id', '=', employee.id),
-            ('timestamp', '>=', start.astimezone(pytz.utc).replace(tzinfo=None)),
-            ('timestamp', '<', stop.astimezone(pytz.utc).replace(tzinfo=None))], limit=1))
+            ('timestamp', '>=', tz.localize(start - timedelta(hours=4)).astimezone(pytz.utc).replace(tzinfo=None)),
+            ('timestamp', '<', tz.localize(middle).astimezone(pytz.utc).replace(tzinfo=None))], limit=1))
 
     @api.model
     def _work_day_of(self, employee, timestamp):
-        """Journée de travail d'un horodatage UTC (voir _day_offset_hours)."""
+        """Journée de travail d'un horodatage UTC (voir _day_start)."""
         tz = self._employee_tz(employee)
         local = pytz.utc.localize(timestamp).astimezone(tz).replace(tzinfo=None)
         day = local.date()
-        if local < datetime.combine(day, datetime.min.time()) + timedelta(
-                hours=self._day_offset_hours(employee, day)):
+        if local < self._day_start(employee, day):
             return day - timedelta(days=1)
         return day
 
@@ -525,10 +507,8 @@ class ZktecoDeviceAttlog(models.Model):
         self._lock_day(employee.id, day)
         tz = self._employee_tz(employee)
         nxt = day + timedelta(days=1)
-        start_local = tz.localize(datetime.combine(day, datetime.min.time())
-                                  + timedelta(hours=self._day_offset_hours(employee, day)))
-        end_local = tz.localize(datetime.combine(nxt, datetime.min.time())
-                                + timedelta(hours=self._day_offset_hours(employee, nxt)))
+        start_local = tz.localize(self._day_start(employee, day))
+        end_local = tz.localize(self._day_start(employee, nxt))
         start_utc = start_local.astimezone(pytz.utc).replace(tzinfo=None)
         end_utc = end_local.astimezone(pytz.utc).replace(tzinfo=None)
 
@@ -539,7 +519,7 @@ class ZktecoDeviceAttlog(models.Model):
         ], order='timestamp asc')
 
         kept = self._debounce(raws)
-        use_punch = self._use_punch_state(employee)
+        use_punch = self._use_punch_state(employee, day)
         dirs = self._directions(kept, use_punch)
         segments, anomalies, forgotten, trailing = self._pair(dirs)
 
@@ -735,7 +715,7 @@ class ZktecoDeviceAttlog(models.Model):
         ])
         by_start = {b.break_start: b for b in existing}
         allowed = self._allowed_break_hours(employee, day)
-        cal = employee.resource_calendar_id
+        cal = self._calendar_on(employee, day)
         tolerance = (cal.zkteco_break_tolerance or 0) / 60.0 if cal else 0.0
         keep = set()
 
@@ -770,15 +750,16 @@ class ZktecoDeviceAttlog(models.Model):
 
     @api.model
     def _allowed_break_hours(self, employee, day):
-        """Durée de pause prévue par l'horaire de l'employé pour ce jour (heures).
-        Aucune un jour où le planning est remplacé par un créneau continu (Ramadan)."""
-        cal = employee.resource_calendar_id
-        if not cal or self._special_slots(employee, day):
+        """Durée de pause prévue par l'horaire de l'employé pour ce jour (heures), celle
+        d'après minuit comprise si c'est une nuit. Aucune un jour où le planning est remplacé par un créneau continu (Ramadan)."""
+        engine, cal = self._dz_engine(), self._calendar_on(employee, day)
+        if not cal:
             return 0.0
-        dow = str(day.weekday())
-        lines = cal.attendance_ids.filtered(
-            lambda l: l.day_period == 'lunch' and l.dayofweek == dow)
-        return sum(l.hour_to - l.hour_from for l in lines)
+        if engine is not None:
+            return engine._planned_pause(employee.sudo(), cal, day)
+        lines = self._calendar_lines(cal, day, lunch=True) - self._night_tail(cal, day) \
+            | self._night_tail(cal, day + timedelta(days=1))
+        return sum(line.hour_to - line.hour_from for line in lines if line.day_period == 'lunch')
 
     # ── helpers ───────────────────────────────────────────────────────
 
@@ -824,8 +805,8 @@ class ZktecoDeviceAttlog(models.Model):
         except pytz.UnknownTimeZoneError:
             return pytz.utc
 
-    def _use_punch_state(self, employee):
-        cal = employee.resource_calendar_id
+    def _use_punch_state(self, employee, day):
+        cal = self._calendar_on(employee, day)
         return cal.zkteco_use_punch_state if cal else True
 
     # ── cron : filet de sécurité (rejeu des journées récentes) ────────

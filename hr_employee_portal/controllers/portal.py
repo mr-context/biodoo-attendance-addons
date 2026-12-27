@@ -67,8 +67,6 @@ class HrEmployeePortal(CustomerPortal):
 
         last_day = calendar.monthrange(current.year, current.month)[1]
         # Bornes du mois en heure LOCALE de l'employé, converties en UTC.
-        month_start, month_end = dztime.utc_bounds(
-            current, current.replace(day=last_day), dztime.tz_of(employee))
 
         # --- Navigation mois précédent / suivant ---
         prev_date = (current - timedelta(days=1)).replace(day=1)
@@ -80,8 +78,8 @@ class HrEmployeePortal(CustomerPortal):
         # --- Récupération des présences ---
         attendances = request.env['hr.attendance'].sudo().search([
             ('employee_id', '=', employee.id),
-            ('check_in',    '>=', month_start),
-            ('check_in',    '<', month_end),
+            ('date', '>=', current),
+            ('date', '<=', current.replace(day=last_day)),
         ], order='check_in asc')
 
         # --- Total heures du mois ---

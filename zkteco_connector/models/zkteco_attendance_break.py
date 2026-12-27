@@ -1,8 +1,6 @@
 # -*- coding: utf-8 -*-
 import logging
 
-import pytz
-
 from odoo import models, fields, api
 
 _logger = logging.getLogger(__name__)
@@ -70,24 +68,13 @@ class ZktecoAttendanceBreak(models.Model):
         'Une seule pause par employé et heure de début.',
     )
 
-    @staticmethod
-    def _emp_tz(employee):
-        name = (employee.tz
-                or (employee.resource_calendar_id and employee.resource_calendar_id.tz)
-                or 'UTC')
-        try:
-            return pytz.timezone(name)
-        except pytz.UnknownTimeZoneError:
-            return pytz.utc
-
-    @api.depends('break_start', 'employee_id')
+    @api.depends('break_start', 'employee_id', 'attendance_id.date')
     def _compute_date(self):
+        """Journée de travail : la pause de 2 h du matin est celle de la nuit de la veille."""
+        Attlog = self.env['zkteco.device.attlog']
         for b in self:
-            if b.break_start:
-                tz = self._emp_tz(b.employee_id)
-                b.date = pytz.utc.localize(b.break_start).astimezone(tz).date()
-            else:
-                b.date = False
+            b.date = b.attendance_id.date or (
+                b.break_start and b.employee_id and Attlog._work_day_of(b.employee_id, b.break_start))
 
     @api.depends('break_start', 'break_end', 'duration_allowed', 'tolerance')
     def _compute_duration(self):
@@ -149,9 +136,7 @@ class ZktecoAttendanceBreak(models.Model):
         """Pause prévue par l'horaire de l'employé le jour de la présence (heures)."""
         if not attendance.check_in:
             return 0.0
-        employee = attendance.employee_id
-        day = pytz.utc.localize(attendance.check_in).astimezone(self._emp_tz(employee)).date()
-        return self.env['zkteco.device.attlog']._allowed_break_hours(employee, day)
+        return self.env['zkteco.device.attlog']._allowed_break_hours(attendance.employee_id, attendance.date)
 
     def _refresh_allowed(self):
         """L'horaire de ces jours a changé : la durée permise est relue."""
