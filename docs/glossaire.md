@@ -11,6 +11,8 @@ termes interdits dans les vues, les menus et les textes affichés par le code.
 | Une personne enregistrée dans une pointeuse | **utilisateur de la pointeuse** (son n° : PIN) | user device, sas |
 | Relier cet utilisateur à un employé | **rattacher** | mapper |
 | Un passage enregistré par la pointeuse | **pointage brut** | attlog, log |
+| L'horaire réduit du Ramadan, avec ses dates | **période de Ramadan** (« Horaires de Ramadan ») | mode Ramadan |
+| Une décision des RH dont l'écart a changé depuis | **à revoir** | à recalculer |
 | Un pointage brut qui n'a pas pu être apparié | **pointage brut rejeté** | anomalie de pointage |
 | La présence reconstituée (entrée → sortie) | **présence** | attendance |
 | Un écart de présence (retard, sortie oubliée, durée anormale…) | **anomalie** — et seulement cela | — |

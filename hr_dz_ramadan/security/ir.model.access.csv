@@ -1,0 +1,7 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_ramadan_period_att_manager,ramadan.period.att.manager,model_hr_dz_ramadan_period,hr_attendance.group_hr_attendance_manager,1,1,1,1
+access_ramadan_period_hr_manager,ramadan.period.hr.manager,model_hr_dz_ramadan_period,hr.group_hr_manager,1,1,1,1
+access_ramadan_period_att_officer,ramadan.period.att.officer,model_hr_dz_ramadan_period,hr_attendance.group_hr_attendance_officer,1,0,0,0
+access_ramadan_period_hr_user,ramadan.period.hr.user,model_hr_dz_ramadan_period,hr.group_hr_user,1,0,0,0
+access_ramadan_refresh_att_officer,ramadan.refresh.att.officer,model_hr_dz_ramadan_refresh,hr_attendance.group_hr_attendance_officer,1,0,0,0
+access_ramadan_refresh_hr_user,ramadan.refresh.hr.user,model_hr_dz_ramadan_refresh,hr.group_hr_user,1,0,0,0

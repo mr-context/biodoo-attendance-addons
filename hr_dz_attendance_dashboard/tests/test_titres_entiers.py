@@ -1,4 +1,5 @@
 """D25 : à 1280 points, les titres des colonnes et les noms se lisent en entier."""
+from odoo import fields
 from odoo.tests import HttpCase, tagged
 
 ACTIONS = [
@@ -53,9 +54,10 @@ class TestTitresEntiers(HttpCase):
 
     def test_date_du_titre(self):
         """« Absents du jour — 2026-12-26 » : la date se lit comme partout ailleurs."""
-        self.env['hr.employee'].create({
-            'name': 'Absent du jour', 'contract_date_start': '2026-01-01',
-            'resource_calendar_id': self.env.company.resource_calendar_id.id})
+        # Un présent, pas un absent : le test doit passer aussi le week-end.
+        employee = self.env['hr.employee'].create({
+            'name': 'Présent du jour', 'contract_date_start': '2026-01-01'})
+        self.env['hr.attendance'].create({'employee_id': employee.id, 'check_in': fields.Datetime.now()})
         self.browser_js('/odoo/action-hr_attendance.hr_attendance_action', """(async () => {
             const until = async (find, what) => {
                 for (const t0 = Date.now(); Date.now() - t0 < 20000;) {

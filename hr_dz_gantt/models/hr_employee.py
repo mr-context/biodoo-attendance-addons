@@ -46,7 +46,7 @@ class HrEmployee(models.Model):
         planned_cache = {}
 
         def planned(employee, calendar, day):
-            key = (calendar.id, day, getattr(employee, 'sex', False))
+            key = (calendar.id, day, employee.company_id.id, getattr(employee, 'sex', False))
             if key not in planned_cache:
                 planned_cache[key] = engine._planned_intervals(employee, calendar, day)
             return planned_cache[key]

@@ -1,6 +1,6 @@
 {
     "name": "BioDoo Attendance Suite",
-    "version": "19.0.1.10.0",
+    "version": "19.0.1.11.0",
     "category": "Human Resources/Attendances",
     "summary": "Méta-module : installe le produit Présence/Pointage ZKTeco (sans paie)",
     "description": """
@@ -31,6 +31,7 @@ automatiquement les dépendances.
         "hr_dz_work_entry",
         "hr_dz_attendance_anomaly",
         "hr_dz_attendance_dashboard",
+        "hr_dz_ramadan",
         "hr_dz_gantt",   # planning ; les Gantt des présences et des prestations suivent seuls
         "hr_face_attendance",
         # Portail employé (accès self-service, pointage en ligne)

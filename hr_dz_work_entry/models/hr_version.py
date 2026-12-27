@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 
 import pytz
 
-from odoo import models, fields, _
+from odoo import api, models, fields, _
 
 
 class HrVersion(models.Model):
@@ -72,6 +72,22 @@ class HrVersion(models.Model):
         if not autres:
             return []
         return super(HrVersion, autres)._get_work_entries_values(date_start, date_stop)
+
+    @api.model
+    def _generate_work_entries_postprocess(self, vals_list):
+        """Prestations créées par Odoo d'après le planning (personnel dispensé de
+        pointage, congés) : un jour à horaire réduit porte ses heures réelles. Une
+        demi-journée de congé reste ainsi une demi-journée une fois en paie."""
+        vals_list = super()._generate_work_entries_postprocess(vals_list)
+        engine = self.env['hr.dz.work.entry.engine'].sudo()
+        for vals in vals_list:
+            version = self.env['hr.version'].sudo().browse(vals['version_id'])
+            employee, calendar = version.employee_id, version.resource_calendar_id
+            special = engine._special_hours(employee, calendar, vals['date'])
+            usual = engine._usual_hours(calendar, vals['date'])
+            if special is not None and usual:
+                vals['duration'] = vals['duration'] * special / usual
+        return vals_list
 
     def _generate_work_entries(self, date_start, date_stop, force=False):
         """Bornes UTC naïves (convention Odoo) → jours locaux, puis moteur."""

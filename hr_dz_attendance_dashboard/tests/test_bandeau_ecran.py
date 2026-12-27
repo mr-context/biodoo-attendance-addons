@@ -180,9 +180,12 @@ class TestBandeauEcran(BandeauCase):
                 document.querySelector(`.o_biodoo_stat_date button[title="${title}"]`).click();
                 await until(() => input.value === expected, `${title} : ${expected}, affiché ${input.value}`);
             };
-            input.value = '2026-03-01';
-            input.dispatchEvent(new Event('change'));
-            await until(() => document.querySelector('.o_biodoo_date_day').textContent.trim() === 'Dimanche', 'le 1er mars');
+            // Un samedi d'abord : lancé un dimanche, le test prenait aujourd'hui pour le 1er mars.
+            for (const [value, name] of [['2026-03-07', 'Samedi'], ['2026-03-01', 'Dimanche']]) {
+                input.value = value;
+                input.dispatchEvent(new Event('change'));
+                await until(() => document.querySelector('.o_biodoo_date_day').textContent.trim() === name, value);
+            }
             await go('Jour précédent', '2026-02-28');
             await go('Jour précédent', '2026-02-27');
             await go('Jour suivant', '2026-02-28');

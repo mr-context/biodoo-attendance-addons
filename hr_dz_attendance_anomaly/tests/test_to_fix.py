@@ -36,7 +36,10 @@ class TestToFix(TransactionCase):
         """D18 : pointé à 8 h, rien ensuite. Dans la file le lendemain, sans autre pointage."""
         cron = self.env.ref('hr_dz_attendance_anomaly.ir_cron_forgotten_checkouts', raise_if_not_found=False)
         self.assertTrue(cron and cron.active)
-        employee = self.env['hr.employee'].create({'name': 'Oubli du soir', 'tz': 'Africa/Algiers'})
+        # Son planning à lui : celui de la société peut être dans un autre fuseau.
+        calendar = self.env['resource.calendar'].create({'name': 'Journée', 'tz': 'Africa/Algiers'})
+        employee = self.env['hr.employee'].create({
+            'name': 'Oubli du soir', 'tz': 'Africa/Algiers', 'resource_calendar_id': calendar.id})
         with freeze_time('2026-10-05 07:00:00'):
             att = self.env['hr.attendance'].create({
                 'employee_id': employee.id, 'check_in': datetime(2026, 10, 5, 7, 0)})

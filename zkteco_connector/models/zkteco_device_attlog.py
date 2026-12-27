@@ -231,7 +231,10 @@ class ZktecoDeviceAttlog(models.Model):
         day = pytz.utc.localize(ref_ts).astimezone(tz).date()
         hour = 8.0
         cal = employee.resource_calendar_id if employee else None
-        if cal:
+        special = self._special_slots(employee, day) if employee else None
+        if special:
+            hour = special[0][0]
+        elif cal:
             dow = str(day.weekday())
             lines = cal.attendance_ids.filtered(lambda l: l.dayofweek == dow)
             if lines:
@@ -250,9 +253,11 @@ class ZktecoDeviceAttlog(models.Model):
         day = self._work_day_of(employee, attendance.check_in)
         midnight = datetime.combine(day, datetime.min.time())
         calendar = self._calendar_on(employee, day)
-        ends = [midnight + timedelta(hours=line.hour_to)
-                for line in (self._calendar_lines(calendar, day) if calendar else ())]
-        night = self._night_shift(employee, day)
+        special = self._special_slots(employee, day)
+        ends = [midnight + timedelta(hours=stop) for _start, stop in special] if special else [
+            midnight + timedelta(hours=line.hour_to)
+            for line in (self._calendar_lines(calendar, day) if calendar else ())]
+        night = None if special else self._night_shift(employee, day)
         if night:
             ends.append(midnight + timedelta(hours=24 + night[1]))
         following = self.env['hr.attendance'].sudo().search(
@@ -408,6 +413,23 @@ class ZktecoDeviceAttlog(models.Model):
         return lines
 
     @api.model
+    def _special_slots(self, employee, day):
+        """Créneaux [(début, fin)] en heures après minuit si l'horaire du planning est
+        remplacé ce jour-là (Ramadan), sinon None.
+
+        Couplage souple : c'est le moteur de prestations (hr_dz_work_entry) qui le
+        sait ; sans lui, le planning s'applique toujours."""
+        if 'hr.dz.work.entry.engine' not in self.env:
+            return None
+        engine, employee = self.env['hr.dz.work.entry.engine'].sudo(), employee.sudo()
+        calendar = self._calendar_on(employee, day)
+        if not calendar or engine._special_hours(employee, calendar, day) is None:
+            return None
+        midnight = datetime.combine(day, datetime.min.time())
+        return [tuple((moment - midnight).total_seconds() / 3600.0 for moment in interval)
+                for interval in engine._planned_intervals(employee, calendar, day)] or None
+
+    @api.model
     def _night_shift(self, employee, day):
         """Si un poste de nuit commence le jour `day` : (heure de début, heure de
         fin après le minuit suivant) ; sinon None.
@@ -419,6 +441,10 @@ class ZktecoDeviceAttlog(models.Model):
         cal = self._calendar_on(employee, day)
         if not cal:
             return None
+        special = self._special_slots(employee, day)
+        if special:
+            start, stop = special[0][0], special[-1][1]
+            return (start, stop - 24.0) if stop > 24.0 else None
         starts, ends = [], []
         for line in self._calendar_lines(cal, day):
             if line.hour_from <= 0:
@@ -453,7 +479,9 @@ class ZktecoDeviceAttlog(models.Model):
             return 0.0
         offset = night[1] + 3.0
         cal = self._calendar_on(employee, day)
-        starts = [l.hour_from for l in self._calendar_lines(cal, day) if l.hour_from > 0] if cal else []
+        special = self._special_slots(employee, day)
+        starts = [start for start, _stop in special] if special else [
+            l.hour_from for l in self._calendar_lines(cal, day) if l.hour_from > 0] if cal else []
         if starts:
             offset = min(offset, min(starts) - 1.0)
         return max(0.0, min(offset, 23.0))
@@ -740,11 +768,12 @@ class ZktecoDeviceAttlog(models.Model):
         if obsolete:
             obsolete.unlink()
 
-    @staticmethod
-    def _allowed_break_hours(employee, day):
-        """Durée de pause prévue par l'horaire de l'employé pour ce jour (heures)."""
+    @api.model
+    def _allowed_break_hours(self, employee, day):
+        """Durée de pause prévue par l'horaire de l'employé pour ce jour (heures).
+        Aucune un jour où le planning est remplacé par un créneau continu (Ramadan)."""
         cal = employee.resource_calendar_id
-        if not cal:
+        if not cal or self._special_slots(employee, day):
             return 0.0
         dow = str(day.weekday())
         lines = cal.attendance_ids.filtered(

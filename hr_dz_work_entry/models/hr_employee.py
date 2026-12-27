@@ -1,4 +1,7 @@
+from datetime import timedelta
+
 from odoo import models, fields
+from odoo.tools.intervals import Intervals
 
 
 class HrEmployee(models.Model):
@@ -24,3 +27,25 @@ class HrEmployee(models.Model):
         employee = self.sudo()
         return employee.attendance_policy_id or (
             employee.company_id or self.env.company)._dz_attendance_policy()
+
+    def _employee_attendance_intervals(self, start, stop, lunch=False):
+        """Pause déjeuner qu'Odoo retire des heures travaillées : aucune les jours où
+        l'horaire du planning est remplacé (Ramadan : un seul créneau continu)."""
+        intervals = super()._employee_attendance_intervals(start, stop, lunch=lunch)
+        if not lunch or not intervals:
+            return intervals
+        engine, employee = self.env['hr.dz.work.entry.engine'].sudo(), self.sudo()
+        tz = engine._tz(employee)
+
+        def replaced(pause):
+            moment = pause.astimezone(tz).replace(tzinfo=None)
+            # Une pause à 2 h du matin appartient à la nuit commencée la veille.
+            for day in (moment.date(), moment.date() - timedelta(days=1)):
+                calendar = engine._calendar(employee, employee._get_version(day))
+                usual = engine._usual_intervals(calendar, day)
+                if usual and usual[0][0] <= moment < max(b for _a, b in usual):
+                    return engine._special_hours(employee, calendar, day) is not None
+            return False
+
+        kept = [item for item in intervals if not replaced(item[0])]
+        return intervals if len(kept) == len(intervals) else Intervals(kept)

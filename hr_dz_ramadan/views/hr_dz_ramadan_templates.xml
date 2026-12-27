@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="period_preview" name="Ramadan : horaire obtenu">
+        <table class="table table-sm table-bordered o_dz_ramadan_preview mb-0" style="table-layout: fixed; font-size: 0.8rem;">
+            <thead>
+                <tr class="text-center">
+                    <th class="text-start" style="width: 17%;">Planning</th>
+                    <th t-if="by_sex" style="width: 9%;"/>
+                    <th t-foreach="days" t-as="day" t-out="day"/>
+                </tr>
+            </thead>
+            <tbody>
+                <tr t-foreach="rows" t-as="row" class="text-center align-middle">
+                    <td class="text-start fw-bold text-break" t-out="row['calendar']"/>
+                    <td t-if="by_sex" t-out="row['who']"/>
+                    <td t-if="row['flexible']" class="text-start" colspan="7" t-out="row['flexible']"/>
+                    <td t-foreach="row['cells']" t-as="cell" t-att-class="'text-muted' if cell['rest'] else ''">
+                        <div t-att-class="'' if cell['rest'] or cell['unchanged'] else 'fw-bold'" t-out="cell['text']"/>
+                        <small t-if="cell['unchanged']" class="text-warning">inchangé</small>
+                        <small t-elif="cell['usual']" class="text-muted d-block">au lieu de
+                            <span class="text-nowrap" t-out="cell['usual']"/></small>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </template>
+</odoo>

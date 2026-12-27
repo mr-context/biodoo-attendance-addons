@@ -266,12 +266,15 @@ class HrAttendancePolicy(models.Model):
 
     @api.model
     def _day_hours(self, employee, day):
-        """Heures prévues ce jour-là (planning de l'employé) ; à défaut sa
-        journée type. Une demi-journée de retenue est la moitié de CE jour."""
+        """Heures d'une journée normale ce jour-là (planning de l'employé) ; à défaut
+        sa journée type. Une demi-journée de retenue est la moitié de CE jour.
+
+        Horaire réduit (Ramadan) compris : le taux horaire ne change pas, donc une
+        journée de retenue ou de récupération garde sa valeur habituelle, la même
+        pour une femme et pour un homme."""
         engine = self.env['hr.dz.work.entry.engine']
-        version = employee._get_version(day)
-        hours = engine._planned_hours(employee, engine._calendar(employee, version), day)
-        calendar = engine._calendar(employee, version)
+        calendar = engine._calendar(employee, employee._get_version(day))
+        hours = engine._usual_hours(calendar, day)
         return hours or (calendar and calendar.hours_per_day) or 8.0
 
     @staticmethod

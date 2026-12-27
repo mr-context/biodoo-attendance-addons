@@ -41,7 +41,7 @@ from datetime import datetime, time, timedelta
 import pytz
 
 from odoo.exceptions import UserError
-from odoo import _, api, fields, models
+from odoo import SUPERUSER_ID, _, api, fields, models
 
 _logger = logging.getLogger(__name__)
 
@@ -70,12 +70,15 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         return pytz.utc.localize(dt_utc).astimezone(tz).date()
 
     @api.model
+    def _to_utc(self, moment, tz):
+        """Heure locale naïve → UTC naïf (stockage Odoo)."""
+        return tz.localize(moment).astimezone(pytz.utc).replace(tzinfo=None)
+
+    @api.model
     def _utc_bounds(self, date_from, date_to, tz):
         """Jours locaux [date_from, date_to] → bornes UTC naïves [début, fin[."""
-        start = tz.localize(datetime.combine(date_from, time.min))
-        stop = tz.localize(datetime.combine(date_to + timedelta(days=1), time.min))
-        return (start.astimezone(pytz.utc).replace(tzinfo=None),
-                stop.astimezone(pytz.utc).replace(tzinfo=None))
+        return (self._to_utc(datetime.combine(date_from, time.min), tz),
+                self._to_utc(datetime.combine(date_to + timedelta(days=1), time.min), tz))
 
     @api.model
     def _local_days(self, dt_from, dt_to, tz, clip_from, clip_to):
@@ -104,11 +107,32 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         - lignes de pause déjeuner exclues ;
         - poste de nuit : une fin à 24 h ou plus (convention Odoo) ou avant le
           début tombe le lendemain ;
-        - horaire de Ramadan (hr_ramadan_schedule) s'il est actif : un seul
-          créneau, éventuellement différent pour les femmes ;
         - planning à horaires flexibles : pas de créneaux fixes, donc rien
-          (jamais d'absence, de retard ni de départ déduits automatiquement).
+          (jamais d'absence, de retard ni de départ déduits automatiquement) ;
+        - horaire qui remplace celui du planning à certaines dates (Ramadan,
+          module hr_dz_ramadan) : voir _special_intervals. Un jour de repos
+          reste un jour de repos.
         """
+        usual = self._usual_intervals(calendar, day)
+        if not usual:
+            return []
+        return self._special_intervals(employee, calendar, day, usual) or usual
+
+    @api.model
+    def _special_intervals(self, employee, calendar, day, usual):
+        """Point d'extension : créneaux qui remplacent ce jour-là ceux du planning
+        (`usual`), ou None. Tout ce qui juge une journée en découle."""
+        return None
+
+    @api.model
+    def _special_flexible_hours(self, employee, calendar, day):
+        """Point d'extension : durée attendue ce jour-là d'un planning flexible, si
+        elle n'est pas celle du planning ; sinon None."""
+        return None
+
+    @api.model
+    def _usual_intervals(self, calendar, day):
+        """Créneaux du planning lui-même, en heure locale (naïve)."""
         if not calendar or getattr(calendar, 'flexible_hours', False):
             return []
         lines = self._day_lines(calendar, day)
@@ -129,15 +153,6 @@ class HrDzWorkEntryEngine(models.AbstractModel):
             if stop <= start:
                 stop += timedelta(days=1)
             return start, stop
-
-        if getattr(calendar, 'is_ramadan', False) and getattr(calendar, 'ramadan_hour_to', 0.0):
-            r_from = calendar.ramadan_hour_from or min(lines.mapped('hour_from'))
-            r_to = calendar.ramadan_hour_to
-            if (getattr(calendar, 'ramadan_mode', 'uniform') == 'gender'
-                    and (getattr(employee, 'sex', 'male') or 'male') == 'female'):
-                r_from = calendar.ramadan_hour_from_female or r_from
-                r_to = calendar.ramadan_hour_to_female or r_to
-            return [interval(r_from, r_to)]
 
         intervals = sorted(interval(line.hour_from, line.hour_to) for line in lines)
         # … et la nuit commencée le jour J se prolonge sur la ligne 0-x du lendemain.
@@ -160,11 +175,37 @@ class HrDzWorkEntryEngine(models.AbstractModel):
             lines = lines.filtered(lambda a: a.week_type == week_type)
         return lines
 
+    @staticmethod
+    def _hours_of(intervals):
+        return sum((stop - start).total_seconds() / 3600.0 for start, stop in intervals)
+
     @api.model
     def _planned_hours(self, employee, calendar, day):
-        """Heures prévues au planning pour ce jour (0 = jour non travaillé)."""
-        return sum((stop - start).total_seconds() / 3600.0
-                   for start, stop in self._planned_intervals(employee, calendar, day))
+        """Heures prévues ce jour-là (0 = jour non travaillé)."""
+        return self._hours_of(self._planned_intervals(employee, calendar, day))
+
+    @api.model
+    def _usual_hours(self, calendar, day):
+        """Durée d'une journée normale au planning : ce que VAUT ce jour (une journée
+        de retenue ou de récupération), même quand son horaire est réduit."""
+        if not calendar:
+            return 0.0
+        if calendar.flexible_hours:
+            return calendar.hours_per_day
+        return self._hours_of(self._usual_intervals(calendar, day))
+
+    @api.model
+    def _special_hours(self, employee, calendar, day):
+        """Heures attendues si l'horaire du planning est remplacé ce jour-là, sinon
+        None. Pour le code qui, comme Odoo, lit le planning sans passer par les
+        créneaux prévus : pause déjeuner, heures sup., génération des prestations."""
+        if not calendar:
+            return None
+        if calendar.flexible_hours:
+            return self._special_flexible_hours(employee, calendar, day)
+        usual = self._usual_intervals(calendar, day)
+        planned = self._planned_intervals(employee, calendar, day)
+        return None if planned == usual else self._hours_of(planned)
 
     # ── Types de prestation ──────────────────────────────────────────────────
 
@@ -340,7 +381,7 @@ class HrDzWorkEntryEngine(models.AbstractModel):
                 # d'après l'horaire, pour le personnel dispensé de pointage).
                 'from_attendance': version.work_entry_source == 'attendance',
                 'intervals': intervals,
-                'planned': sum((b - a).total_seconds() / 3600.0 for a, b in intervals),
+                'planned': self._hours_of(intervals),
                 'attendances': att_by_day.get(day, self.env['hr.attendance']),
                 'overtime': dict(overtime.get(day, {})),
                 'overtime_lines': overtime_lines.get(day, self.env['hr.attendance.overtime.line']),
@@ -605,6 +646,70 @@ class HrDzWorkEntryEngine(models.AbstractModel):
     def _after_employee_sync(self, employee, date_from, date_to, today, facts):
         """Point d'extension : appelé après le calcul d'un employé, avec les
         faits des journées (les décisions RH y appliquent la politique)."""
+        return
+
+    # ── L'horaire a changé après coup ────────────────────────────────────────
+
+    @api.model
+    def schedule_changed(self, employee, date_from, date_to):
+        """L'horaire prévu de ces jours n'est plus le même (période de Ramadan créée,
+        modifiée, supprimée) : ce qui en découlait est refait, dans l'ordre —
+        heures travaillées, heures sup., prestations du personnel dispensé de
+        pointage, puis rapprochement prévu / réel.
+
+        Ce que les RH ont décidé, saisi ou validé reste en place.
+        """
+        engine, employee = self.sudo(), employee.sudo()
+        tz = engine._tz(employee)
+        start, stop = engine._utc_bounds(date_from, date_to, tz)
+        attendances = engine.env['hr.attendance'].search([
+            ('employee_id', '=', employee.id), ('check_in', '>=', start), ('check_in', '<', stop),
+        ], order='check_in')
+        engine._replay_attendances(employee, attendances, date_from, date_to)
+        engine._replay_calendar_entries(employee, date_from, date_to)
+        last = min(date_to, datetime.now(tz).date())
+        if date_from <= last:
+            engine.sync(employee, date_from, last)
+        engine._after_schedule_changed(employee, date_from, date_to)
+
+    def _replay_attendances(self, employee, attendances, date_from, date_to):
+        """Point d'extension : tout ce qu'un pointage retient de l'horaire du jour."""
+        closed = attendances.with_context(dz_skip_work_entry_sync=True).filtered('check_out')
+        if closed:
+            self.env.add_to_compute(closed._fields['worked_hours'], closed)
+            closed.flush_recordset(['worked_hours'])
+            closed._update_overtime()
+
+    def _replay_calendar_entries(self, employee, date_from, date_to):
+        """Personnel dispensé de pointage : Odoo a déjà créé ses prestations d'après
+        l'horaire. Elles sont recréées, sauf les jours où les RH ont saisi, corrigé
+        ou validé quelque chose."""
+        versions = employee.version_ids.filtered(lambda v: v.work_entry_source != 'attendance')
+        by_day = defaultdict(lambda: self.env['hr.work.entry'])
+        for entry in self.env['hr.work.entry'].with_context(active_test=False).search([
+                ('version_id', 'in', versions.ids), ('date', '>=', date_from), ('date', '<=', date_to)]):
+            by_day[entry.version_id, entry.date] |= entry
+
+        def by_hr(entry):
+            if entry.state == 'validated':
+                return True
+            if 'leave_id' in entry._fields and entry.leave_id:
+                return False    # créée par la validation d'un congé, au nom du valideur
+            return entry.create_uid.id != SUPERUSER_ID or entry.write_uid.id != SUPERUSER_ID
+
+        for (version, day), entries in by_day.items():
+            if not any(by_hr(entry) for entry in entries):
+                entries.unlink()
+                version.generate_work_entries(day, day, force=True)
+
+    @api.model
+    def _closed_periods(self, employee, date_from, date_to):
+        """Point d'extension : [(début, fin)] des paies déjà validées de l'employé qui
+        touchent ces jours. Sans module de paie, aucune."""
+        return []
+
+    def _after_schedule_changed(self, employee, date_from, date_to):
+        """Point d'extension : la paie remet les mois concernés dans sa file."""
         return
 
     # ── Déclencheurs ─────────────────────────────────────────────────────────

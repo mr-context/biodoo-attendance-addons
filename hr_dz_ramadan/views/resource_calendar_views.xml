@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Sur le planning : rappel de la période en cours ou à venir. Les heures du
+         planning restent les heures normales. -->
+    <record id="resource_calendar_form_ramadan" model="ir.ui.view">
+        <field name="name">resource.calendar.form.dz.ramadan</field>
+        <field name="model">resource.calendar</field>
+        <field name="inherit_id" ref="resource.resource_calendar_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="before">
+                <div class="alert alert-info mb-0" role="status" name="dz_ramadan" invisible="not dz_ramadan_notice">
+                    <i class="fa fa-moon-o me-2" title="Ramadan"/>
+                    <field name="dz_ramadan_notice" class="d-inline"/>.
+                    Les heures ci-dessous sont celles du reste de l'année.
+                </div>
+            </xpath>
+        </field>
+    </record>
+</odoo>

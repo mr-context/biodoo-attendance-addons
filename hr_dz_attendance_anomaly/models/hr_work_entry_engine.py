@@ -36,3 +36,10 @@ class HrDzWorkEntryEngine(models.AbstractModel):
             ('work_entry_id', '=', False),
         ])
         lost._sync_occurrence_entry()
+
+    def _replay_attendances(self, employee, attendances, date_from, date_to):
+        """Heures prévues, retards et départs rejugés sur le nouvel horaire, puis les
+        retenues déjà posées confrontées au résultat."""
+        attendances.with_context(dz_skip_work_entry_sync=True)._refresh_scheduled_times()
+        super()._replay_attendances(employee, attendances, date_from, date_to)
+        self.env['hr.attendance.deduction']._confront_with_schedule(employee, date_from, date_to)

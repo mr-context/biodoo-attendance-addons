@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_ramadan_period_list" model="ir.ui.view">
+        <field name="name">hr.dz.ramadan.period.list</field>
+        <field name="model">hr.dz.ramadan.period</field>
+        <field name="arch" type="xml">
+            <list string="Horaires de Ramadan" decoration-warning="state == 'to_check'" decoration-muted="phase == 'over'">
+                <field name="name" width="130px"/>
+                <field name="date_from" width="110px"/>
+                <field name="date_to" width="110px"/>
+                <field name="hours_label" width="300px"/>
+                <field name="calendar_ids" widget="many2many_tags"/>
+                <field name="phase" widget="badge" decoration-success="phase == 'running'" decoration-info="phase == 'coming'"/>
+                <field name="state" widget="badge" decoration-warning="state == 'to_check'" decoration-success="state == 'valid'"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_ramadan_period_form" model="ir.ui.view">
+        <field name="name">hr.dz.ramadan.period.form</field>
+        <field name="model">hr.dz.ramadan.period</field>
+        <field name="arch" type="xml">
+            <form string="Horaires de Ramadan">
+                <header>
+                    <button name="action_apply" type="object" string="Appliquer cette période" class="btn-primary"
+                            invisible="state != 'to_check' or not id"/>
+                    <button name="action_retry" type="object" string="Réessayer les employés en erreur"
+                            invisible="not refresh_error_count"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <div class="alert alert-warning mb-0" role="alert" invisible="state != 'to_check'">
+                    Les dates et les horaires sont estimés. Vérifiez-les, puis <b>Appliquer cette période</b> :
+                    d'ici là, l'horaire normal reste en vigueur et rien n'est recalculé.
+                </div>
+                <div class="alert alert-info mb-0" role="status" invisible="not refresh_todo_count">
+                    Recalcul en cours : encore <field name="refresh_todo_count" class="fw-bold"/> employé(s) sur
+                    <field name="refresh_count"/>. Vous pouvez continuer à travailler.
+                </div>
+                <div class="alert alert-danger mb-0" role="alert" invisible="not refresh_error_count">
+                    <field name="refresh_error_count" class="fw-bold"/> employé(s) n'ont pas pu être recalculés :
+                    la cause est dans l'onglet « Jours recalculés ».
+                </div>
+                <div class="alert alert-warning mb-0" role="alert" invisible="not closed_payslip_info">
+                    <b>Bulletins déjà validés, non modifiés</b> :
+                    <field name="closed_payslip_info" class="d-inline"/>. Une régularisation se fait sur la paie
+                    d'un mois suivant.
+                </div>
+                <div class="alert alert-info mb-0" role="status" invisible="not payroll_by_hand">
+                    Le recalcul automatique de la paie est désactivé : pour les mois concernés, relancez le calcul
+                    des bulletins encore en brouillon.
+                </div>
+                <div class="alert alert-warning mb-0" role="alert" invisible="not missing_sex_count">
+                    <b>Sexe non renseigné</b>, l'horaire des hommes s'applique :
+                    <field name="missing_sex_info" class="d-inline"/>
+                    <button name="action_open_missing_sex" type="object" string="Voir ces employés"
+                            class="btn-link p-0 ms-2 align-baseline" invisible="not id" groups="hr.group_hr_user"/>
+                </div>
+                <div class="alert alert-secondary mb-0" role="status" invisible="not uncovered_info">
+                    <b>Plannings laissés à leur horaire normal</b> :
+                    <field name="uncovered_info" class="d-inline"/>. Ajoutez-les ici s'ils suivent le même horaire,
+                    ou créez pour eux une autre période.
+                </div>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_open_reviews" type="object" class="oe_stat_button" icon="fa-gavel"
+                                invisible="not review_count">
+                            <field name="review_count" widget="statinfo"/>
+                        </button>
+                    </div>
+                    <div class="oe_title">
+                        <h1><field name="name" placeholder="ex. Ramadan 2027" required="id"/></h1>
+                    </div>
+                    <group>
+                        <group string="Dates">
+                            <field name="date_from"/>
+                            <field name="date_to"/>
+                            <field name="duration_info" nolabel="1" colspan="2" class="text-muted"
+                                   invisible="not duration_info"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="company_id" invisible="1"/>
+                        </group>
+                        <group string="Horaire">
+                            <field name="mode" widget="radio" nolabel="1" colspan="2"/>
+                            <label for="hour_from" string="Tous" invisible="mode == 'by_sex'"/>
+                            <label for="hour_from" string="Hommes" invisible="mode != 'by_sex'"/>
+                            <div class="d-flex">
+                                <field name="hour_from" widget="float_time" style="width: 5rem;"/>
+                                <span class="mx-2">à</span>
+                                <field name="hour_to" widget="float_time" style="width: 5rem;"/>
+                            </div>
+                            <label for="hour_from_female" string="Femmes" invisible="mode != 'by_sex'"/>
+                            <div class="d-flex" invisible="mode != 'by_sex'">
+                                <field name="hour_from_female" widget="float_time" style="width: 5rem;"/>
+                                <span class="mx-2">à</span>
+                                <field name="hour_to_female" widget="float_time" style="width: 5rem;"/>
+                            </div>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="calendar_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                    </group>
+                    <notebook>
+                        <page string="Horaire obtenu" name="preview">
+                            <p class="text-muted">
+                                À vérifier avant d'enregistrer. Un jour travaillé devient un seul créneau, sans pause
+                                déjeuner ; une demi-journée garde sa durée ; un poste de nuit garde ses heures, sauf si
+                                l'horaire de la période passe minuit.
+                            </p>
+                            <field name="preview_html" nolabel="1"/>
+                        </page>
+                        <page string="Jours recalculés" name="refresh" invisible="not refresh_count">
+                            <p class="text-muted">
+                                Jours refaits quand cette période a été créée ou modifiée. Les décisions des RH et la
+                                paie déjà validée ne changent pas.
+                            </p>
+                            <field name="refresh_ids" readonly="1" nolabel="1">
+                                <list decoration-danger="state == 'error'" decoration-warning="closed_months">
+                                    <field name="employee_id"/>
+                                    <field name="date_from"/>
+                                    <field name="date_to"/>
+                                    <field name="state" widget="badge" decoration-success="state == 'done'"
+                                           decoration-info="state == 'todo'" decoration-danger="state == 'error'"/>
+                                    <field name="closed_months"/>
+                                    <field name="error"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_ramadan_period_search" model="ir.ui.view">
+        <field name="name">hr.dz.ramadan.period.search</field>
+        <field name="model">hr.dz.ramadan.period</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="calendar_ids"/>
+                <filter name="to_check" string="À vérifier" domain="[('state', '=', 'to_check')]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_ramadan_period" model="ir.actions.act_window">
+        <field name="name">Horaires de Ramadan</field>
+        <field name="res_model">hr.dz.ramadan.period</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Préparer le prochain Ramadan</p>
+            <p>Indiquez les dates et l'horaire réduit : retards, départs anticipés, absences, heures
+               supplémentaires et paie le suivent pendant ces dates seulement. Après le dernier jour,
+               l'horaire normal revient seul.</p>
+        </field>
+    </record>
+
+    <menuitem id="menu_ramadan_period" name="Horaires de Ramadan"
+              parent="hr_attendance.menu_hr_attendance_configuration" action="action_ramadan_period" sequence="26"
+              groups="hr.group_hr_manager,hr_attendance.group_hr_attendance_manager"/>
+</odoo>

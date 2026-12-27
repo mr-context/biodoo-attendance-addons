@@ -116,6 +116,7 @@ sous Windows elle se fait ensuite depuis **Apps → Installer**).
 | `hr_employee_portal` | 19.0.1.0.0 | Portail RH employé — gestion des accès et pointage |
 | `hr_dz_work_entry` | 19.0.1.0.1 | Génération automatique des prestations depuis les présences |
 | `hr_dz_attendance_anomaly` | 19.0.1.0.0 | Détection d'anomalies de pointage (retard, départ anticipé…) |
+| `hr_dz_ramadan` | 19.0.1.0.0 | Horaires de Ramadan : une période datée, le même horaire pour tous ou hommes / femmes |
 | `hr_dz_attendance_dashboard` | 19.0.1.0.0 | Bandeau statistique dynamique (présents/absents/retards) |
 | `hr_dz_base` | 19.0.1.0.0 | Module RH de base pour entreprises algériennes |
 | `hr_dz_contract` | 19.0.1.0.0 | Gestion des contrats de travail algériens |

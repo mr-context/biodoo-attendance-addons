@@ -336,30 +336,43 @@ class HrAttendance(models.Model):
             triggered, _lm, _em = attendance._detect_anomalies()
             attendance.anomaly_ids = [(6, 0, triggered.ids)]
 
-    def _fill_scheduled_times(self):
-        """Remplit scheduled_start / scheduled_end : début du premier créneau et
-        fin du dernier créneau prévus le jour LOCAL du pointage.
+    def _scheduled_bounds(self):
+        """(début du premier créneau, fin du dernier) prévus le jour LOCAL du pointage,
+        en UTC ; (False, False) un jour non travaillé.
 
         Le « prévu » vient du moteur de prestations (_planned_intervals) : même
         planning sur deux semaines, même pause, même Ramadan, même poste de nuit
         que pour les absences.
         """
-        engine = self.env['hr.dz.work.entry.engine']
+        self.ensure_one()
+        engine, employee = self.env['hr.dz.work.entry.engine'], self.employee_id
+        if not self.check_in or not employee:
+            return False, False
+        tz = engine._tz(employee)
+        day = engine._local_date(self.check_in, tz)
+        intervals = engine._planned_intervals(employee, engine._calendar(employee, employee._get_version(day)), day)
+        if not intervals:
+            return False, False
+        return engine._to_utc(intervals[0][0], tz), engine._to_utc(max(i[1] for i in intervals), tz)
+
+    def _fill_scheduled_times(self):
+        """Remplit scheduled_start / scheduled_end des présences qui ne les ont pas."""
         for attendance in self:
             if attendance.scheduled_start and attendance.scheduled_end:
                 continue
-            if not attendance.check_in or not attendance.employee_id:
-                continue
-            employee = attendance.employee_id
-            tz = engine._tz(employee)
-            day = engine._local_date(attendance.check_in, tz)
-            calendar = engine._calendar(employee, employee._get_version(day))
-            intervals = engine._planned_intervals(employee, calendar, day)
-            if not intervals:
-                continue  # jour non travaillé
-            start, stop = intervals[0][0], max(i[1] for i in intervals)
-            attendance.scheduled_start = tz.localize(start).astimezone(pytz.utc).replace(tzinfo=None)
-            attendance.scheduled_end = tz.localize(stop).astimezone(pytz.utc).replace(tzinfo=None)
+            start, stop = attendance._scheduled_bounds()
+            if start:
+                attendance.scheduled_start = start
+                attendance.scheduled_end = stop
+
+    def _refresh_scheduled_times(self):
+        """L'horaire de ces jours a changé : heures prévues relues, puis journées rejugées."""
+        silent = self.with_context(anomaly_skip_recompute=True)
+        for attendance in silent:
+            start, stop = attendance._scheduled_bounds()
+            if (attendance.scheduled_start, attendance.scheduled_end) != (start, stop):
+                attendance.write({'scheduled_start': start, 'scheduled_end': stop})
+        self._recompute_day_anomalies()
 
     @api.model_create_multi
     def create(self, vals_list):

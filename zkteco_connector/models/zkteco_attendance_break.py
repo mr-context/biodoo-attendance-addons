@@ -127,11 +127,15 @@ class ZktecoAttendanceBreak(models.Model):
     @api.model
     def _allowed_for_attendance(self, attendance):
         """Pause prévue par l'horaire de l'employé le jour de la présence (heures)."""
-        cal = attendance.employee_id.resource_calendar_id
-        if not cal or not attendance.check_in:
+        if not attendance.check_in:
             return 0.0
-        tz = self._emp_tz(attendance.employee_id)
-        dow = str(pytz.utc.localize(attendance.check_in).astimezone(tz).weekday())
-        lines = cal.attendance_ids.filtered(
-            lambda l: l.day_period == 'lunch' and l.dayofweek == dow)
-        return sum(l.hour_to - l.hour_from for l in lines)
+        employee = attendance.employee_id
+        day = pytz.utc.localize(attendance.check_in).astimezone(self._emp_tz(employee)).date()
+        return self.env['zkteco.device.attlog']._allowed_break_hours(employee, day)
+
+    def _refresh_allowed(self):
+        """L'horaire de ces jours a changé : la durée permise est relue."""
+        for pause in self.filtered('date'):
+            allowed = self.env['zkteco.device.attlog']._allowed_break_hours(pause.employee_id, pause.date)
+            if abs(allowed - pause.duration_allowed) > 1e-6:
+                pause.duration_allowed = allowed

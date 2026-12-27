@@ -10,7 +10,7 @@ Couche RH de la vue Gantt biodoo :
   le calcul des prestations, plus fériés et congés) et une ligne pour chaque
   employé sous contrat, même sans donnée sur la période.
 """,
-    'version': '19.0.1.0.0',
+    'version': '19.0.1.0.1',
     'category': 'Human Resources',
     'author': 'MESSAOUDI ABDERRAOUF',
     'license': 'LGPL-3',

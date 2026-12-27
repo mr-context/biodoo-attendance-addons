@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!-- Déclenchée dès qu'une période change pour un grand effectif ; le passage
+         quotidien ne sert que de filet. -->
+    <record id="ir_cron_ramadan_refresh" model="ir.cron">
+        <field name="name">Ramadan : jours à recalculer</field>
+        <field name="model_id" ref="model_hr_dz_ramadan_refresh"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_process()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">days</field>
+        <field name="active" eval="True"/>
+    </record>
+</odoo>

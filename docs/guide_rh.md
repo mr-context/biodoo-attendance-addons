@@ -69,3 +69,62 @@ Dans vos activités (cloche en haut de l'écran) :
 
 Pour comprendre un montant d'IRG : onglet **Détail IRG** du bulletin (tranches,
 abattement, lissage).
+
+## 7. Le Ramadan
+
+Présences → Configuration → **Horaires de Ramadan** → Nouveau.
+
+1. Indiquez le **premier** et le **dernier jour**, puis l'horaire : le même pour
+   tous, ou un pour les hommes et un pour les femmes.
+2. Vérifiez les **plannings concernés**. Les plannings de jour sont cochés d'office ;
+   ceux qui restent à leur horaire normal (équipes, nuit) sont cités en haut. Ils
+   peuvent avoir leur propre période, avec un autre horaire.
+3. Lisez l'onglet **Horaire obtenu** : planning par planning et jour par jour, c'est
+   l'horaire qui sera appliqué. Puis enregistrez.
+
+**Ce qui change pendant ces dates.** Retards, départs anticipés, absences, heures
+supplémentaires et paie suivent l'horaire réduit. Un jour travaillé devient un seul
+créneau, sans pause déjeuner. Un jour de repos reste un jour de repos. Une
+demi-journée garde sa durée : 8 h – 12 h devient 9 h – 13 h, 13 h – 17 h devient
+12 h – 16 h (pour un horaire de 9 h à 16 h).
+
+**Ce qui ne change pas.** Le salaire de base et le taux horaire. Une journée d'absence
+coûte une journée, une journée de récupération vaut une journée normale — la même
+chose pour une femme et pour un homme.
+
+**29 ou 30 jours ?** Corrigez le dernier jour quand il est connu. Le lendemain,
+l'horaire normal revient seul : il n'y a rien à désactiver. L'année suivante,
+ouvrez la période et dupliquez-la : les dates proposées sont estimées, vérifiez-les
+puis cliquez sur « Appliquer cette période ».
+
+**Une période saisie ou corrigée en retard** refait les jours déjà passés :
+
+- les retenues automatiques sont recalculées ;
+- vos décisions restent. Si l'une d'elles n'a plus d'objet (un départ anticipé qui n'en
+  est plus un), elle apparaît dans « Retenues à décider », filtre **À revoir** :
+  retirez-la ou gardez-la. Un écart que vous aviez toléré n'est pas signalé : il ne
+  coûte rien à l'employé ;
+- un bulletin déjà validé n'est pas modifié. La période liste les employés concernés,
+  pour une régularisation le mois suivant ;
+- si le recalcul automatique de la paie est désactivé, l'écran vous le rappelle :
+  relancez vous-même le calcul des bulletins en brouillon.
+
+**Cas particuliers.**
+
+- *Sexe non renseigné* : l'employé suit l'horaire des hommes, et l'écran de la période
+  le cite. Dès que sa fiche est complétée, ses jours sont refaits.
+- *Horaires flexibles* : toujours ni retard ni absence ; les heures supplémentaires
+  commencent après la durée de l'horaire de Ramadan.
+- *Équipe de nuit* : elle garde ses heures, sauf si l'horaire de la période passe
+  minuit (20 h – 2 h par exemple).
+
+**Limite connue : le « Checkout automatique » d'Odoo** (Présences → Configuration →
+Paramètres). Il ferme une présence oubliée quand la durée prévue au planning, plus
+la tolérance, est dépassée. Il compte la durée normale du planning, pas celle du
+Ramadan : l'oubli est donc fermé un peu plus tard. Pensez à corriger l'heure dans
+« À corriger ».
+
+**Vous utilisiez l'ancien « Mode Ramadan » du planning ?** À l'installation, ses
+horaires sont repris dans une période **À vérifier**, sans effet tant que vous ne
+l'avez pas appliquée, et l'ancien mode est coupé. Les heures normales des plannings
+ne changent pas. L'ancien module peut ensuite être désinstallé.

@@ -23,8 +23,14 @@ datées, celles que la paie lit.
 
 ## Points d'extension
 
-- `_calendar(employé, version)` : quel horaire s'applique (semaines alternées, Ramadan).
-- `_planned_hours(employé, calendrier, jour)` : heures prévues d'un jour.
+- `_calendar(employé, version)` : quel planning s'applique.
+- `_planned_intervals(employé, calendrier, jour)` : **la seule définition** des heures
+  prévues un jour (semaines alternées, pause, Ramadan) ; `_planned_hours` en est la durée.
+- `_special_intervals` / `_special_flexible_hours` : remplacer l'horaire du planning à
+  certaines dates (hr_dz_ramadan). `_usual_hours` reste la durée d'une journée normale.
+- `schedule_changed(employé, début, fin)` : à appeler quand l'horaire de jours passés
+  change ; `_replay_attendances` et `_after_schedule_changed` complètent le recalcul.
+- `_closed_periods(employé, début, fin)` : paies déjà validées (fourni par la paie).
 - `_types()` : correspondance rôle → type de prestation (travail, absence, HS…).
 
 ## Pièges

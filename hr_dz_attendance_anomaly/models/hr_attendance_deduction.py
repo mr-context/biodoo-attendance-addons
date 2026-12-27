@@ -72,6 +72,10 @@ class HrAttendanceDeduction(models.Model):
         help="Pour justifier : le type de prestation qui remplace l'écart "
              "(congé, maladie, mission, récupération…).")
     note = fields.Char(string='Note')
+    # Une décision RH n'est jamais défaite par un recalcul : si l'écart qu'elle
+    # tranchait a changé ou disparu, elle leur est signalée.
+    needs_review = fields.Boolean(string='À revoir', index=True, readonly=True, copy=False)
+    review_reason = fields.Char(string='À revoir parce que', readonly=True, copy=False)
 
     validated_by   = fields.Many2one('res.users', string='Validé par',   readonly=True, copy=False)
     validated_date = fields.Datetime(string='Date validation',            readonly=True, copy=False)
@@ -121,6 +125,8 @@ class HrAttendanceDeduction(models.Model):
 
     def write(self, vals):
         if 'status' in vals:
+            # Trancher de nouveau répond au signalement.
+            vals = dict({'needs_review': False, 'review_reason': False}, **vals)
             attendances = self.mapped('attendance_id').filtered('id')
             if attendances:
                 self.env.add_to_compute(
@@ -291,6 +297,68 @@ class HrAttendanceDeduction(models.Model):
                     'validated_by': False, 'validated_date': False})
         todo._after_decision()
 
+    # ── L'horaire a changé après la décision ─────────────────────────────────
+
+    def action_keep_decision(self):
+        """Les RH confirment leur décision, malgré le nouvel horaire."""
+        self.write({'needs_review': False, 'review_reason': False})
+
+    def action_drop_decision(self):
+        """Les RH retirent une retenue qui n'a plus d'objet."""
+        if self._paid():
+            raise UserError(_("La paie de ce jour est validée : la retenue ne peut plus être retirée. "
+                              "Régularisez sur la paie d'un mois suivant, puis cliquez sur « Garder »."))
+        self.action_refuse()
+
+    def _paid(self):
+        """Lignes dont la prestation, ou le bulletin du mois, est déjà validé."""
+        engine = self.env['hr.dz.work.entry.engine'].sudo()
+        return self.filtered(
+            lambda d: 'validated' in (d.work_entry_id.state, d.cumul_work_entry_id.state)
+            or engine._closed_periods(d.employee_id, d.date, d.date))
+
+    @api.model
+    def _confront_with_schedule(self, employee, date_from, date_to):
+        """Retards et départs déjà tranchés, comparés à l'écart sur le nouvel horaire.
+
+        - Posée par le calcul automatique (personne n'a rien décidé) : la retenue suit
+          le nouvel écart, ou disparaît avec lui.
+        - Décidée par un RH, ou déjà payée : elle ne bouge pas. Si elle retient
+          quelque chose qui n'existe plus tel quel, elle est à revoir.
+        """
+        lines = self.sudo().search([
+            ('employee_id', '=', employee.id), ('deduction_type', 'in', ('late', 'early')),
+            ('date', '>=', date_from), ('date', '<=', date_to),
+            ('status', '!=', 'to_validate'), ('attendance_id', '!=', False)])
+        automatic = lines.filtered(
+            lambda d: d.status == 'validated' and d.validated_by == self.env.ref('base.user_root')) - lines._paid()
+        followed = self.browse()
+        for line in lines:
+            minutes = (line.attendance_id.late_minutes if line.deduction_type == 'late'
+                       else line.attendance_id.early_leave_minutes)
+            if abs(minutes / 60.0 - line.duration) < 1e-6:
+                if line.needs_review:
+                    line.action_keep_decision()
+            elif line in automatic:
+                followed |= line
+                line.duration = minutes / 60.0
+            elif line.status == 'validated':
+                line.write({'needs_review': True, 'review_reason': line._review_text(minutes)})
+        gone = followed.filtered(lambda d: d.duration <= 0)
+        months = {(d.employee_id, d.date) for d in followed if d.deduction_type == 'late'}
+        entries = gone.mapped('work_entry_id') | gone.mapped('cumul_work_entry_id')
+        gone.unlink()
+        entries.sudo().unlink()
+        followed.exists()._sync_occurrence_entry()
+        for late_employee, day in months:
+            self._recompute_late_cumul(late_employee, day)
+
+    def _review_text(self, minutes):
+        self.ensure_one()
+        text = (_("Horaire de Ramadan : plus d'écart ce jour-là.") if minutes <= 0 else
+                _("Horaire de Ramadan : écart de %s min.", minutes))
+        return text + (' ' + _("Mois déjà en paie.") if self._paid() else '')
+
     # ── Absences (mode manuel) ───────────────────────────────────────────────
 
     @api.model
@@ -320,11 +388,14 @@ class HrAttendanceDeduction(models.Model):
             lines = by_day.get(fact['day'], self.browse())
             absent = fact['status'] == 'absent' and fact['in_contract'] and fact['from_attendance']
             if absent and manual:
-                pending = lines.filtered(lambda d: d.status == 'to_validate')
-                if pending:
-                    pending.filtered(lambda d: abs(d.duration - fact['planned']) > 1e-6).write(
-                        {'duration': fact['planned']})
-                elif not lines:
+                # Une absence vaut la journée prévue : si l'horaire du jour change, ses
+                # heures suivent, la décision des RH reste.
+                resized = lines.filtered(lambda d: abs(d.duration - fact['planned']) > 1e-6)
+                resized -= resized._paid()
+                if resized:
+                    resized.write({'duration': fact['planned']})
+                    resized.filtered(lambda d: d.status != 'to_validate')._sync_occurrence_entry()
+                if not lines:
                     self.sudo().create({
                         'employee_id': employee.id, 'date': fact['day'],
                         'deduction_type': 'absence', 'duration': fact['planned'],
