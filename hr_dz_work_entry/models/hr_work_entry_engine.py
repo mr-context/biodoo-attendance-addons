@@ -207,6 +207,42 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         planned = self._planned_intervals(employee, calendar, day)
         return None if planned == usual else self._hours_of(planned)
 
+    # ── Jours fériés ─────────────────────────────────────────────────────────
+
+    @api.model
+    def _public_holidays(self, company, date_from, date_to, tz):
+        """{jour local: fériés de la société}. SEULE lecture des jours fériés : les
+        prestations, les heures sup. et les rapports ne peuvent pas se contredire.
+
+        Odoo garde un férié en heure universelle (l'Aïd du 20 commence le 19 à 23 h) :
+        il est ramené ici aux jours d'Alger. Sans type de prestation, c'est un jour
+        férié ordinaire (_holiday_type) ; une période « temps de travail » n'en est un
+        que si un type a été choisi."""
+        start, stop = self._utc_bounds(date_from, date_to, tz)
+        by_day = defaultdict(lambda: self.env['resource.calendar.leaves'].sudo())
+        for leave in self.env['resource.calendar.leaves'].sudo().search([
+            ('resource_id', '=', False),
+            ('date_from', '<', stop), ('date_to', '>', start),
+            ('company_id', 'in', (False, company.id)),
+            '|', ('work_entry_type_id', '!=', False), ('time_type', '=', 'leave'),
+        ]):
+            for day in self._local_days(leave.date_from, leave.date_to, tz, date_from, date_to):
+                by_day[day] |= leave
+        return by_day
+
+    @api.model
+    def _holiday_on(self, holidays, day, calendar):
+        """Le férié de ce jour pour ce planning (certains ne valent que pour un autre)."""
+        return holidays.get(day, self.env['resource.calendar.leaves']).filtered(
+            lambda h: not h.calendar_id or not calendar or h.calendar_id == calendar)[:1]
+
+    @api.model
+    def _holiday_type(self, holiday=None):
+        """Type de prestation d'un férié : le sien, sinon « Jour férié »."""
+        return (holiday and holiday.work_entry_type_id) or self.env.ref(
+            'hr_dz_work_entry.work_entry_type_public_holiday', raise_if_not_found=False
+        ) or self.env['hr.work.entry.type'].search([('code', '=', 'FERIE')], limit=1)
+
     # ── Types de prestation ──────────────────────────────────────────────────
 
     @api.model
@@ -337,17 +373,7 @@ class HrDzWorkEntryEngine(models.AbstractModel):
                 overtime[line.date][round(line.amount_rate, 4)] += line.manual_duration
                 overtime_lines[line.date] |= line
 
-        # Jours fériés et spéciaux (globaux, avec type de prestation).
-        holidays = {}
-        for leave in self.env['resource.calendar.leaves'].search([
-            ('resource_id', '=', False),
-            ('date_from', '<', utc_to),
-            ('date_to', '>', utc_from),
-            ('work_entry_type_id', '!=', False),
-            ('company_id', 'in', (False, employee.company_id.id)),
-        ]):
-            for day in self._local_days(leave.date_from, leave.date_to, tz, date_from, date_to):
-                holidays.setdefault(day, leave)
+        holidays = self._public_holidays(employee.company_id, date_from, date_to, tz)
 
         # Congés validés de l'employé.
         leaves = {}
@@ -366,9 +392,6 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         while day <= date_to:
             version = employee._get_version(day)
             calendar = self._calendar(employee, version)
-            holiday = holidays.get(day)
-            if holiday and holiday.calendar_id and calendar and holiday.calendar_id != calendar:
-                holiday = None   # férié propre à un autre planning
             intervals = self._planned_intervals(employee, calendar, day)
             fact = {
                 'day': day,
@@ -385,7 +408,7 @@ class HrDzWorkEntryEngine(models.AbstractModel):
                 'attendances': att_by_day.get(day, self.env['hr.attendance']),
                 'overtime': dict(overtime.get(day, {})),
                 'overtime_lines': overtime_lines.get(day, self.env['hr.attendance.overtime.line']),
-                'holiday': holiday,
+                'holiday': self._holiday_on(holidays, day, calendar),
                 'leave': leaves.get(day),
                 'finished': day < today,
                 'absence_due': day <= last_absence_day,
@@ -586,7 +609,7 @@ class HrDzWorkEntryEngine(models.AbstractModel):
 
         if status == 'holiday':
             holiday = fact['holiday']
-            desired.append((holiday.work_entry_type_id, planned, '%s %s' % (holiday.name, label_day)))
+            desired.append((self._holiday_type(holiday), planned, '%s %s' % (holiday.name, label_day)))
         elif status == 'leave':
             leave = fact['leave']
             wtype = leave.holiday_status_id.work_entry_type_id or types['leave_fallback']

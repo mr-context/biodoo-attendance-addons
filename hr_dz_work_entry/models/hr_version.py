@@ -78,8 +78,9 @@ class HrVersion(models.Model):
         """Prestations créées par Odoo d'après le planning (personnel dispensé de
         pointage, congés) : un jour à horaire réduit porte ses heures réelles. Une
         demi-journée de congé reste ainsi une demi-journée une fois en paie."""
-        vals_list = super()._generate_work_entries_postprocess(vals_list)
         engine = self.env['hr.dz.work.entry.engine'].sudo()
+        self._dz_name_untyped_holidays(engine, vals_list)
+        vals_list = super()._generate_work_entries_postprocess(vals_list)
         for vals in vals_list:
             version = self.env['hr.version'].sudo().browse(vals['version_id'])
             employee, calendar = version.employee_id, version.resource_calendar_id
@@ -88,6 +89,21 @@ class HrVersion(models.Model):
             if special is not None and usual:
                 vals['duration'] = vals['duration'] * special / usual
         return vals_list
+
+    @api.model
+    def _dz_name_untyped_holidays(self, engine, vals_list):
+        """Férié saisi sans type : Odoo créait une prestation sans type, que la paie ne
+        voit pas. Elle porte ici le type « Jour férié »."""
+        for vals in vals_list:
+            if vals.get('work_entry_type_id') or not vals.get('date_start'):
+                continue
+            version = self.env['hr.version'].sudo().browse(vals['version_id'])
+            employee, tz = version.employee_id, engine._tz(version.employee_id, version)
+            day = engine._local_date(vals['date_start'], tz)
+            if engine._holiday_on(engine._public_holidays(employee.company_id, day, day, tz), day,
+                                  engine._calendar(employee, version)):
+                wtype = engine._holiday_type()
+                vals.update(work_entry_type_id=wtype.id, name='%s: %s' % (wtype.name, employee.name))
 
     def _generate_work_entries(self, date_start, date_stop, force=False):
         """Bornes UTC naïves (convention Odoo) → jours locaux, puis moteur."""
