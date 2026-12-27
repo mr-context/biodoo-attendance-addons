@@ -59,6 +59,13 @@ class HrAttendance(models.Model):
             self._dz_merge(before, Line.search(touched)._dz_days()))
         return res
 
+    def _dz_hours_changed(self):
+        """Les heures ont changé sans que l'entrée ni la sortie bougent (pause saisie,
+        corrigée ou supprimée par les RH) : heures sup. et prestations sont refaites.
+        Point d'extension : la paie y met le mois dans sa file."""
+        self.filtered('check_out')._update_overtime()
+        self.env['hr.dz.work.entry.engine'].sync_days(self._dz_touched_days())
+
     @api.model_create_multi
     def create(self, vals_list):
         records = super().create(vals_list)

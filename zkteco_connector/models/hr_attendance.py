@@ -201,6 +201,17 @@ class HrAttendance(models.Model):
                 if manual:
                     att.worked_hours = max(0.0, att.worked_hours - manual)
 
+    def _breaks_changed(self):
+        """Une pause saisie change les heures travaillées sans toucher à l'entrée ni à la
+        sortie : ce qui en découle est refait. Couplage souple : sans le module des
+        prestations, seules les heures sup. d'Odoo sont à refaire."""
+        if not self:
+            return
+        if 'hr.dz.work.entry.engine' in self.env:
+            self._dz_hours_changed()
+        else:
+            self.filtered('check_out')._update_overtime()
+
     def _manual_break_hours(self):
         """Somme (heures) des pauses MANUELLES terminées qui chevauchent la
         fenêtre [check_in, check_out]. Le test de chevauchement garantit que les

@@ -122,7 +122,27 @@ class ZktecoAttendanceBreak(models.Model):
                 vals['employee_id'] = att.employee_id.id
             if 'duration_allowed' not in vals:
                 vals['duration_allowed'] = self._allowed_for_attendance(att)
-        return super().create(vals_list)
+        breaks = super().create(vals_list)
+        breaks._deducted_from()._breaks_changed()
+        return breaks
+
+    def write(self, vals):
+        if not {'break_start', 'break_end', 'attendance_id', 'source'} & set(vals):
+            return super().write(vals)
+        attendances = self._deducted_from()
+        res = super().write(vals)
+        (attendances | self._deducted_from())._breaks_changed()
+        return res
+
+    def unlink(self):
+        attendances = self._deducted_from()
+        res = super().unlink()
+        attendances.exists()._breaks_changed()
+        return res
+
+    def _deducted_from(self):
+        """Présences dont ces pauses sont déduites : seulement celles saisies par les RH."""
+        return self.sudo().filtered(lambda b: b.source == 'manual').attendance_id
 
     @api.model
     def _allowed_for_attendance(self, attendance):
