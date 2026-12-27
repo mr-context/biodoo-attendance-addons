@@ -47,6 +47,16 @@ employé a un **bandeau rouge** « Prestations non recalculées » sur sa fiche,
 cause y est écrite (contrat manquant, horaire absent…) : corrigez-la, le calcul
 de nuit réessaie.
 
+**Heures supplémentaires : votre décision reste.** Un refus, un accord, une durée
+corrigée ou un choix de compensation tient même si un pointage de la semaine est
+corrigé ensuite. Deux nuances :
+
+- des heures refusées le restent, même si le pointage en montre davantage ; un
+  message le dit sur la présence ;
+- quand un responsable approuve les heures sup., son accord vaut pour les heures
+  qu'il a vues. S'il y en a plus après une correction, la ligne redevient « à
+  approuver ».
+
 ## 5. Les alertes qui arrivent seules
 
 Dans vos activités (cloche en haut de l'écran) :

@@ -78,6 +78,20 @@ class TestRecalcul(RamadanCase):
         self.assertFalse(self._deductions(self.homme, JOUR))
         self.assertEqual(self._overtime(self.homme, JOUR), 1.0)
 
+    @freeze_time('2026-12-10 08:00:00')
+    def test_heures_sup_refusees_le_restent(self):
+        """L'horaire réduit allonge les heures sup. du jour : le refus des RH tient."""
+        self._punch(self.homme, JOUR, 8, 18)
+        line = self.env['hr.attendance.overtime.line'].search(
+            [('employee_id', '=', self.homme.id), ('date', '=', JOUR)])
+        line.action_refuse()
+        before = self._overtime(self.homme, JOUR)
+        self._period()
+        self.assertGreater(self._overtime(self.homme, JOUR), before)
+        lines = self.env['hr.attendance.overtime.line'].search(
+            [('employee_id', '=', self.homme.id), ('date', '=', JOUR)])
+        self.assertEqual(set(lines.mapped('status')), {'refused'})
+
     def test_periode_supprimee(self):
         period = self._period()
         self._punch(self.homme, JOUR, 9, 16)

@@ -9,6 +9,9 @@ ainsi remplacée par la présence réelle dès la synchronisation.
 from collections import defaultdict
 
 from odoo import api, models, fields
+from odoo.fields import Domain
+
+from .hr_attendance_overtime_decision import COMPENSATIONS, EPSILON
 
 _SYNC_FIELDS = frozenset({'check_in', 'check_out', 'employee_id'})
 
@@ -42,6 +45,20 @@ class HrAttendance(models.Model):
                 merged[employee] |= days
         return merged
 
+    def _update_overtime(self, attendance_domain=None):
+        """Odoo supprime puis recrée les heures sup. de la semaine. Les prestations ne
+        sont refaites qu'une fois le remplacement terminé : entre les deux, le jour
+        paraît sans heures sup. et un droit à récupération serait annulé à tort."""
+        Line = self.env['hr.attendance.overtime.line']
+        own = self._get_overtimes_to_update_domain()
+        domain = attendance_domain or own
+        touched = Domain.OR([domain, own])
+        before = Line.search(touched)._dz_days()
+        res = super(HrAttendance, self.with_context(dz_overtime_rebuild=True))._update_overtime(domain)
+        self.env['hr.dz.work.entry.engine'].sync_days(
+            self._dz_merge(before, Line.search(touched)._dz_days()))
+        return res
+
     @api.model_create_multi
     def create(self, vals_list):
         records = super().create(vals_list)
@@ -71,17 +88,18 @@ class HrAttendance(models.Model):
 class HrAttendanceOvertimeLine(models.Model):
     _inherit = 'hr.attendance.overtime.line'
 
-    dz_compensation = fields.Selection([
-        ('paid', 'Payée'),
-        ('mixed', 'Majoration payée + repos'),
-        ('recovered', 'Rendue en repos'),
-    ], string='Compensation',
+    dz_compensation = fields.Selection(
+        COMPENSATIONS, string='Compensation',
         help="Vide : selon la politique de présence de l'employé.\n"
              "Payée : heures sup. payées.\n"
              "Majoration payée + repos : seule la majoration est payée, le temps "
              "est rendu en repos.\n"
              "Rendue en repos : rien n'est payé, le repos inclut la majoration.\n"
              "Sans effet si la politique n'accorde pas de récupérations.")
+
+    dz_decision_id = fields.Many2one(
+        'hr.attendance.overtime.decision', string='Décision des RH', readonly=True, copy=False,
+        index='btree_not_null', ondelete='set null')
 
     def _dz_days(self):
         days = defaultdict(set)
@@ -90,19 +108,53 @@ class HrAttendanceOvertimeLine(models.Model):
                 days[line.employee_id].add(line.date)
         return days
 
+    def _dz_is_decided(self):
+        """Autre chose que ce que le réglage de la société donne à une ligne neuve."""
+        self.ensure_one()
+        by_manager = self.company_id.attendance_overtime_validation == 'by_manager'
+        return (self.status == 'refused' or (self.status == 'approved' and by_manager)
+                or bool(self.dz_compensation) or abs(self.manual_duration - self.duration) > EPSILON)
+
+    def _dz_remember(self):
+        """Garde la décision à part de la ligne. Le dernier mot des RH remplace ce
+        qu'ils avaient dit avant des mêmes heures."""
+        Decision = self.env['hr.attendance.overtime.decision'].sudo()
+        lines = self.sudo()
+        lines |= lines.dz_decision_id.line_ids
+        fields_kept = ('time_start', 'time_stop', 'amount_rate', 'duration')
+        former = Decision.search([
+            ('employee_id', 'in', lines.employee_id.ids), ('date', 'in', lines.mapped('date'))])
+        former.filtered(lambda d: any(
+            line.employee_id == d.employee_id and line.date == d.date
+            and d._overlap({name: line[name] for name in fields_kept}) for line in lines)).unlink()
+        for line in lines:
+            line.dz_decision_id = Decision.create({
+                'employee_id': line.employee_id.id, 'date': line.date, 'status': line.status,
+                'manual_duration': line.manual_duration, 'dz_compensation': line.dz_compensation,
+                **{name: line[name] for name in fields_kept}})
+
     @api.model_create_multi
     def create(self, vals_list):
+        if self.env.context.get('dz_overtime_rebuild'):
+            self.env['hr.attendance.overtime.decision']._apply(vals_list)
+            return super().create(vals_list)
         lines = super().create(vals_list)
         self.env['hr.dz.work.entry.engine'].sync_days(lines._dz_days())
         return lines
 
     def write(self, vals):
         res = super().write(vals)
+        if {'status', 'manual_duration', 'dz_compensation'} & set(vals):
+            self._dz_remember()
         if {'status', 'manual_duration', 'amount_rate', 'date', 'dz_compensation'} & set(vals):
             self.env['hr.dz.work.entry.engine'].sync_days(self._dz_days())
         return res
 
     def unlink(self):
+        if self.env.context.get('dz_overtime_rebuild'):
+            # Décidées avant que les décisions soient gardées à part.
+            self.sudo().filtered(lambda l: not l.dz_decision_id and l._dz_is_decided())._dz_remember()
+            return super().unlink()
         days = self._dz_days()
         res = super().unlink()
         self.env['hr.dz.work.entry.engine'].sync_days(days)

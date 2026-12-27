@@ -3,6 +3,7 @@ from . import hr_work_entry
 from . import hr_work_entry_engine
 from . import hr_attendance_policy
 from . import hr_employee
+from . import hr_attendance_overtime_decision
 from . import hr_attendance
 from . import hr_version
 from . import hr_leave_type
