@@ -55,8 +55,11 @@ de nuit réessaie.
 
 - *Horaire de jour* : au-delà des heures prévues ce jour-là.
 - *Équipe de nuit* : une nuit appartient au jour où elle commence. Celle du dimanche
-  22 h au lundi 6 h est la journée du dimanche, même si le lundi est férié ou si le
-  mois change à minuit.
+  22 h au lundi 6 h est la journée du dimanche, même si le lundi est férié, si le mois
+  change à minuit, ou si l'équipe passe de jour dès le lundi. Une pause pointée ne la
+  coupe pas : la reprise de 3 h du matin reste au dimanche. Au planning, saisissez la
+  nuit en deux lignes (22 h – 24 h, puis 0 h – 6 h le lendemain) et la pause à son heure,
+  même à minuit.
 - *Horaire flexible* : au-delà de la durée du jour (3 h pour 11 h faites sur 8 h). Tous
   les jours se valent, vendredi et samedi compris ; seul un férié est payé en entier.
 - *Jour de repos ou férié* : dès la première heure.
@@ -67,6 +70,11 @@ faites pour 8 h prévues donnent 8 h de travail.
 **Jours fériés** (Congés → Configuration → Jours fériés). Un nom et des dates
 suffisent : le type de prestation « Jour férié » est déjà rempli. Changez-le seulement
 pour un jour à payer autrement.
+
+Un jour férié saisi, déplacé ou supprimé **après coup** refait seul les jours déjà passés :
+heures sup., absences, prestations. Vos décisions restent. Présences → Configuration →
+**Jours recalculés** montre qui est concerné, et les mois dont le bulletin était déjà
+validé : ceux-là ne changent pas, ils se régularisent le mois suivant.
 
 **Heures supplémentaires : votre décision reste.** Un refus, un accord, une durée
 corrigée ou un choix de compensation tient même si un pointage de la semaine est
@@ -118,6 +126,15 @@ bulletin en brouillon suit : entrée ou sortie changée, présence supprimée ou
 dans un autre mois, pause saisie, heure sup. accordée ou refusée. Le mois apparaît dans
 Paie → « Recalculs de paie ». Si son bulletin est déjà validé, il ne change pas : la
 ligne passe en erreur et le dit.
+
+Il suit aussi quand une **prestation** change après le calcul : retenue décidée ou
+abandonnée, jour férié ajouté, prestation corrigée à la main.
+
+**« Les prestations ont changé depuis le calcul ».** Un bulletin dont le net n'est plus à
+jour porte ce bandeau et ne se confirme pas ; le contrôle avant clôture le cite. Cliquez
+sur « Charger prestations » puis « Calculer le bulletin », ou, dans le lot, sur
+« Préparer tous les bulletins ». Vérifiez le net, puis confirmez. Un bulletin calculé avant
+la mise à jour qui apporte ce contrôle n'est pas surveillé tant qu'il n'est pas recalculé.
 
 **Les états à imprimer** (Présences → Contrôle des pointages) :
 

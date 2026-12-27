@@ -1,7 +1,8 @@
-"""Retrouve les mois faussés par D40, D41, D43 et D44, et les recalcule si on le demande.
+"""Retrouve les mois faussés par D40, D41, D43, D44, D45 et D46, et les recalcule si on le demande.
 
-Avant ces corrections, une nuit, un horaire flexible ou la veille d'un jour férié
-pouvaient donner de fausses heures sup., et un férié sans type une absence. La mise à jour
+Avant ces corrections, une nuit (surtout coupée par une pause), un horaire flexible ou la
+veille d'un jour férié pouvaient donner de fausses heures sup., un férié sans type une
+absence, et un férié saisi en retard n'était pas compté. La mise à jour
 ne change rien aux mois déjà calculés : cet outil dit lesquels, puis les refait.
 
 SIMULATION par défaut : chaque mois est recalculé puis annulé, rien n'est enregistré.
