@@ -1,8 +1,9 @@
-"""Retrouve les mois faussés par D40, D41, D43, D44, D45 et D46, et les recalcule si on le demande.
+"""Retrouve les mois faussés par D40, D41, D43 à D48, et les recalcule si on le demande.
 
 Avant ces corrections, une nuit (surtout coupée par une pause), un horaire flexible ou la
 veille d'un jour férié pouvaient donner de fausses heures sup., un férié sans type une
-absence, et un férié saisi en retard n'était pas compté. La mise à jour
+absence, un férié saisi en retard n'était pas compté, et une nuit pointée un jour de repos
+restait sans sortie : les pointages bruts des équipes de nuit sont réappariés. La mise à jour
 ne change rien aux mois déjà calculés : cet outil dit lesquels, puis les refait.
 
 SIMULATION par défaut : chaque mois est recalculé puis annulé, rien n'est enregistré.
@@ -18,7 +19,7 @@ pour une régularisation le mois suivant. Les décisions des RH sont gardées.
     BIODOO_APPLIQUER  « oui » pour enregistrer (sinon : simulation)
 """
 import os
-from datetime import date
+from datetime import date, timedelta
 
 from dateutil.relativedelta import relativedelta
 
@@ -46,6 +47,38 @@ def _absences_un_ferie(env, employee, start, end):
         if engine._holiday_on(holidays, entry.date, engine._calendar(employee, employee._get_version(entry.date)))), 2)
 
 
+def _travail(env, employee, start, end):
+    """Heures de travail normal du mois."""
+    return round(sum(env['hr.work.entry'].sudo().search([
+        ('employee_id', '=', employee.id), ('date', '>=', start), ('date', '<=', end),
+        ('work_entry_type_id.code', '=', 'WORK100')]).mapped('duration')), 2)
+
+
+def _reapparier(env, employee, start, end):
+    """Pointages bruts d'un employé dont le poste touche minuit : relus avec les règles
+    d'aujourd'hui. Les présences corrigées par les RH restent. Rien n'est touché si des
+    pointages bruts manquent : leurs présences disparaîtraient."""
+    engine = env['hr.dz.work.entry.engine'].sudo()
+    days = [start + timedelta(days=n) for n in range((end - start).days + 1)]
+    if 'zkteco.device.attlog' not in env or not any(
+            engine._night_bounds(employee, day) or engine._early_bounds(employee, day) for day in days):
+        return
+    Attlog, tz = env['zkteco.device.attlog'].sudo(), engine._tz(employee)
+    since, until = engine._utc_bounds(start - timedelta(days=1), end + timedelta(days=1), tz)
+    logs = Attlog.search([('employee_id', '=', employee.id), ('timestamp', '>=', since), ('timestamp', '<', until)])
+    managed = env['hr.attendance'].sudo().search([
+        ('employee_id', '=', employee.id), ('zkteco_transaction_id', '!=', False),
+        ('check_in', '>=', since), ('check_in', '<', until)])
+    if set(managed.mapped('check_in')) - set(logs.mapped('timestamp')):
+        print("  %s | %s : pointages bruts incomplets, présences laissées telles quelles" % (
+            employee.name, start.strftime('%m/%Y')))
+        return
+    engine.env['hr.attendance'].search([
+        ('employee_id', '=', employee.id), ('check_in', '>=', since), ('check_in', '<', until)])._dz_redate()
+    logs.filtered(lambda log: engine._utc_bounds(start, end, tz)[0] <= log.timestamp
+                  < engine._utc_bounds(start, end, tz)[1])._resolve_days_for_logs()
+
+
 def _bulletin(env, employee, start, end):
     """'validé', 'brouillon' ou 'aucun'."""
     if 'hr.payslip' not in env:
@@ -67,20 +100,23 @@ def examiner(env, premier, appliquer):
             end = start + relativedelta(months=1, days=-1)
             state = _bulletin(scoped, employee, start, end)
             before, after = _heures_sup(scoped, employee, start, end), 0
+            worked = _travail(scoped, employee, start, end)
             on_holiday = _absences_un_ferie(scoped, employee, start, end)
             changed = False
             try:
                 with env.cr.savepoint():
+                    _reapparier(scoped, employee, start, end)
                     scoped['hr.dz.work.entry.engine'].schedule_changed(employee, start, end)
                     after = _heures_sup(scoped, employee, start, end)
-                    changed = after != before or on_holiday > 0
+                    worked = (worked, _travail(scoped, employee, start, end))
+                    changed = after != before or on_holiday > 0 or worked[0] != worked[1]
                     env.flush_all()
                     if not appliquer or state == 'validé' or not changed:
                         raise _Annuler
             except _Annuler:
                 env.invalidate_all()
             if changed:
-                result.append((employee, start, before, after, on_holiday, state))
+                result.append((employee, start, before, after, on_holiday, worked, state))
             start += relativedelta(months=1)
     return result
 
@@ -95,11 +131,11 @@ def main(env):
     for title, wanted in (
             ("Mois à recalculer" if not appliquer else "Mois recalculés", ('brouillon', 'aucun')),
             ("Bulletins déjà validés, inchangés : à régulariser le mois suivant", ('validé',))):
-        rows = [row for row in result if row[5] in wanted]
+        rows = [row for row in result if row[-1] in wanted]
         print("%s : %d" % (title, len(rows)))
-        for employee, month, before, after, on_holiday, state in rows:
-            print("  %s | %s | heures sup. : %g h → %g h | absences un jour férié : %g h → 0 h | bulletin : %s" % (
-                employee.name, month.strftime('%m/%Y'), before, after, on_holiday, state))
+        for employee, month, before, after, on_holiday, worked, state in rows:
+            print("  %s | %s | heures sup. : %g h → %g h | travail : %g h → %g h | absences un jour férié : %g h → 0 h | bulletin : %s" % (
+                employee.name, month.strftime('%m/%Y'), before, after, *worked, on_holiday, state))
     if appliquer:
         env.cr.commit()
         print("\nLes bulletins en brouillon suivent par « Paie → Recalculs de paie » (recalcul "

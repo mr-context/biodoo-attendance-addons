@@ -13,6 +13,8 @@ pointages qui demandent une action :
   de présence. Elle arrive ici dans l'heure qui suit la fin de sa journée ;
 - **entrée manquante** ;
 - **retard**, **départ anticipé**, **durée anormale** ;
+- **travail de nuit** que le planning ne prévoit pas : un employé de jour venu la nuit,
+  une équipe de nuit appelée un jour de repos. Une nuit prévue n'arrive jamais ici ;
 - **retenue à décider** (selon la politique de présence de l'employé).
 
 Deux gestes suffisent :
@@ -60,6 +62,11 @@ de nuit réessaie.
   coupe pas : la reprise de 3 h du matin reste au dimanche. Au planning, saisissez la
   nuit en deux lignes (22 h – 24 h, puis 0 h – 6 h le lendemain) et la pause à son heure,
   même à minuit.
+- *Poste qui commence à minuit* (0 h – 8 h) : arrivé à 23 h 48, l'employé est déjà dans la
+  journée du lendemain. Les 12 minutes comptent ce jour-là, pas la veille.
+- *Nuit travaillée un jour de repos* : l'employé de nuit appelé le vendredi est lu à ses
+  heures habituelles. Du vendredi 22 h au samedi 6 h, c'est la journée du vendredi. Appelé
+  en journée (8 h – 16 h), c'est une journée ordinaire.
 - *Horaire flexible* : au-delà de la durée du jour (3 h pour 11 h faites sur 8 h). Tous
   les jours se valent, vendredi et samedi compris ; seul un férié est payé en entier.
 - *Jour de repos ou férié* : dès la première heure.
@@ -74,7 +81,8 @@ pour un jour à payer autrement.
 Un jour férié saisi, déplacé ou supprimé **après coup** refait seul les jours déjà passés :
 heures sup., absences, prestations. Vos décisions restent. Présences → Configuration →
 **Jours recalculés** montre qui est concerné, et les mois dont le bulletin était déjà
-validé : ceux-là ne changent pas, ils se régularisent le mois suivant.
+validé : ceux-là ne changent pas, ils se régularisent le mois suivant. Une ligne « À
+faire » se termine seule ; « En erreur » attend votre clic sur « Relancer ».
 
 **Heures supplémentaires : votre décision reste.** Un refus, un accord, une durée
 corrigée ou un choix de compensation tient même si un pointage de la semaine est
