@@ -963,6 +963,7 @@ class ZktecoDevice(models.Model):
         status = svc.request_sync('zkteco.ta.bridge.status', b'', timeout=3.0)
         if isinstance(status, dict):
             self._traiter_alertes_bridge(status.get('alertes'))
+            self._transmettre_annonce_ramadan(status.get('ramadan'))
         if not (isinstance(status, dict) and status.get('active') and status.get('expires_at')):
             return
         from datetime import datetime
@@ -973,6 +974,18 @@ class ZktecoDevice(models.Model):
         except (ValueError, TypeError):
             pass
         self._rattraper_apres_redemarrage(status.get('started_at'))
+
+    @api.model
+    def _transmettre_annonce_ramadan(self, annonce):
+        """Dates officielles du Ramadan, reçues du serveur de licences par le bridge. Le module
+        des horaires de Ramadan, s'il est installé, les contrôle et met ses périodes à jour."""
+        if not annonce or 'hr.dz.ramadan.announcement' not in self.env:
+            return
+        try:
+            with self.env.cr.savepoint():
+                self.env['hr.dz.ramadan.announcement'].sudo()._receive(annonce)
+        except Exception:   # biodoo: except-ok la licence et le rattrapage priment ; journalisé, retenté dans 15 min
+            _logger.exception("[zkteco] annonce du Ramadan non transmise")
 
     # ── alertes du bridge ─────────────────────────────────────────
 

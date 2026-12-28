@@ -18,3 +18,4 @@ from . import test_badge_garde
 from . import test_messages_simultanes
 from . import test_pause_saisie
 from . import test_nuit_coupee
+from . import test_annonce_ramadan
