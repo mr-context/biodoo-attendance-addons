@@ -34,7 +34,10 @@ pointée », que si la sortie est vraiment oubliée.
 
 1. Employés → Nouveau. Le **matricule** est attribué seul (unique par société).
 2. Onglet Personnel : l'identité. Le **lieu de naissance** imprimé sur les documents suit la
-   commune choisie ; tapé à la main (né à l'étranger), il ne bouge plus.
+   commune choisie ; tapé à la main (né à l'étranger), il ne bouge plus. **Profil complété**
+   compte ce que les documents, les déclarations et la paie lisent pour cet employé : cliquez
+   dessus pour voir ce qui manque. Un étranger a besoin du passeport et du permis de travail,
+   pas de la carte d'identité.
 3. Onglet contrat : type (CDI, CDD…), dates, salaire, horaire, **régime IRG**
    (cas général, travailleur handicapé, retraité).
 4. Pointeuses → **À rattacher à un employé** : la personne enregistrée sur la

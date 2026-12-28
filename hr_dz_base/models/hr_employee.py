@@ -15,61 +15,49 @@ class HrEmployee(models.Model):
     profile_completion = fields.Integer(
         string='Complétion du profil',
         compute='_compute_profile_completion',
-        help="Pourcentage de champs renseignés parmi ceux affichés sur la fiche employé. "
-             "Se met à jour automatiquement si des champs sont ajoutés/retirés de la vue formulaire.",
+        help="Part remplie de ce que les documents, les déclarations et la paie lisent sur la fiche "
+             "de cet employé.",
     )
 
-    def _get_profile_completion_fields_by_tab(self):
-        """Champs pris en compte pour le taux de complétion : tous les champs
-        éditables et statiquement visibles de la vue formulaire employé
-        (héritages inclus), déterminés dynamiquement à chaque appel.
-        Retourne {nom_champ: libellé_onglet}."""
+    def _dz_profile_fields(self):
+        """Ce qu'il faut remplir pour CET employé : seulement ce qu'un document, une déclaration ou
+        la paie lit. Chaque ligne est un tuple de champs dont un seul suffit. Ni case à cocher, ni
+        nombre : « non » et zéro sont des réponses. Un module qui lit autre chose l'ajoute ici."""
         self.ensure_one()
-        view = self.get_view(view_type='form')
-        arch = etree.fromstring(view['arch'])
-        fields_by_tab = {}
-        for node in arch.iter('field'):
-            name = node.get('name')
-            if not name or name not in self._fields:
-                continue
-            field = self._fields[name]
-            if field.readonly or (field.compute and not field.store):
-                continue
-            if field.type in ('one2many', 'many2many', 'binary'):
-                continue
-            if node.get('invisible') in ('1', 'True', 'true'):
-                continue
-            if node.get('column_invisible') in ('1', 'True', 'true'):
-                continue
-            if name in fields_by_tab:
-                continue
-            tab = None
-            for ancestor in node.iterancestors('page'):
-                tab = ancestor.get('string')
-                break
-            fields_by_tab[name] = tab or _("Général")
-        return fields_by_tab
+        names = ['civilite_id', 'nom_famille', 'prenom', 'sex', 'birthday', 'place_of_birth', 'country_id',
+                 'private_street', 'private_city', 'department_id', 'job_id', 'contract_date_start']
+        names += ['passport_id', 'permit_no'] if self._dz_is_foreigner() else ['identification_id']
+        if self.emp_declare:
+            names.append('ssnid')
+        return [(name,) for name in names]
+
+    def _dz_is_foreigner(self):
+        self.ensure_one()
+        return bool(self.country_id) and self.country_id.code != 'DZ'
+
+    def _dz_profile_status(self):
+        """[(champs, rempli)]. Un champ que l'utilisateur n'a pas le droit de voir ne compte pas."""
+        self.ensure_one()
+        readable = [tuple(name for name in names if self._has_field_access(self._fields[name], 'read'))
+                    for names in self._dz_profile_fields()]
+        return [(names, any(self[name] for name in names)) for names in readable if names]
 
     def _compute_profile_completion(self):
         for employee in self:
-            fields_by_tab = employee._get_profile_completion_fields_by_tab()
-            if not fields_by_tab:
-                employee.profile_completion = 0
-                continue
-            filled = sum(1 for fname in fields_by_tab if employee[fname])
-            employee.profile_completion = round(100 * filled / len(fields_by_tab))
+            status = employee._dz_profile_status()
+            employee.profile_completion = round(100 * sum(filled for _names, filled in status) / len(status)) if status else 0
 
     def action_show_profile_completion_missing(self):
         """Ouvre une fenêtre listant les champs manquants pour compléter le profil."""
         self.ensure_one()
-        fields_by_tab = self._get_profile_completion_fields_by_tab()
-        missing_lines = sorted(
-            (
-                (self._fields[fname].string, tab)
-                for fname, tab in fields_by_tab.items() if not self[fname]
-            ),
-            key=lambda line: (line[1].lower(), line[0].lower()),
-        )
+        arch = etree.fromstring(self.get_view(view_type='form')['arch'])
+        labels = self.fields_get(attributes=['string'])
+        missing_lines = []
+        for names, filled in self._dz_profile_status():
+            if not filled:
+                pages = arch.xpath("//field[@name='%s']/ancestor::page[1]/@string" % names[0])
+                missing_lines.append((_(' ou ').join(labels[name]['string'] for name in names),
+                                      pages[0] if pages else _("Général")))
         wizard = self.env['hr.employee.profile.completion.wizard'].create({
             'employee_id': self.id,
             'line_ids': [

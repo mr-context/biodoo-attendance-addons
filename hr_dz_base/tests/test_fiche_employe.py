@@ -87,6 +87,67 @@ class TestFicheEmploye(TransactionCase):
         for name in ('pi_delivre_par', 'pi_date_expiration'):
             self.assertIn("arte d'identité", self.env['hr.employee']._fields[name].string)
 
+    # ── D60 : profil complété ─────────────────────────────────────
+
+    def _full(self, **vals):
+        """Tout ce qu'un Algérien déclaré doit avoir sur sa fiche."""
+        values = {
+            'civilite_id': self.env['hr.civilite'].search([], limit=1).id, 'sex': 'male',
+            'birthday': date(1990, 5, 4), 'commune_naissance_id': self.arzew.id, 'country_id': self.algeria.id,
+            'identification_id': '123456789', 'ssnid': '900504160111', 'private_street': '1 rue des Oliviers',
+            'private_city': 'Arzew', 'job_id': self.env['hr.job'].create({'name': 'Soudeur T'}).id,
+            'department_id': self.env['hr.department'].create({'name': 'Atelier T'}).id,
+            'contract_date_start': date(2026, 1, 1), 'compte_ccp': '0012345 67',
+        }
+        if 'nin' in self.env['hr.employee']._fields:
+            values['nin'] = '1099000012345%05d' % self.env['hr.employee'].search_count([])
+        return self._employee(**{**values, **vals})
+
+    def _missing(self, employee):
+        wizard = self.env['hr.employee.profile.completion.wizard'].browse(
+            employee.action_show_profile_completion_missing()['res_id'])
+        return wizard.line_ids
+
+    def test_cent_pour_cent(self):
+        """Célibataire, sans enfant, sans handicap, sans visa : rien d'autre à remplir."""
+        employee = self._full()
+        self.assertFalse(self._missing(employee).mapped('name'))
+        self.assertEqual(employee.profile_completion, 100)
+
+    def test_il_manque_quelque_chose(self):
+        employee = self._full(ssnid=False, birthday=False)
+        self.assertLess(employee.profile_completion, 100)
+        lines = self._missing(employee)
+        fields = self.env['hr.employee'].fields_get(['ssnid', 'birthday'], ['string'])
+        self.assertEqual(set(lines.mapped('name')), {field['string'] for field in fields.values()})
+        self.assertEqual(len(set(lines.mapped('tab'))), 1, "les deux sont dans l'onglet Personnel")
+
+    def test_selon_l_employe(self):
+        """Non déclaré à la CNAS : pas de NSS. Étranger : passeport et permis de travail, pas la carte."""
+        self.assertEqual(self._full(ssnid=False, emp_declare=False).profile_completion, 100)
+        foreigner = self._full(country_id=self.env.ref('base.tn').id, identification_id=False)
+        labels = self.env['hr.employee'].fields_get(['passport_id', 'permit_no'], ['string'])
+        self.assertEqual(set(self._missing(foreigner).mapped('name')), {field['string'] for field in labels.values()})
+        foreigner.write({'passport_id': 'X123', 'permit_no': 'P456'})
+        foreigner.invalidate_recordset(['profile_completion'])
+        self.assertEqual(foreigner.profile_completion, 100)
+
+    def test_tout_ce_qui_est_compte_se_remplit_sur_la_fiche(self):
+        """Un champ compté mais absent de la fiche empêcherait d'arriver à 100 %."""
+        shown = {node.get('name') for node in self._arch().iter('field')
+                 if node.get('readonly') not in ('1', 'True') and node.get('invisible') not in ('1', 'True')}
+        for country in ('base.dz', 'base.tn'):
+            for names in self._full(country_id=self.env.ref(country).id)._dz_profile_fields():
+                self.assertTrue(shown & set(names), names)
+
+    def test_charge_rh_sans_acces_au_contrat(self):
+        """Un champ qu'il ne voit pas ne compte pas, et n'empêche pas d'ouvrir la fiche."""
+        employee = self._full(contract_date_start=False)
+        officer = new_test_user(self.env, login='fiche_charge_rh', groups='hr.group_hr_user')
+        self.assertLess(employee.profile_completion, 100)
+        employee.invalidate_recordset(['profile_completion'])
+        self.assertEqual(employee.with_user(officer).profile_completion, 100)
+
     # ── D62 : nom légal ───────────────────────────────────────────
 
     def test_nom_legal_cache(self):
