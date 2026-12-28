@@ -69,7 +69,7 @@ class ZktecoAttPhoto(models.Model):
             return
 
         # Try to link to an existing attendance record
-        attendance = self._match_attendance(pin, captured_at) if captured_at else None
+        attendance = self._match_attendance(pin, captured_at, sn) if captured_at else None
 
         vals = {
             'device_sn':    sn,
@@ -128,13 +128,13 @@ class ZktecoAttPhoto(models.Model):
         # localize (heure locale device) → UTC → naïf pour stockage Odoo
         return tz.localize(local_naive).astimezone(pytz.UTC).replace(tzinfo=None)
 
-    def _match_attendance(self, pin: str, captured_at: datetime):
-        """Find the closest attendance record (check_in within ±2 min) for this PIN."""
+    def _match_attendance(self, pin: str, captured_at: datetime, serial_number: str):
+        """La présence qui commence à ±2 min de la photo, pour la personne qui a ce numéro sur
+        cette pointeuse."""
         if not pin or not captured_at:
             return None
-        employee = self.env['hr.employee'].sudo().search(
-            [('zkteco_pin', '=', pin)], limit=1
-        )
+        device = self.env['zkteco.device'].sudo().search([('serial_number', '=', serial_number)], limit=1)
+        employee = self.env['zkteco.device.user']._zkteco_person(device, pin, captured_at)
         if not employee:
             return None
         window = timedelta(minutes=2)

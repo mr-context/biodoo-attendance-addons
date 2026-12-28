@@ -36,6 +36,12 @@ class TestBadgeGarde(TransactionCase):
     def _user(self, device, pin):
         return self.env['zkteco.device.user'].search([('device_id', '=', device.id), ('pin', '=', pin)])
 
+    def _attached(self, device, pin, employee):
+        """La personne envoyée par la pointeuse, une fois rattachée par le RH."""
+        user = self._userinfo(device, pin)
+        user._do_map(employee)
+        return user
+
     def _punch(self, device, pin):
         self.handler._process_attendance('attendance', {
             'SerialNumber': device.serial_number, 'UserID': pin, 'Timestamp': '2026-10-05T07:58:00Z',
@@ -63,8 +69,7 @@ class TestBadgeGarde(TransactionCase):
     def test_le_badge_n_est_pas_efface_de_la_pointeuse(self):
         """La pointeuse prend ce qu'on lui envoie : une carte vide efface le badge."""
         employee = self.env['hr.employee'].create({'name': 'Nadir Saadi', 'zkteco_pin': '98704'})
-        user = self._userinfo(self.a, '98704')
-        self.assertEqual(user.employee_id, employee)
+        user = self._attached(self.a, '98704', employee)
         employee.with_context(zkteco_commands_sent=True).zkteco_authorized_device_ids = self.a
         for change in (employee.action_zkteco_sync, lambda: employee.write({'zkteco_privilege': '2'})):
             self.sent.clear()
@@ -76,7 +81,7 @@ class TestBadgeGarde(TransactionCase):
 
     def test_nouvelle_pointeuse_recoit_le_badge(self):
         employee = self.env['hr.employee'].create({'name': 'Nadir Saadi', 'zkteco_pin': '98705'})
-        self._userinfo(self.a, '98705')
+        self._attached(self.a, '98705', employee)
         self.sent.clear()
         employee.zkteco_authorized_device_ids = self.b
         self.assertIn(('B', 'ENROLL_USER PIN=98705 PRI=0 CARD=%s NAME=Nadir Saadi' % BADGE), self.sent)

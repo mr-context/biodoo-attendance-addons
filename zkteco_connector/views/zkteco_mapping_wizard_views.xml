@@ -32,6 +32,18 @@
                         </div>
                     </div>
 
+                    <div class="alert alert-warning small mb-2" role="status" invisible="not number_holder">
+                        <i class="fa fa-exclamation-triangle me-1" title="À vérifier"/>
+                        Dans Odoo, le numéro <field name="pin" readonly="1" class="fw-bold"/> est celui de
+                        <field name="number_holder" class="fw-bold"/>. Le même numéro n'est pas toujours
+                        la même personne : comparez les noms.
+                    </div>
+                    <div class="alert alert-info small mb-2" role="status" invisible="not same_person_devices">
+                        <i class="fa fa-info-circle me-1" title="Information"/>
+                        Même numéro et même nom aussi sur :
+                        <field name="same_person_devices" class="fw-bold"/>. Rattaché en même temps.
+                    </div>
+
                     <!-- Suggestions par similarité -->
                     <group string="Suggestions automatiques">
                         <div colspan="2" invisible="not suggestion_line_ids">
@@ -81,8 +93,8 @@
                     </group>
                     <div class="text-muted small o_biodoo_pin_note">
                         <i class="fa fa-info-circle me-1" title="Information"/>
-                        Si le PIN <field name="pin" readonly="1" class="fw-bold"/> existe déjà sur une
-                        autre pointeuse, l'employé existant sera utilisé sans créer de doublon.
+                        Il garde le numéro <field name="pin" readonly="1" class="fw-bold"/> s'il est
+                        libre. Sinon il en reçoit un nouveau, aussi sur la pointeuse.
                     </div>
 
                 </sheet>

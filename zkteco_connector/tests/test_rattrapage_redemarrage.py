@@ -139,8 +139,9 @@ class TestDoublonsDuRattrapage(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.Attlog = cls.env['zkteco.device.attlog']
-        cls.env['zkteco.device'].create({'serial_number': 'DOUBLON01', 'state': 'approved'})
-        cls.employe = cls.env['hr.employee'].create({'name': 'Doublon', 'zkteco_pin': '700901', 'tz': 'UTC'})
+        device = cls.env['zkteco.device'].create({'serial_number': 'DOUBLON01', 'state': 'approved'})
+        cls.employe = cls.env['hr.employee'].create({
+            'name': 'Doublon', 'zkteco_pin': '700901', 'tz': 'UTC', 'zkteco_authorized_device_ids': device.ids})
 
     def _pointer(self, *instants, pin='700901'):
         """Reçoit les pointages ; retourne le nombre de journées recalculées."""
@@ -175,10 +176,10 @@ class TestDoublonsDuRattrapage(TransactionCase):
         self.assertEqual([(a[1], a[2]) for a in self._presences()], [(entree, sortie)])
 
     def test_doublon_jamais_traite_est_recalcule(self):
-        """PIN rattaché après coup : le pointage en attente est traité au renvoi."""
+        """Rattaché après coup : le pointage en attente est traité au renvoi."""
         entree, _sortie = self._journee(1)
         self._pointer(entree, pin='700902')
-        self.employe.zkteco_pin = '700902'
+        self.env['zkteco.device.user'].search([('pin', '=', '700902')])._do_map(self.employe)
         log = self.Attlog.search([('pin', '=', '700902')])
         log.write({'state': 'pending', 'employee_id': False})
         self.assertGreater(self._pointer(entree, pin='700902'), 0)

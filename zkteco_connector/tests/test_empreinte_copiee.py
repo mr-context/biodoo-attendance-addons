@@ -196,6 +196,7 @@ class TestEmpreinteCopiee(TransactionCase):
     def test_empreinte_d_avant_a_copier(self):
         """Enrôlé sur A avant cette version : « Sync données » copie l'empreinte sur B."""
         self._receive(self.a)
+        self.env['zkteco.device.user'].search([('device_id', '=', self.a.id), ('pin', '=', '9201')])._do_map(self.employee)
         self.employee.with_context(zkteco_commands_sent=True).zkteco_authorized_device_ids = self.a + self.b + self.c
         self.assertEqual([self._status(d) for d in (self.a, self.b, self.c)], ['enrolled', 'copy', 'finger'])
         self.sent.clear()

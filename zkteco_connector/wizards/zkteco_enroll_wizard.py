@@ -131,6 +131,10 @@ class ZktecoEnrollWizard(models.TransientModel):
                 "Démarrez-le d'abord depuis le menu ZKTeco."
             )
 
+        if self.enroll_type != 'remove':
+            for device in devices:
+                self.employee_id._zkteco_check_number(device)
+
         pin  = str(self.employee_id.zkteco_pin).strip()
         count = 0
         for device in devices:

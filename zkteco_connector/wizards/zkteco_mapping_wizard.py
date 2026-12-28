@@ -12,6 +12,8 @@ class ZktecoUserMappingWizard(models.TransientModel):
     name_on_device  = fields.Char(related='device_user_id.name_on_device', readonly=True)
     pending_count   = fields.Integer(related='device_user_id.pending_attlog_count', readonly=True)
     device_name     = fields.Char(related='device_user_id.device_id.display_name', readonly=True)
+    number_holder   = fields.Char(related='device_user_id.number_holder', readonly=True)
+    same_person_devices = fields.Char(string='Même personne sur', compute='_compute_same_person_devices')
 
     # Suggestions calculées au chargement
     suggestion_line_ids = fields.One2many(
@@ -22,6 +24,12 @@ class ZktecoUserMappingWizard(models.TransientModel):
     employee_id  = fields.Many2one('hr.employee', string='Lier à l\'employé')
     # Proposé d'après la pointeuse, à corriger au besoin (« N.SAADI »).
     new_emp_name = fields.Char(string='Nom complet', compute='_compute_new_emp_name', store=True, readonly=False)
+
+    @api.depends('device_user_id')
+    def _compute_same_person_devices(self):
+        for w in self:
+            w.same_person_devices = ', '.join(
+                w.device_user_id._zkteco_same_person().device_id.mapped('display_name'))
 
     @api.depends('device_user_id')
     def _compute_new_emp_name(self):
@@ -65,17 +73,15 @@ class ZktecoUserMappingWizard(models.TransientModel):
         if not name:
             raise UserError('Nom requis pour créer un employé.')
 
-        # Dédup : si le PIN est déjà utilisé → lier sans créer
-        existing = self.env['hr.employee'].sudo().search(
-            [('zkteco_pin', '=', self.device_user_id.pin)], limit=1)
-        if existing:
-            self.device_user_id._do_map(existing)
-        else:
-            emp = self.env['hr.employee'].sudo().create({
-                'name':       name,
-                'zkteco_pin': self.device_user_id.pin,
-            })
-            self.device_user_id._do_map(emp)
+        # Il garde le numéro de la pointeuse s'il est libre ; s'il est déjà à un autre employé,
+        # il en reçoit un nouveau : le même numéro n'est pas la même personne.
+        user, Employee = self.device_user_id, self.env['hr.employee'].sudo()
+        users = user | user._zkteco_same_person()
+        user._do_map(Employee.create({
+            'name': name,
+            'company_id': user.company_id.id or self.env.company.id,
+            'zkteco_pin': user.pin if Employee._zkteco_pin_free(user.pin, users) else Employee._next_zkteco_pin(),
+        }))
 
         return {'type': 'ir.actions.act_window_close'}
 

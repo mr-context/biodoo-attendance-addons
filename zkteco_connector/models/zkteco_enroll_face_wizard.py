@@ -103,6 +103,9 @@ class ZktecoEnrollFaceWizard(models.TransientModel):
                 "L'employé n'a pas de PIN ZKTeco. Renseignez son PIN avant l'enrôlement visage."
             )
 
+        for device in self.device_ids:
+            self.employee_id._zkteco_check_number(device)
+
         photo_bytes = self._crop_face(photo_bytes)
         photo_b64 = base64.b64encode(photo_bytes).decode()
         size = len(photo_bytes)

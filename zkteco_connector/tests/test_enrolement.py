@@ -38,6 +38,12 @@ class TestEnrolement(TransactionCase):
         """La pointeuse renvoie une empreinte, comme après un enrôlement réussi."""
         self.env['zkteco.device.biodata']._upsert(device.serial_number, '9101', 1, 6, 'QUJD', valid, 0)
 
+    def _registered(self, device):
+        """Enregistrée sur l'appareil lui-même, puis rattachée par le RH."""
+        Users = self.env['zkteco.device.user']
+        Users._upsert(device.serial_number, '9101', 'Samia', 0, '')
+        Users.search([('device_id', '=', device.id), ('pin', '=', '9101')])._do_map(self.employee)
+
     def _confirm_deletion(self, device):
         self.env['zkteco.ta.handler']._reflect_user_deletion(
             device.serial_number, 'DATA DELETE USERINFO PIN=9101')
@@ -70,7 +76,7 @@ class TestEnrolement(TransactionCase):
     def test_enregistre_sans_autorisation_la_fiche_le_dit(self):
         """Enrôlé sur l'appareil lui-même : il peut pointer, l'écran ne dit plus le contraire."""
         self.assertFalse(self.employee.zkteco_unlisted_devices)
-        self.env['zkteco.device.user']._upsert(self.b.serial_number, '9101', 'Samia', 0, '')
+        self._registered(self.b)
         self.assertIn('Pointeuse B', self.employee.zkteco_unlisted_devices)
         self.employee.zkteco_authorized_device_ids = self.b
         self.assertFalse(self.employee.zkteco_unlisted_devices)
@@ -80,7 +86,7 @@ class TestEnrolement(TransactionCase):
     def test_supprimer_efface_partout_ou_il_est(self):
         """Autorisé sur A, enrôlé aussi sur B : il restait sur B."""
         self.employee.zkteco_authorized_device_ids = self.a
-        self.env['zkteco.device.user']._upsert(self.b.serial_number, '9101', 'Samia', 0, '')
+        self._registered(self.b)
         self.sent.clear()
         self.employee.action_zkteco_remove()
         self.assertEqual(self._deleted(), [('A', 'DELETE_USER PIN=9101'), ('B', 'DELETE_USER PIN=9101')])
@@ -96,7 +102,7 @@ class TestEnrolement(TransactionCase):
     def test_reenrole_apres_effacement(self):
         """Effacé de B puis réenrôlé sur B : la suppression suivante ne l'oublie pas."""
         Users = self.env['zkteco.device.user']
-        Users._upsert(self.b.serial_number, '9101', 'Samia', 0, '')
+        self._registered(self.b)
         self._confirm_deletion(self.b)
         user = self.employee.zkteco_device_user_ids
         self.assertEqual(user.state, 'deleted')

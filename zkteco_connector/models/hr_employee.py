@@ -10,7 +10,7 @@ from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 from odoo.tools.misc import groupby
 
-from .zkteco_device_user import FACE_TYPES, PALM_TYPES
+from .zkteco_device_user import FACE_TYPES, PALM_TYPES, same_name
 
 _logger = logging.getLogger(__name__)
 
@@ -444,10 +444,12 @@ class HrEmployee(models.Model):
         """PIN déjà pris : employés ∪ sas (zkteco.device.user). Crochet : un
         module privé (contrôle d'accès) y ajoute les PIN de ses contacts."""
         used = {0}
+        self.env['hr.employee'].flush_model(['zkteco_pin'])
         self.env.cr.execute(
             "SELECT zkteco_pin FROM hr_employee WHERE zkteco_pin ~ '^[0-9]+$'")
         used |= {int(r[0]) for r in self.env.cr.fetchall()}
-        for p in self.env['zkteco.device.user'].sudo().search([]).mapped('pin'):
+        ignored = self.env.context.get('zkteco_ignore_user_ids') or []
+        for p in self.env['zkteco.device.user'].sudo().search([('id', 'not in', ignored)]).mapped('pin'):
             if p and str(p).isdigit():
                 used.add(int(p))
         return used
@@ -457,6 +459,46 @@ class HrEmployee(models.Model):
         """Plafond exclusif des PIN attribués (None = aucun). Crochet : le
         contrôle d'accès réserve au-dessus une plage de PIN jetables (tickets)."""
         return None
+
+    def _zkteco_pin_free(self, pin, users):
+        """Personne d'autre n'a ce numéro, ni dans Odoo ni sur une pointeuse. `users` : les
+        fiches de cette personne-là."""
+        if pin.isascii() and pin.isdigit():
+            return int(pin) not in self.with_context(zkteco_ignore_user_ids=users.ids)._zkteco_pins_in_use()
+        return not (self.sudo().with_context(active_test=False).search_count([('zkteco_pin', '=', pin)])
+                    or users.sudo().search_count([('pin', '=', pin), ('id', 'not in', users.ids)]))
+
+    def _zkteco_number_taken(self, device):
+        """La fiche d'une AUTRE personne qui a déjà le numéro de l'employé sur `device`."""
+        self.ensure_one()
+        user = self.env['zkteco.device.user'].sudo().search([
+            ('device_id', '=', device.id), ('pin', '=', self.zkteco_pin), ('state', '!=', 'deleted')], limit=1)
+        mine = user.employee_id == self if user.employee_id else same_name(user.name_on_device, self.name)
+        return user.browse() if mine else user
+
+    def _zkteco_check_number(self, device):
+        """Écrire l'employé sous un numéro occupé lui donnerait l'empreinte de l'autre."""
+        user = self._zkteco_number_taken(device)
+        if user:
+            raise UserError(_(
+                "Sur %(device)s, le numéro %(pin)s de %(employee)s est déjà pris par « %(other)s ».\n"
+                "Dites d'abord qui est cette personne : Pointeuses → À rattacher à un employé. Si c'est une "
+                "autre personne, elle recevra son propre numéro.",
+                device=device.display_name, pin=self.zkteco_pin, employee=self.name,
+                other=user.name_on_device or _("une personne sans nom")))
+
+    def _zkteco_settle_number(self, users):
+        """Le numéro de l'employé une fois rattaché à ces fiches de pointeuse : le sien s'il en
+        a un, sinon celui de la pointeuse s'il est libre, sinon un nouveau."""
+        self.ensure_one()
+        taken = self.zkteco_pin and [
+            device for device in users.device_id if self._zkteco_number_taken(device) - users]
+        if self.zkteco_pin and not taken:
+            return
+        if taken and self._zkteco_present_users():
+            self._zkteco_check_number(taken[0])     # déjà sur d'autres pointeuses : au RH de trancher
+        local = users[0].pin
+        self.sudo().zkteco_pin = local if self._zkteco_pin_free(local, users) else self._next_zkteco_pin()
 
     @api.model
     def _next_zkteco_pin(self):
@@ -620,6 +662,7 @@ class HrEmployee(models.Model):
         self.ensure_one()
         if not self.zkteco_pin:
             return
+        self._zkteco_check_number(device)
 
         # 1. Enrôler la fiche utilisateur + créer le mirror sas lié à l'employé
         #    IMMÉDIATEMENT (top-down : ça vient d'Odoo, on connaît déjà l'employé).

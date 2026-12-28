@@ -39,6 +39,8 @@ class ResolutionCase(TransactionCase):
                                                        'resource_calendar_id': cls.night_cal.id})
 
     def _device_punch(self, employee, ts, status=255):
+        if self.device not in employee.zkteco_authorized_device_ids:
+            employee.with_context(zkteco_commands_sent=True).zkteco_authorized_device_ids += self.device
         self.Attlog._store_or_process('TEST0001', employee.zkteco_pin, ts, status, '1')
 
     def _atts(self, employee):
@@ -96,9 +98,10 @@ class TestNuitPuisJour(TransactionCase):
             (0, 0, {'name': 'Nuit (fin)', 'dayofweek': '0', 'hour_from': 0, 'hour_to': 6, 'day_period': 'morning'}),
             (0, 0, {'name': 'Jour', 'dayofweek': '0', 'hour_from': 8, 'hour_to': 17, 'day_period': 'morning'}),
         ]})
-        self.env['zkteco.device'].create({'serial_number': 'TEST0002', 'state': 'approved'})
+        device = self.env['zkteco.device'].create({'serial_number': 'TEST0002', 'state': 'approved'})
         emp = self.env['hr.employee'].create({'name': 'Rotation', 'zkteco_pin': '503', 'tz': 'Africa/Algiers',
-                                              'resource_calendar_id': cal.id})
+                                              'resource_calendar_id': cal.id,
+                                              'zkteco_authorized_device_ids': device.ids})
         Attlog = self.env['zkteco.device.attlog']
         # 2026-10-04 est un dimanche
         for ts in (utc(4, 22), utc(5, 6), utc(5, 8), utc(5, 17)):
@@ -147,9 +150,10 @@ class TestNuitPrevueNonFaite(TransactionCase):
                       (0, 0, {'name': 'Nuit (fin)', 'dayofweek': str((int(d) + 1) % 7), 'hour_from': 0, 'hour_to': 6,
                               'day_period': 'morning'})]
         cal = self.env['resource.calendar'].create({'name': 'Nuit', 'tz': 'Africa/Algiers', 'attendance_ids': lines})
-        self.env['zkteco.device'].create({'serial_number': 'TEST0003', 'state': 'approved'})
+        device = self.env['zkteco.device'].create({'serial_number': 'TEST0003', 'state': 'approved'})
         emp = self.env['hr.employee'].create({'name': 'Matin', 'zkteco_pin': '504', 'tz': 'Africa/Algiers',
-                                              'resource_calendar_id': cal.id})
+                                              'resource_calendar_id': cal.id,
+                                              'zkteco_authorized_device_ids': device.ids})
         Attlog = self.env['zkteco.device.attlog']
         for day in (5, 6, 7):
             Attlog._store_or_process('TEST0003', '504', utc(day, 5, 55), 255, '1')

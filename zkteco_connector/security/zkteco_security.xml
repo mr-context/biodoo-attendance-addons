@@ -79,6 +79,11 @@
         <field name="domain_force">[(1, '=', 1)]</field>
         <field name="groups" eval="[(4, ref('hr_attendance.group_hr_attendance_user')), (4, ref('group_zkteco_user'))]"/>
     </record>
+    <record id="rule_zkteco_old_pin_company" model="ir.rule">
+        <field name="name">Anciens numéros : sociétés de l'utilisateur</field>
+        <field name="model_id" ref="model_zkteco_device_old_pin"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
     <record id="rule_zkteco_biodata_company" model="ir.rule">
         <field name="name">Empreintes : sociétés de l'utilisateur</field>
         <field name="model_id" ref="model_zkteco_device_biodata"/>

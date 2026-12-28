@@ -57,7 +57,18 @@ def punches():
                     yield emp['pin'], e.isoformat() + TZ, 1, emp.get('serial', serial), mode
 
 
+def authorize(sn, pin):
+    """L'employé qui a ce numéro pointe sur cette pointeuse : sans cela, ses pointages attendraient
+    dans « À rattacher à un employé »."""
+    device = env['zkteco.device'].search([('serial_number', '=', sn)]) or env['zkteco.device']._upsert_device(sn)   # noqa: F821
+    employee = env['hr.employee'].search([('zkteco_pin', '=', pin)])                                                # noqa: F821
+    if employee and device not in employee.zkteco_authorized_device_ids:
+        employee._zkteco_set_authorized(device)
+
+
 count, devices = 0, set()
+for sn, pin in {(sn, str(pin)) for pin, _when, _status, sn, _mode in punches()}:
+    authorize(sn, pin)
 for pin, when, status, sn, mode in punches():
     handler.handle_nats_event('zkteco.ta.attendance.%s' % sn, {
         'SerialNumber': sn, 'UserID': str(pin), 'Timestamp': when,

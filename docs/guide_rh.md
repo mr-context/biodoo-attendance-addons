@@ -35,8 +35,23 @@ pointée », que si la sortie est vraiment oubliée.
 1. Employés → Nouveau. Le **matricule** est attribué seul (unique par société).
 2. Onglet contrat : type (CDI, CDD…), dates, salaire, horaire, **régime IRG**
    (cas général, travailleur handicapé, retraité).
-3. Pointeuses → **À rattacher à un employé** : l'empreinte enregistrée sur la
+3. Pointeuses → **À rattacher à un employé** : la personne enregistrée sur la
    pointeuse apparaît ici ; choisissez l'employé.
+
+### Le même numéro n'est pas toujours la même personne
+
+Deux pointeuses remplies séparément peuvent avoir chacune un numéro 55, pour deux
+personnes. biodoo ne rattache donc rien tout seul : une personne connue d'une pointeuse
+arrive dans **À rattacher à un employé**, avec son nom sur la pointeuse et, à côté,
+l'employé qui a ce numéro dans Odoo. Comparez, puis choisissez. Ses pointages attendent :
+aucun n'est perdu, ils entrent dans les présences dès le rattachement.
+
+- C'est rattaché tout seul seulement si l'employé est **autorisé** sur cette pointeuse.
+- Même numéro **et** même nom sur plusieurs pointeuses de la société : un seul
+  rattachement suffit.
+- Si le numéro est déjà à un autre employé, la personne en reçoit un nouveau.
+- Autoriser un employé sur une pointeuse où son numéro est pris par quelqu'un d'autre
+  est refusé : rattachez d'abord cette autre personne.
 
 ### Quand le numéro change sur la pointeuse
 
@@ -51,6 +66,9 @@ Si la copie ne passe pas, l'ancien numéro reste et marche toujours. La fiche de
 affiche « Ancien numéro encore sur : … ». Pointeuses → Utilisateurs des pointeuses, filtre
 **Changement de numéro à finir** : cliquez **Recopier**, ou faites reposer le doigt.
 Un code personnel tapé au clavier n'est jamais copié : redonnez-le à la personne.
+
+L'ancien numéro reste en mémoire : un vieux pointage relu plus tard va à la bonne
+personne, même si quelqu'un d'autre porte ce numéro depuis.
 
 ## 3. Les demandes des salariés
 

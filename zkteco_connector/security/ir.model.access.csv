@@ -20,6 +20,8 @@ access_zkteco_device_biodata_mgr,zkteco.device.biodata manager,model_zkteco_devi
 access_zkteco_device_biophoto_mgr,zkteco.device.biophoto manager,model_zkteco_device_biophoto,base.group_system,1,1,1,1
 access_zkteco_mapping_wizard,zkteco.user.mapping.wizard,model_zkteco_user_mapping_wizard,group_zkteco_manager,1,1,1,1
 access_zkteco_mapping_wizard_line,zkteco.user.mapping.wizard.line,model_zkteco_user_mapping_wizard_line,group_zkteco_manager,1,1,1,1
+access_zkteco_device_old_pin_mgr,zkteco.device.old.pin manager,model_zkteco_device_old_pin,base.group_system,1,1,1,1
+access_zkteco_device_old_pin_usr,zkteco.device.old.pin consultation,model_zkteco_device_old_pin,group_zkteco_user,1,0,0,0
 access_zkteco_device_cmd_log_mgr,zkteco.device.cmd.log manager,model_zkteco_device_cmd_log,base.group_system,1,1,1,1
 access_zkteco_device_cmd_log_usr,zkteco.device.cmd.log consultation,model_zkteco_device_cmd_log,group_zkteco_manager,1,0,0,0
 access_zkteco_enroll_face_wizard,zkteco.enroll.face.wizard,model_zkteco_enroll_face_wizard,base.group_system,1,1,1,1

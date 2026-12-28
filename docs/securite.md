@@ -32,7 +32,7 @@ Un modèle ajouté sans être classé fait échouer les tests.
 | Donnée | Modèle | Lecture | Écriture |
 |---|---|---|---|
 | Pointages bruts (PIN, heure, pointeuse) | `zkteco.device.attlog` | Consultation pointeuses | Gestionnaire pointeuses |
-| Utilisateurs de pointeuse (PIN, **carte**) | `zkteco.device.user` | Consultation pointeuses | Gestionnaire pointeuses |
+| Utilisateurs de pointeuse (PIN, **carte**), anciens numéros | `zkteco.device.user`, `zkteco.device.old.pin` | Consultation pointeuses | Gestionnaire pointeuses |
 | Photos de vérification | `zkteco.attphoto` | Consultation pointeuses | Administrateur |
 | Empreintes, photos biométriques | `zkteco.device.biodata`, `zkteco.device.biophoto` | Administrateur | Administrateur |
 | Journal des commandes pointeuse | `zkteco.device.cmd.log` | Gestionnaire pointeuses | Administrateur |

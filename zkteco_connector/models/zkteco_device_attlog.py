@@ -259,22 +259,21 @@ class ZktecoDeviceAttlog(models.Model):
     def _store_or_process(self, serial_number: str, pin: str, timestamp,
                           status: int, verify_mode: str):
         """Stocke TOUJOURS le pointage brut, puis :
-          - PIN mappé   → résout la journée concernée (brut → hr.attendance)
-          - PIN inconnu → reste en quarantaine jusqu'au mapping
+          - personne rattachée → résout la journée concernée (brut → hr.attendance)
+          - sinon              → il attend que le RH dise qui c'est (« À rattacher »)
         """
         device = self.env['zkteco.device'].sudo().search(
             [('serial_number', '=', serial_number)], limit=1)
         if not device:
             return
 
-        employee = self.env['hr.employee'].sudo().search(
-            [('zkteco_pin', '=', pin)], limit=1)
+        employee = self.env['zkteco.device.user']._zkteco_person(device, pin, timestamp)
 
         log = self._stage(device, pin, timestamp, status, verify_mode,
                           employee=employee)
 
         if not employee:
-            # PIN non mappé : on garantit la présence dans le sas pour le mapping
+            # Pas encore rattachée : elle doit au moins être dans la liste « À rattacher ».
             self.env['zkteco.device.user'].sudo()._upsert(serial_number, pin, on_device=False)
             return
 

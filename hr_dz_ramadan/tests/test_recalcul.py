@@ -283,9 +283,10 @@ class TestPointeuse(RamadanCase):
         if 'zkteco.device.attlog' not in cls.env:
             cls.skipTest(cls, "zkteco_connector n'est pas installé")
         cls.Attlog = cls.env['zkteco.device.attlog']
-        cls.env['zkteco.device'].create({'serial_number': 'RAMADAN01', 'state': 'approved',
-                                         'company_id': cls.company.id})
-        cls.homme.zkteco_pin = '9801'
+        device = cls.env['zkteco.device'].create({
+            'serial_number': 'RAMADAN01', 'state': 'approved', 'company_id': cls.company.id})
+        cls.homme.with_context(zkteco_commands_sent=True).write({
+            'zkteco_pin': '9801', 'zkteco_authorized_device_ids': device.ids})
 
     def _brut(self, *stamps):
         for stamp in stamps:

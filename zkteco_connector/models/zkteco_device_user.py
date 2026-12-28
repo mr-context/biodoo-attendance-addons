@@ -1,17 +1,26 @@
 # -*- coding: utf-8 -*-
 import logging
 import random as _rnd
+import re
 from difflib import SequenceMatcher
 
 from psycopg2.errors import UniqueViolation
 
 from odoo import models, fields, api
 from odoo.exceptions import ConcurrencyError
-from odoo.tools import mute_logger
+from odoo.tools import mute_logger, remove_accents
 
 _logger = logging.getLogger(__name__)
 
 FACE_TYPES, PALM_TYPES = ('2', '9'), ('6', '8', '10')     # types de gabarits ZKTeco
+
+
+def same_name(one, other):
+    """Le même nom, à l'ordre des mots, aux majuscules et aux accents près. Une pointeuse
+    n'en garde que 24 caractères."""
+    def words(name):
+        return sorted(re.findall(r'\w+', remove_accents((name or '')[:24]).lower()))
+    return bool(words(one)) and words(one) == words(other)
 
 
 def create_or_retry(model, vals):
@@ -46,6 +55,11 @@ class ZktecoDeviceUser(models.Model):
     ], default='new', string='État', index=True)
 
     employee_id = fields.Many2one('hr.employee', string='Employé Odoo', index=True)
+
+    number_holder = fields.Char(
+        string='Ce numéro dans Odoo', compute='_compute_number_holder',
+        help="L'employé qui a ce numéro dans Odoo. Ce n'est pas forcément la même personne : "
+             "comparez avec le nom sur la pointeuse.")
 
     # Doigt qu'un enrôlement vient de demander sur cette pointeuse (−1 : aucun). Quand
     # l'empreinte arrive, elle est copiée vers les autres pointeuses autorisées — une
@@ -300,19 +314,22 @@ class ZktecoDeviceUser(models.Model):
     # ── suggestions de mapping par similarité de nom ──────────────
 
     def get_name_suggestions(self, limit=5):
-        """Retourne [(score_pct, hr.employee)] triés par similarité de nom décroissante."""
+        """[(score_pct, hr.employee)] par nom ressemblant, avec celui qui a déjà ce numéro."""
         self.ensure_one()
         name = (self.name_on_device or '').lower().strip()
-        if not name:
-            return []
         employees = self.env['hr.employee'].sudo().search([
             ('active', '=', True), ('company_id', 'in', self.env.companies.ids)])
+        holder = employees.filtered(lambda employee: employee.zkteco_pin == self.pin)
         scored = sorted(
             [(SequenceMatcher(None, name, (e.name or '').lower().strip()).ratio(), e)
              for e in employees],
             key=lambda x: -x[0],
         )
-        return [(round(s * 100), e) for s, e in scored[:limit] if s >= 0.25]
+        found = [(round(s * 100), e) for s, e in scored if s >= 0.25][:limit]
+        if holder and holder not in [e for _s, e in found]:
+            # Celui qui a ce numéro dans Odoo reste proposé, même si le nom ne ressemble pas.
+            found = found[:limit - 1] + [(round(100 * next(s for s, e in scored if e == holder)), holder)]
+        return found
 
     # ── actions UI ────────────────────────────────────────────────
 
@@ -399,73 +416,101 @@ class ZktecoDeviceUser(models.Model):
     def action_delete_from_device(self):
         for r in self:
             r.device_id._send_command(f'DELETE_USER PIN={r.pin}')
-            r.write({'state': 'deleted'})
+            r._zkteco_deleted()
+
+    def _zkteco_deleted(self):
+        """Effacées de leur pointeuse. Un numéro qui n'est pas celui de la fiche employé pourra
+        servir à un autre : jusqu'ici, ses pointages étaient ceux de cette personne."""
+        self.env['zkteco.device.old.pin'].sudo().create([
+            {'device_id': user.device_id.id, 'pin': user.pin, 'employee_id': user.employee_id.id}
+            for user in self.sudo() if user.employee_id and user.employee_id.zkteco_pin != user.pin])
+        self.write({'state': 'deleted'})
 
     # ── mapping core ──────────────────────────────────────────────
 
     def _do_map(self, employee):
-        """
-        Lie ce device user à un hr.employee (modèle BioTime : Odoo = maître).
-        - si l'employé n'a pas de PIN canonique → adopte celui du device
-        - si le device connaît la personne sous un PIN LOCAL différent du canonique
-          → elle change de numéro (_zkteco_change_number)
-        - propage le lien aux autres device.user 'new' au même PIN local
-        - importe tous les zkteco.device.attlog pending de ce PIN local
-        """
+        """Le RH a dit qui est cette personne. Elle est rattachée, avec la même personne vue
+        sur d'autres pointeuses, et ses pointages qui attendaient entrent dans les présences.
+        Si la pointeuse la connaît sous un autre numéro que celui d'Odoo, elle en change."""
         self.ensure_one()
-        self.write({'employee_id': employee.id, 'state': 'mapped'})
+        users = self | self._zkteco_same_person()
+        employee._zkteco_settle_number(users)
+        users.write({'employee_id': employee.id, 'state': 'mapped'})
+        users._zkteco_import_pending()
+        # Un bridge injoignable n'annule pas le rattachement : les ordres partent à son retour.
+        users.filtered(lambda user: user.pin != employee.zkteco_pin)._zkteco_change_number()
 
-        local_pin = self.pin
-        if not employee.zkteco_pin:
-            employee.sudo().write({'zkteco_pin': local_pin})
-        canonical = employee.zkteco_pin
+    def _zkteco_same_person(self):
+        """La même personne sur les autres pointeuses de la société, pas encore rattachée :
+        même numéro ET même nom. Un même numéro seul peut être quelqu'un d'autre."""
+        self.ensure_one()
+        return self.search([
+            ('pin', '=', self.pin), ('id', '!=', self.id), ('state', '=', 'new'),
+            ('company_id', '=', self.company_id.id),
+        ]).filtered(lambda user: same_name(user.name_on_device, self.name_on_device))
 
-        # Propagation cross-device : autres sas 'new' au même PIN local
-        siblings = self.search([
-            ('pin', '=', local_pin),
-            ('id', '!=', self.id),
-            ('state', '=', 'new'),
-        ])
-        if siblings:
-            siblings.write({'employee_id': employee.id, 'state': 'mapped'})
-            _logger.info(
-                f"[zkteco] PIN={local_pin} propagé sur {len(siblings)} autre(s) device(s)"
-            )
+    def _zkteco_import_pending(self):
+        """Les pointages qui attendaient de savoir qui est cette personne."""
+        for user in self.sudo():
+            pending = self.env['zkteco.device.attlog'].sudo().search([
+                ('device_id', '=', user.device_id.id), ('pin', '=', user.pin), ('state', '=', 'pending')])
+            if pending:
+                pending._import_to_attendance(user.employee_id)
+                _logger.info('[zkteco] %d pointage(s) importé(s) : %s n° %s → %s', len(pending),
+                             user.device_id.serial_number, user.pin, user.employee_id.name)
 
-        # Import des pointages en quarantaine (sur le PIN local d'origine)
-        pending = self.env['zkteco.device.attlog'].search([
-            ('pin', '=', local_pin),
-            ('state', '=', 'pending'),
-        ])
-        if pending:
-            pending._import_to_attendance(employee)
-            _logger.info(
-                f"[zkteco] {len(pending)} pointage(s) importé(s) pour PIN={local_pin} "
-                f"→ {employee.name}"
-            )
+    @api.model
+    def _zkteco_person(self, device, pin, when=None):
+        """L'employé qui a ce numéro sur CETTE pointeuse (à cette date, si `when`) : le même
+        numéro peut être celui d'un autre sur une autre pointeuse. Aucun employé tant que le
+        RH n'a pas rattaché la personne, ou autorisé l'employé sur la pointeuse."""
+        if when:
+            former = self.env['zkteco.device.old.pin'].sudo().search([
+                ('device_id', '=', device.id), ('pin', '=', pin), ('until', '>=', when)], order='until', limit=1)
+            if former:
+                return former.employee_id
+        user = self.sudo().search([('device_id', '=', device.id), ('pin', '=', pin)], limit=1)
+        if user:
+            known = user.state in ('mapped', 'deleted')
+            return user.employee_id.filtered('active') if known else user.employee_id.browse()
+        return self._zkteco_authorized(device, pin)
 
-        # La pointeuse connaît la personne sous un autre numéro que celui d'Odoo. Un bridge
-        # injoignable n'annule pas le rattachement : les ordres partent à son retour.
-        if local_pin != canonical and self.device_id:
-            self._zkteco_change_number()
+    @api.model
+    def _zkteco_authorized(self, device, pin):
+        """L'employé qui a ce numéro dans Odoo, s'il est autorisé sur cette pointeuse."""
+        return self.env['hr.employee'].sudo().search([
+            ('zkteco_pin', '=', pin), ('zkteco_authorized_device_ids', 'in', device.ids)], limit=1)
+
+    @api.depends('pin')
+    @api.depends_context('allowed_company_ids')
+    def _compute_number_holder(self):
+        """Le même numéro dans Odoo n'est pas forcément la même personne : à l'écran, les deux noms."""
+        holders = {employee.zkteco_pin: employee for employee in self.env['hr.employee'].sudo().with_context(
+            active_test=False).search([('zkteco_pin', 'in', self.mapped('pin'))])}
+        for user in self:
+            employee = holders.get(user.pin)
+            if not employee:
+                user.number_holder = False
+            elif employee.company_id not in self.env.companies:
+                user.number_holder = "un salarié d'une autre société"
+            else:
+                notes = [employee.company_id.name] if employee.company_id != user.company_id else []
+                notes += [] if employee.active else ['archivé']
+                user.number_holder = employee.name + (f" ({', '.join(notes)})" if notes else '')
 
     # ── upsert depuis NATS ────────────────────────────────────────
 
     @api.model
     def _upsert(self, serial_number: str, pin: str, name: str = '',
                 privilege: int = None, card: str = None, employee=None, on_device=True):
-        """
-        Crée ou met à jour un enregistrement device.user.
-        Ne modifie jamais state ni employee_id si déjà posés par l'admin. Seule
-        exception : un utilisateur supprimé de la pointeuse et qui y revient.
-        `on_device=False` : l'appelant ne prouve pas qu'il y est (vieux pointage).
-        `privilege` ou `card` à None : l'appelant ne les connaît pas, rien n'est effacé.
+        """Crée ou met à jour la fiche d'une personne sur une pointeuse.
 
-        - `employee` fourni → enrôlement TOP-DOWN (depuis Odoo) : on connaît déjà
-          l'employé, lien posé immédiatement.
-        - `employee` absent → push BOTTOM-UP (device → Odoo) : convergence par PIN
-          (modèle « Odoo = maître, PIN canonique » : user PIN=x = employé zkteco_pin=x).
-        """
+        - `employee` fourni : Odoo l'enrôle, on sait qui c'est.
+        - `employee` absent : la pointeuse l'annonce. Rattachée seulement si l'employé qui a ce
+          numéro est autorisé sur cette pointeuse ; sinon le RH dira qui c'est.
+
+        `on_device=False` : l'appelant ne prouve pas qu'elle y est (vieux pointage).
+        `privilege` ou `card` à None : l'appelant ne les connaît pas, rien n'est effacé."""
         device = self.env['zkteco.device'].sudo().search(
             [('serial_number', '=', serial_number)], limit=1)
         if not device:
@@ -473,10 +518,8 @@ class ZktecoDeviceUser(models.Model):
 
         existing = self.sudo().search(
             [('device_id', '=', device.id), ('pin', '=', pin)], limit=1)
-
-        if employee is None:
-            employee = self.env['hr.employee'].sudo().search(
-                [('zkteco_pin', '=', pin)], limit=1)
+        enrolled = employee
+        employee = employee or self._zkteco_authorized(device, pin)
 
         vals = {'name_on_device': name or existing.name_on_device or ''}
         if privilege is not None:
@@ -484,12 +527,18 @@ class ZktecoDeviceUser(models.Model):
         if card is not None:
             vals['card'] = card
         if existing:
+            joined = existing.state == 'new' and employee and (
+                enrolled or same_name(name or existing.name_on_device, employee.name))
             if on_device and existing.state == 'deleted':
-                vals['state'] = 'mapped' if existing.employee_id else 'new'
-            if employee and not existing.employee_id:
-                vals['employee_id'] = employee.id
-                vals['state'] = 'mapped'
+                # Elle revient. Un numéro quitté peut servir à quelqu'un d'autre : seul celui
+                # de sa fiche employé dit que c'est toujours elle.
+                same = existing.employee_id if existing.employee_id.zkteco_pin == pin else employee
+                vals.update(state='mapped' if same else 'new', employee_id=same.id, renumbered_to_id=False)
+            elif joined or (enrolled and existing.state == 'ignored'):
+                vals.update(state='mapped', employee_id=employee.id)
             existing.write(vals)
+            if joined:
+                existing._zkteco_import_pending()
         else:
             if employee:
                 vals['employee_id'] = employee.id

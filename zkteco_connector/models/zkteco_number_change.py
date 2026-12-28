@@ -16,6 +16,21 @@ from .zkteco_device_user import FACE_TYPES
 _logger = logging.getLogger(__name__)
 
 
+class ZktecoDeviceOldPin(models.Model):
+    _name = 'zkteco.device.old.pin'
+    _description = 'Ancien numéro sur une pointeuse'
+    _order = 'until desc'
+    _rec_name = 'pin'
+
+    # La pointeuse garde ses pointages sous l'ancien numéro. Relus plus tard, ils doivent aller
+    # à la personne qui l'avait ce jour-là, même si un autre le porte depuis.
+    device_id = fields.Many2one('zkteco.device', string='Pointeuse', required=True, ondelete='cascade', index=True)
+    company_id = fields.Many2one(related='device_id.company_id', store=True, index=True, string='Société')
+    pin = fields.Char(string='Ancien numéro', required=True, index=True)
+    employee_id = fields.Many2one('hr.employee', string='Employé', required=True, ondelete='cascade', index=True)
+    until = fields.Datetime(string="Jusqu'au", required=True, default=fields.Datetime.now)
+
+
 class ZktecoDeviceUser(models.Model):
     _inherit = 'zkteco.device.user'
 

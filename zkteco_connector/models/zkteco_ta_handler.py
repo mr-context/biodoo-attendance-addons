@@ -350,7 +350,7 @@ class ZktecoTaHandler(models.AbstractModel):
             domain.append(('pin', '=', m.group(1)))
         users = self.env['zkteco.device.user'].sudo().search(domain)
         if users:
-            users.write({'state': 'deleted'})
+            users._zkteco_deleted()
             _logger.info(
                 "[zkteco_ta] miroir user: %d passé(s) 'deleted' sur %s "
                 "(suppression device confirmée)", len(users), sn)

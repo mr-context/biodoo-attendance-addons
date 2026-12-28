@@ -20,3 +20,4 @@ from . import test_pause_saisie
 from . import test_nuit_coupee
 from . import test_annonce_ramadan
 from . import test_changement_numero
+from . import test_meme_numero
