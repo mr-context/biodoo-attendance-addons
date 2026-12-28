@@ -2,6 +2,7 @@
 from datetime import date
 
 from freezegun import freeze_time
+from psycopg2.errors import DeadlockDetected
 
 from odoo.tests.common import tagged
 
@@ -115,6 +116,28 @@ class TestFerieApresCoup(OvertimeCase):
             self.assertEqual(self._seen(MARDI), [(0.0, NORMAL)])
             self.env.ref('hr_dz_work_entry.ir_cron_day_refresh').method_direct_trigger()
         self.assertEqual(lines.state, 'done')
+        self.assertEqual(self._seen(MARDI), [(8.0, FERIE_TRAVAILLE)])
+
+    @freeze_time('2026-10-09 12:00:00')
+    def test_conflit_passager(self):
+        """Des pointages arrivent au même moment : la ligne reste « à faire », la tâche
+        planifiée la reprend, personne n'a à cliquer."""
+        self._week()
+        cron = self.env.ref('hr_dz_work_entry.ir_cron_day_refresh')
+        Engine, triggers = type(self.engine), self.env['ir.cron.trigger'].search_count([('cron_id', '=', cron.id)])
+        original = Engine.schedule_changed
+
+        def conflict(engine, *args):
+            raise DeadlockDetected('conflit')
+
+        self.patch(Engine, 'schedule_changed', conflict)
+        self._holiday(MARDI)
+        line = self.env['hr.dz.day.refresh'].search([('employee_id', '=', self.meriem.id)])
+        self.assertEqual((line.state, line.error), ('todo', False))
+        self.assertEqual(self.env['ir.cron.trigger'].search_count([('cron_id', '=', cron.id)]), triggers + 1)
+        self.patch(Engine, 'schedule_changed', original)
+        line.process()
+        self.assertEqual(line.state, 'done')
         self.assertEqual(self._seen(MARDI), [(8.0, FERIE_TRAVAILLE)])
 
     @freeze_time('2026-10-09 12:00:00')

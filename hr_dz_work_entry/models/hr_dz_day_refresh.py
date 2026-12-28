@@ -14,6 +14,7 @@ import pytz
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
+from odoo.service.model import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
 from odoo.tools import format_date
 
 from .hr_work_entry_engine import DEFAULT_TZ
@@ -104,7 +105,7 @@ class HrDzDayRefresh(models.Model):
     # ── Traitement ───────────────────────────────────────────────────────────
 
     def process(self):
-        engine = self.env['hr.dz.work.entry.engine']
+        engine, later = self.env['hr.dz.work.entry.engine'], self.browse()
         for line in self:
             try:
                 with self.env.cr.savepoint():
@@ -113,11 +114,18 @@ class HrDzDayRefresh(models.Model):
                     engine.schedule_changed(line.employee_id, line.date_from, line.date_to)
                     line._update_breaks()
                     line.write({'state': 'done', 'error': False, 'closed_months': line._closed_months()})
+            except PG_CONCURRENCY_EXCEPTIONS_TO_RETRY as exc:
+                # Passager (des pointages arrivent au même moment) : la ligne reste à faire.
+                _logger.info("Horaire changé après coup — %s sera repris : %s", line.employee_id.name,
+                             type(exc).__name__)
+                later |= line
             except Exception as exc:  # biodoo: except-ok erreur affichée sur la ligne et journalisée
                 _logger.exception("Horaire changé après coup — recalcul impossible pour %s (%s → %s)",
                                   line.employee_id.name, line.date_from, line.date_to)
                 line.write({'state': 'error', 'error': exc.args[0] if isinstance(exc, UserError) else _(
                     "Erreur technique (%s) : voir le journal du serveur.", type(exc).__name__)})
+        if later:
+            self.env.ref('hr_dz_work_entry.ir_cron_day_refresh').sudo()._trigger()
         return True
 
     @api.model
