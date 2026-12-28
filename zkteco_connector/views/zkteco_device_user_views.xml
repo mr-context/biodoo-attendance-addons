@@ -39,13 +39,17 @@
                 <field name="pin"                 string="PIN"               width="60px"/>
                 <field name="name_on_device"      string="Nom sur la pointeuse"/>
                 <field name="number_holder"       optional="show" invisible="state != 'new'"/>
-                <field name="employee_id"         string="Employé Odoo" readonly="1"/>
+                <!-- « À rattacher » : ni employé, ni état, ni changement à montrer, et 1280 points de large. -->
+                <field name="employee_id"         string="Employé Odoo" readonly="1"
+                       column_invisible="context.get('zkteco_to_attach')"/>
                 <field name="state"               widget="badge" readonly="1"
+                       column_invisible="context.get('zkteco_to_attach')"
                        decoration-warning="state=='new'"
                        decoration-success="state=='mapped'"
                        decoration-muted="state in ('ignored','deleted')"
                        string="État"/>
-                <field name="renumber_note"       optional="show"/>
+                <field name="renumber_note"       optional="show"
+                       column_invisible="context.get('zkteco_to_attach')"/>
                 <field name="pending_attlog_count" string="En attente" width="100px" optional="show"/>
                 <field name="biodata_count"        string="Biométrie"         optional="show"
                        column_invisible="1"/>
@@ -291,6 +295,7 @@
         <field name="res_model">zkteco.device.user</field>
         <field name="view_mode">list,form</field>
         <field name="domain">[('state', '=', 'new')]</field>
+        <field name="context">{'zkteco_to_attach': True}</field>
         <field name="search_view_id" ref="view_zkteco_device_user_search"/>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">Personne à rattacher</p>
