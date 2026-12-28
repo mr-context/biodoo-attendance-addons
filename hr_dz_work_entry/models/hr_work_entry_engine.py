@@ -563,11 +563,13 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         from_attendance, planned (heures), intervals (créneaux locaux), flexible (horaire
         sans créneaux), attendances, overtime ({taux: heures approuvées}), overtime_lines
         (lignes approuvées), beyond (heures au-delà de l'horaire, approuvées ou non),
-        holiday, leave, finished, absence_due, status (voir _day_status).
+        holiday, leave, started (heure de début passée), finished, absence_due, status (voir
+        _day_status).
         """
         employee = employee.sudo()
         tz = self._tz(employee)
-        today = datetime.now(tz).date()
+        now = datetime.now(tz).replace(tzinfo=None)
+        today = now.date()
         utc_from, utc_to = self._utc_bounds(date_from, date_to, tz)
         policy = employee._dz_attendance_policy()
         last_absence_day = today - timedelta(days=max(1, policy.absence_after_days or 1))
@@ -627,6 +629,7 @@ class HrDzWorkEntryEngine(models.AbstractModel):
                 'overtime_lines': overtime_lines.get(day, self.env['hr.attendance.overtime.line']),
                 'holiday': self._holiday_on(holidays, day, calendar),
                 'leave': leaves.get(day),
+                'started': intervals[0][0] <= now if intervals else day <= today,
                 'finished': day < today,
                 'absence_due': day <= last_absence_day,
             }
@@ -634,6 +637,17 @@ class HrDzWorkEntryEngine(models.AbstractModel):
             facts.append(fact)
             day += timedelta(days=1)
         return facts
+
+    @api.model
+    def _missing_employees(self, employees, day):
+        """Attendus ce jour-là et pas venus (ni repos, ni férié, ni congé). Le jour même, un
+        employé ne manque qu'une fois son équipe commencée : à 9 h, celle de 14 h n'est pas absente."""
+        missing = employees.browse()
+        for employee in employees:
+            fact = self.day_facts(employee, day, day)[0]
+            if fact['status'] == 'absent' or (fact['status'] == 'pending' and fact['started']):
+                missing |= employee
+        return missing
 
     @api.model
     def _in_contract(self, version, day):

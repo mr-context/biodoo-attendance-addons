@@ -30,6 +30,10 @@ Les retenues se décident dans **Retenues à décider** : retenir, ou ne pas ret
 et « en cours » tant que l'employé est au travail. Elle ne passe au rouge, « sortie non
 pointée », que si la sortie est vraiment oubliée.
 
+**La carte « Absents »** du bandeau, en haut des présences, compte ceux qui étaient
+attendus et ne sont pas venus. Le jour même, une équipe n'y entre qu'à son heure de début :
+à 9 h, l'équipe de 14 h et celle de nuit ne sont pas absentes.
+
 ## 2. Un nouvel employé
 
 1. Employés → Nouveau. Le **matricule** est attribué seul (unique par société).

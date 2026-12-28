@@ -87,13 +87,9 @@ class AttendanceDashboardController(http.Controller):
         contract_employee_ids = set(contract_versions.mapped('employee_id').ids)
         # Absent = attendu ce jour-là (planning, ni férié ni congé) et pas
         # pointé : même lecture que les prestations et la paie (day_facts).
-        # Le jour même, « pas encore pointé » compte comme absent.
-        engine = env['hr.dz.work.entry.engine']
-        absent_employee_ids = set()
-        for employee in env['hr.employee'].browse(contract_employee_ids - present_employee_ids):
-            fact = engine.day_facts(employee, d, d)[0]
-            if fact['status'] in ('absent', 'pending'):
-                absent_employee_ids.add(employee.id)
+        # Le jour même, « pas encore pointé » compte comme absent dès le début de son équipe.
+        absent_employee_ids = env['hr.dz.work.entry.engine']._missing_employees(
+            env['hr.employee'].browse(contract_employee_ids - present_employee_ids), d).ids
 
         # Répartition par calendrier (chaque calendrier peut avoir son propre
         # régime de pause — cf. resource.calendar.zkteco_use_punch_state — donc
@@ -267,7 +263,7 @@ class AttendanceDashboardController(http.Controller):
             # ids pour le drill-down au clic (aucun champ stocké, tout est
             # recalculé à chaque appel — cf. static/src/js/attendance_dashboard.js)
             'present_attendance_ids': today_attendances.ids,
-            'absent_employee_ids': list(absent_employee_ids),
+            'absent_employee_ids': absent_employee_ids,
             'late_attendance_ids': late_attendances.ids,
             'early_attendance_ids': early_attendances.ids,
             'open_attendance_ids': open_attendances.ids,

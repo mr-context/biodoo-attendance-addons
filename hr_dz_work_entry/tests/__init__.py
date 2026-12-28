@@ -9,3 +9,4 @@ from . import test_nuit_et_flexible
 from . import test_nuit_coupee
 from . import test_ferie_apres_coup
 from . import test_heure_alger
+from . import test_equipe_pas_commencee

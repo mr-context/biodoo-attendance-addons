@@ -1,6 +1,6 @@
 {
     'name': 'HR DZ — Tableau de bord Présences',
-    'version': '19.0.1.1.7',
+    'version': '19.0.1.1.8',
     'category': 'Human Resources/Attendances',
     'summary': "Bandeau statistique dynamique (présents/absents/retards) au-dessus de la vue Présences",
     'description': """

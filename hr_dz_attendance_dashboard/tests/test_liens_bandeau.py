@@ -1,6 +1,8 @@
 """Les cartes du bandeau et l'écran Assiduité s'ouvrent pour un responsable des
 présences seul : « Absents » et « Pauses non conformes » refusaient l'accès."""
-from datetime import timedelta
+from datetime import datetime, time, timedelta
+
+import pytz
 
 from odoo import fields
 from odoo.tests import tagged
@@ -15,10 +17,10 @@ class TestLiensBandeau(BandeauCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.user.group_ids = cls.env.ref('base.group_user') + cls.env.ref('hr_attendance.group_hr_attendance_officer')
-        # Attendue tous les jours, jamais pointée : absente quel que soit le jour du test.
+        # Attendue tous les jours dès minuit, jamais pointée : absente quels que soient le jour et l'heure du test.
         calendar = cls.env['resource.calendar'].create({
             'name': 'Tous les jours (liens)', 'tz': 'Africa/Algiers', 'attendance_ids': [
-                (0, 0, {'name': 'Journée', 'dayofweek': str(d), 'hour_from': 8, 'hour_to': 16,
+                (0, 0, {'name': 'Journée', 'dayofweek': str(d), 'hour_from': 0, 'hour_to': 8,
                         'day_period': 'morning'}) for d in range(7)]})
         cls.employee = cls.env['hr.employee'].create({
             'name': 'Yasmine Absente', 'attendance_manager_id': cls.user.id, 'tz': 'Africa/Algiers',
@@ -64,7 +66,9 @@ class TestLiensBandeau(BandeauCase):
     def test_pauses_non_conformes(self):
         if 'zkteco.attendance.break' not in self.env:
             self.skipTest('zkteco_connector absent')
-        noon = fields.Datetime.now().replace(hour=11, minute=0, second=0)
+        # Midi du jour de la société : entre minuit et 1 h à Alger, l'heure universelle est encore la veille.
+        today = pytz.utc.localize(fields.Datetime.now()).astimezone(pytz.timezone('Africa/Algiers')).date()
+        noon = datetime.combine(today, time(11))
         self.env['zkteco.attendance.break'].create({
             'employee_id': self.employee.id, 'break_start': noon, 'break_end': noon + timedelta(hours=2),
             'duration_allowed': 1})
