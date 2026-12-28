@@ -1,6 +1,6 @@
 {
     'name': 'HR Algérie - Contrats',
-    'version': '19.0.1.0.5',
+    'version': '19.0.1.1.0',
     'category': 'Human Resources/Localization',
     'summary': 'Gestion des contrats de travail algériens',
     'description': """

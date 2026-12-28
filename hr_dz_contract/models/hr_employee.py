@@ -109,7 +109,7 @@ class HrEmployee(models.Model):
             real_contracts = employee.version_ids.filtered(
                 lambda v: v.state and v.state != 'draft'
             )
-            employee.contract_count = len(real_contracts)
+            employee.contract_count = len(real_contracts._dz_one_per_contract())
 
     def action_open_contract(self):
         """Ouvrir le(s) contrat(s) de l'employé"""

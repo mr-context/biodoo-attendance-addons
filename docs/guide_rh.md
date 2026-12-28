@@ -118,6 +118,23 @@ Un code personnel tapé au clavier n'est jamais copié : redonnez-le à la perso
 L'ancien numéro reste en mémoire : un vieux pointage relu plus tard va à la bonne
 personne, même si quelqu'un d'autre porte ce numéro depuis.
 
+### Un salaire, un poste ou un horaire qui change : l'avenant
+
+Menu **Employés** → Avenants → Nouveau. Choisissez le contrat, le type et la **date d'effet**,
+puis **Confirmer** (l'avenant peut s'imprimer) et **Appliquer au contrat**.
+
+- Le changement vaut **à partir de la date d'effet**. Les jours d'avant gardent l'ancien
+  salaire et l'ancien horaire. Vous pouvez donc appliquer en décembre un avenant de janvier.
+- **Date au milieu du mois** : le salaire du mois est partagé entre l'ancien et le nouveau.
+- **Date déjà passée** : si l'horaire change, les jours déjà travaillés sont recalculés. Un
+  bulletin **validé ne change pas** : l'avenant cite les mois à régulariser.
+- **Un autre changement est déjà prévu plus tard** : il reste, et l'avenant continue après
+  lui. Une augmentation déjà prévue plus tard n'est pas remplacée.
+- La date d'effet doit tomber pendant le contrat.
+
+Le numéro et le statut du contrat ne changent pas. Une période d'essai prolongée ou
+confirmée l'est pour tout le contrat.
+
 ## 3. Les demandes des salariés
 
 Les demandes (congé, sortie, mission, prêt) suivent toujours le même circuit :

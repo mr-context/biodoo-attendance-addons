@@ -356,7 +356,28 @@ class HrVersion(models.Model):
     @api.depends('avenant_ids')
     def _compute_avenant_count(self):
         for version in self:
-            version.avenant_count = len(version.avenant_ids)
+            version.avenant_count = len(version._dz_contract_periods().avenant_ids)
+
+    # =========================================================================
+    # PÉRIODES D'UN MÊME CONTRAT
+    # =========================================================================
+    def _dz_contract_periods(self):
+        """Toutes les périodes du même contrat : un changement daté (avenant, bouton « + »)
+        en ouvre une nouvelle, sans changer de contrat."""
+        self.ensure_one()
+        start = self.sudo().contract_date_start
+        if not start:
+            return self
+        return self | self.employee_id.version_ids.filtered(lambda v: v.sudo().contract_date_start == start)
+
+    def _dz_one_per_contract(self):
+        """Une seule période par contrat, celle d'aujourd'hui si elle y est : une alerte de
+        contrat ne se répète pas pour chaque période."""
+        today, kept = fields.Date.context_today(self), self.browse()
+        for versions in self.grouped(lambda v: (v.employee_id, v.sudo().contract_date_start or v.id)).values():
+            versions = versions.sorted('date_version')
+            kept |= versions.filtered(lambda v: v.date_version <= today)[-1:] or versions[:1]
+        return kept
 
     # =========================================================================
     # ONCHANGE
@@ -467,6 +488,11 @@ class HrVersion(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
+            contract = self._dz_contract_continued_by(vals)
+            if contract:
+                vals.setdefault('state', contract.state)
+                vals.setdefault('contract_reference', contract.contract_reference)
+                continue
             state = vals.get('state', 'draft')
             # Generer le numero seulement si explicitement actif et avec date
             if state not in ('draft', False) and vals.get('contract_date_start') and not vals.get('contract_reference'):
@@ -477,6 +503,15 @@ class HrVersion(models.Model):
             if version.state not in ('draft', False):
                 version._update_trial_state()
         return versions
+
+    def _dz_contract_continued_by(self, vals):
+        """Le contrat dont `vals` ouvre une nouvelle période (avenant, bouton « + »). Odoo ne
+        recopie ni le statut ni le numéro : la période passait pour un brouillon."""
+        if not vals.get('employee_id') or not vals.get('contract_date_start'):
+            return self.sudo().browse()
+        return self.sudo().search([
+            ('employee_id', '=', vals['employee_id']), ('contract_date_start', '=', vals['contract_date_start']),
+            ('state', 'not in', ('draft', False))], order='date_version desc', limit=1)
 
     def _generate_contract_reference(self, vals=None):
         """Genere le numero de contrat selon la configuration de la societe
@@ -533,7 +568,7 @@ class HrVersion(models.Model):
             'name': _('Avenants'),
             'res_model': 'hr.contract.avenant',
             'view_mode': 'list,form',
-            'domain': [('version_id', '=', self.id)],
+            'domain': [('version_id', 'in', self._dz_contract_periods().ids)],
             'context': {'default_version_id': self.id},
         }
 
@@ -592,7 +627,7 @@ class HrVersion(models.Model):
     def confirm_trial_period(self):
         """Confirme la période d'essai"""
         self.ensure_one()
-        self.trial_state = 'confirmed'
+        self._dz_contract_periods().trial_state = 'confirmed'
 
     def extend_trial_period(self, months):
         """Prolonge la période d'essai"""
@@ -600,7 +635,7 @@ class HrVersion(models.Model):
         if not self.trial_date_end:
             return
         new_end = self.trial_date_end + relativedelta(months=months)
-        self.write({
+        self._dz_contract_periods().write({
             'trial_date_end': new_end,
             'trial_extension_count': self.trial_extension_count + 1,
             'trial_state': 'extended',
@@ -609,7 +644,7 @@ class HrVersion(models.Model):
     def fail_trial_period(self):
         """Marque la période d'essai comme non concluante"""
         self.ensure_one()
-        self.trial_state = 'failed'
+        self._dz_contract_periods().trial_state = 'failed'
 
     # =========================================================================
     # CRON - ALERTES
@@ -628,9 +663,9 @@ class HrVersion(models.Model):
             ('trial_notified', '=', False),
         ])
 
-        for version in versions:
+        for version in versions._dz_one_per_contract():
             version._send_trial_alert()
-            version.trial_notified = True
+        versions.trial_notified = True
 
     def _send_trial_alert(self):
         """Envoie une alerte de fin de période d'essai"""
@@ -673,7 +708,7 @@ class HrVersion(models.Model):
             ('contract_end_notified', '=', False),
         ])
 
-        for version in versions:
+        for version in versions._dz_one_per_contract():
             if version.employee_id:
                 version.activity_schedule(
                     'mail.mail_activity_data_todo',
@@ -684,7 +719,7 @@ class HrVersion(models.Model):
                         version.employee_id.name, version.contract_date_end),
                     user_id=version._dz_alert_user().id,
                 )
-                version.contract_end_notified = True
+        versions.filtered('employee_id').contract_end_notified = True
 
         # CDD échus sans renouvellement ni sortie : l'employé est toujours
         # actif alors que son contrat est terminé (pointages, paie…).
@@ -793,6 +828,12 @@ class HrVersion(models.Model):
                 })
 
         result = super().write(vals)
+
+        # Le statut est celui du contrat entier : signé ou résilié pour toutes ses périodes.
+        if vals.get('state') and not self.env.context.get('dz_same_contract'):
+            for version in self:
+                (version._dz_contract_periods() - self).with_context(dz_same_contract=True).write(
+                    {'state': vals['state']})
 
         # Mettre a jour l'etat de periode d'essai si date debut change
         if 'contract_date_start' in vals:

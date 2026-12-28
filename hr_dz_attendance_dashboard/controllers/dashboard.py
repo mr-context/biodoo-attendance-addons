@@ -114,7 +114,7 @@ class AttendanceDashboardController(http.Controller):
             }
 
         for emp in env['hr.employee'].browse(sorted(contract_employee_ids)):
-            cal = emp.resource_calendar_id
+            cal = emp._get_version(d).resource_calendar_id
             key = cal.id if cal else 0
             entry = calendars.setdefault(key, {
                 'calendar_id': key,
@@ -214,7 +214,7 @@ class AttendanceDashboardController(http.Controller):
             ('trial_state', '!=', 'confirmed'),
         ])
         trial_alerts = trial_versions.filtered(
-            lambda v: v.trial_warning_level in ('warning', 'danger'))
+            lambda v: v.trial_warning_level in ('warning', 'danger'))._dz_one_per_contract()
 
         cdd_alert_date = real_today + timedelta(days=30)
         cdd_alerts = Version.browse() if not can_read_contracts else Version.search([
@@ -225,7 +225,7 @@ class AttendanceDashboardController(http.Controller):
             ('contract_date_end', '!=', False),
             ('contract_date_end', '>=', real_today),
             ('contract_date_end', '<=', cdd_alert_date),
-        ])
+        ])._dz_one_per_contract()
 
         # Quoi dire sous le bandeau quand la vue est vide (static/src/xml).
         if Attendance.search_count([in_scope, ('employee_id.company_id', '=', company.id)], limit=1):
