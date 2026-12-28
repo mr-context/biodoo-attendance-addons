@@ -137,7 +137,7 @@ class ZktecoDeviceUser(models.Model):
     _TR_RIGHT = 'translate(411,75) scale(0.250,0.250) translate(111,1000) scale(0.1,-0.1)'
     _TR_LEFT  = 'translate(330,75) scale(-0.250,0.250) translate(111,1000) scale(0.1,-0.1)'
 
-    @api.depends('biodata_ids.bio_type', 'biodata_ids.valid', 'biodata_ids.finger_id')
+    @api.depends('biodata_ids.bio_type', 'biodata_ids.valid', 'biodata_ids.on_device', 'biodata_ids.finger_id')
     def _compute_finger_grid(self):
         CR = 20
         W, H = 740, 365
@@ -166,7 +166,7 @@ class ZktecoDeviceUser(models.Model):
             )
 
         for r in self:
-            enrolled = {b.finger_id for b in r.biodata_ids if b.bio_type == '1' and b.valid}
+            enrolled = {b.finger_id for b in r.biodata_ids if b.bio_type == '1' and b.valid and b.on_device}
 
             circles = labels = ''
             for fid, cx, cy, lbl, above in self._FINGER_POS:
@@ -304,11 +304,7 @@ class ZktecoDeviceUser(models.Model):
         Attlog   = self.env['zkteco.device.attlog']
         Biophoto = self.env['zkteco.device.biophoto']
         for r in self:
-            r.pending_attlog_count = Attlog.search_count([
-                ('device_id', '=', r.device_id.id),
-                ('pin', '=', r.pin),
-                ('state', '=', 'pending'),
-            ])
+            r.pending_attlog_count = Attlog.search_count(r._zkteco_pending_domain())
             # Un visage ou une paume compte pour un, quel que soit son nombre de gabarits.
             r.biodata_count = len({(b.bio_type, b.finger_id) for b in r.biodata_ids})
             r.biophoto_count = Biophoto.search_count([('device_user_id', '=', r.id)])
@@ -421,12 +417,33 @@ class ZktecoDeviceUser(models.Model):
             r._zkteco_deleted()
 
     def _zkteco_deleted(self):
-        """Effacées de leur pointeuse. Un numéro qui n'est pas celui de la fiche employé pourra
-        servir à un autre : jusqu'ici, ses pointages étaient ceux de cette personne."""
+        """Effacées de leur pointeuse. Leur numéro pourra servir à un autre : jusqu'ici, ses
+        pointages étaient ceux de cette personne."""
         self.env['zkteco.device.old.pin'].sudo().create([
             {'device_id': user.device_id.id, 'pin': user.pin, 'employee_id': user.employee_id.id}
-            for user in self.sudo() if user.employee_id and user.employee_id.zkteco_pin != user.pin])
+            for user in self.sudo()])
+        self.sudo().biodata_ids.write({'on_device': False})
         self.write({'state': 'deleted'})
+
+    def _zkteco_left(self):
+        """Le dernier départ de ce numéro sur cette pointeuse."""
+        self.ensure_one()
+        return self.env['zkteco.device.old.pin'].sudo().search([
+            ('device_id', '=', self.device_id.id), ('pin', '=', self.pin)], order='until desc, id desc', limit=1)
+
+    def _zkteco_hand_over(self):
+        """Ce numéro passe à une autre personne : ni empreinte, ni visage, ni badge ne suit."""
+        user = self.sudo()
+        user.biodata_ids.unlink()
+        user.biophoto_ids.unlink()
+        user.write({'card': False, 'privilege': 0, 'finger_requested': -1, 'name_on_device': False})
+
+    def _zkteco_pending_domain(self):
+        """Ses pointages qui attendent. Ceux d'avant le dernier départ sont à une autre personne."""
+        self.ensure_one()
+        domain = [('device_id', '=', self.device_id.id), ('pin', '=', self.pin), ('state', '=', 'pending')]
+        left = self.state != 'deleted' and self._zkteco_left()
+        return domain + [('timestamp', '>', left.until)] if left else domain
 
     # ── mapping core ──────────────────────────────────────────────
 
@@ -454,8 +471,7 @@ class ZktecoDeviceUser(models.Model):
     def _zkteco_import_pending(self):
         """Les pointages qui attendaient de savoir qui est cette personne."""
         for user in self.sudo():
-            pending = self.env['zkteco.device.attlog'].sudo().search([
-                ('device_id', '=', user.device_id.id), ('pin', '=', user.pin), ('state', '=', 'pending')])
+            pending = self.env['zkteco.device.attlog'].sudo().search(user._zkteco_pending_domain())
             if pending:
                 pending._import_to_attendance(user.employee_id)
                 _logger.info('[zkteco] %d pointage(s) importé(s) : %s n° %s → %s', len(pending),
@@ -525,6 +541,20 @@ class ZktecoDeviceUser(models.Model):
             [('device_id', '=', device.id), ('pin', '=', pin)], limit=1)
         enrolled = employee
         employee = employee or self._zkteco_authorized(device, pin, name)
+        back = on_device and existing.state == 'deleted'
+        if back:
+            # Elle revient, ou son numéro sert à quelqu'un d'autre.
+            holder = existing.employee_id
+            if enrolled and holder:
+                same = enrolled == holder
+            else:
+                same = (not holder or holder.zkteco_pin == pin) and (
+                    not name or same_name(name, holder.name) or same_name(name, existing.name_on_device))
+                employee = enrolled or (holder if holder and same else employee)
+            if same:
+                existing._zkteco_left().unlink()
+            else:
+                existing._zkteco_hand_over()
 
         vals = {'name_on_device': name or existing.name_on_device or ''}
         if privilege is not None:
@@ -534,15 +564,12 @@ class ZktecoDeviceUser(models.Model):
         if existing:
             joined = existing.state == 'new' and employee and (
                 enrolled or same_name(name or existing.name_on_device, employee.name))
-            if on_device and existing.state == 'deleted':
-                # Elle revient. Un numéro quitté peut servir à quelqu'un d'autre : seul celui
-                # de sa fiche employé dit que c'est toujours elle.
-                same = existing.employee_id if existing.employee_id.zkteco_pin == pin else employee
-                vals.update(state='mapped' if same else 'new', employee_id=same.id, renumbered_to_id=False)
+            if back:
+                vals.update(state='mapped' if employee else 'new', employee_id=employee.id, renumbered_to_id=False)
             elif joined or (enrolled and existing.state == 'ignored'):
                 vals.update(state='mapped', employee_id=employee.id)
             existing.write(vals)
-            if joined:
+            if joined or (back and employee):
                 existing._zkteco_import_pending()
         else:
             if employee:

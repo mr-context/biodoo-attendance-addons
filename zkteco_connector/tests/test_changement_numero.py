@@ -174,6 +174,27 @@ class TestChangementNumero(AvecPointeuses, TransactionCase):
         self.assertEqual(sorted(entry.people), ['100077'])
         self.assertEqual(entry.fingers('100077'), [INDEX_D])
 
+    def test_numero_change_puis_remis(self):
+        """Revenu à son premier numéro : la pointeuse a effacé ce qu'elle avait dessous, il faut recopier."""
+        machine = self._entry({INDEX_D: DOIGT})
+        self._map()
+        machine.run()
+        for pin in ('100077', '100055'):
+            self.karim.zkteco_pin = pin
+            machine.run()
+        self.assertEqual({pin: machine.fingers(pin) for pin in machine.people}, {'100055': [INDEX_D]})
+
+    def test_numero_remis_mais_copie_refusee(self):
+        machine = self._entry({INDEX_D: DOIGT})
+        self._map()
+        machine.run()
+        self.karim.zkteco_pin = '100077'
+        machine.run()
+        machine.refuse = True
+        self.karim.zkteco_pin = '100055'
+        machine.run()
+        self.assertEqual(machine.fingers('100077'), [INDEX_D], "l'ancien numéro reste")
+
     def test_retire_pendant_le_changement(self):
         """Autorisation retirée avant la confirmation : aucun des deux numéros ne reste."""
         entry = self._entry({INDEX_D: DOIGT})

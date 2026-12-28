@@ -39,6 +39,9 @@ class ZktecoDeviceBiodata(models.Model):
     template_index = fields.Integer(string='Rang', default=0)
     finger_label = fields.Char(compute='_compute_finger_label', store=True, string='Doigt')
     valid        = fields.Boolean()
+    # Faux : la pointeuse l'a effacé avec la personne. Odoo le garde pour le recopier, et attend
+    # qu'elle le renvoie pour dire qu'elle l'a.
+    on_device    = fields.Boolean(string='Sur la pointeuse', default=True, readonly=True)
     format_code  = fields.Integer(string='Format')
     major_ver    = fields.Integer(string='Version algo majeure', default=0)
     minor_ver    = fields.Integer(string='Version algo mineure', default=0)
@@ -138,6 +141,7 @@ class ZktecoDeviceBiodata(models.Model):
 
         vals = {
             'valid':       valid,
+            'on_device':   device_user.state != 'deleted',
             'format_code': fmt,
             'major_ver':   major_ver,
             'minor_ver':   minor_ver,
@@ -152,7 +156,7 @@ class ZktecoDeviceBiodata(models.Model):
         }
         biodata = self.sudo().search([(name, '=', value) for name, value in key.items()], limit=1)
         # Le même gabarit renvoyé une fois de plus n'est pas à recopier.
-        known = biodata.valid and biodata.template and biodata.template.decode() == vals['template']
+        known = biodata.on_device and biodata.valid and biodata.template and biodata.template.decode() == vals['template']
         if biodata:
             biodata.write(vals)
         else:

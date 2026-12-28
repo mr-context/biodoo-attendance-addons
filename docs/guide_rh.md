@@ -62,6 +62,13 @@ aucun n'est perdu, ils entrent dans les présences dès le rattachement.
 - **Supprimer** ou **Sync données**, sur la fiche de l'employé, laissent de côté les
   pointeuses où son numéro est à quelqu'un d'autre.
 
+### Un numéro redonné à un autre
+
+Karim part, un nouveau salarié reçoit son numéro. Rien de Karim ne passe au nouveau : ni
+empreinte, ni visage, ni badge, ni pointage. Le nouveau doit poser son doigt. Si la
+pointeuse renvoie plus tard de vieux pointages, ils restent à Karim. Le plus simple est
+quand même de garder un numéro par personne et de ne pas le redonner.
+
 ### Des numéros différents pour chaque société
 
 Dans la fiche de la société, onglet **Pointeuses**, choisissez par quoi commencent les

@@ -23,11 +23,12 @@ class ZktecoDeviceOldPin(models.Model):
     _rec_name = 'pin'
 
     # La pointeuse garde ses pointages sous l'ancien numéro. Relus plus tard, ils doivent aller
-    # à la personne qui l'avait ce jour-là, même si un autre le porte depuis.
+    # à la personne qui l'avait ce jour-là, même si un autre le porte depuis. Sans employé : une
+    # personne que le RH n'avait pas rattachée ; ses pointages ne sont à aucun autre.
     device_id = fields.Many2one('zkteco.device', string='Pointeuse', required=True, ondelete='cascade', index=True)
     company_id = fields.Many2one(related='device_id.company_id', store=True, index=True, string='Société')
     pin = fields.Char(string='Ancien numéro', required=True, index=True)
-    employee_id = fields.Many2one('hr.employee', string='Employé', required=True, ondelete='cascade', index=True)
+    employee_id = fields.Many2one('hr.employee', string='Employé', ondelete='set null', index=True)
     until = fields.Datetime(string="Jusqu'au", required=True, default=fields.Datetime.now)
 
 
@@ -129,7 +130,7 @@ class ZktecoDeviceUser(models.Model):
         read = self._zkteco_last_order(f'QUERY_BIODATA PIN={self.pin}')
         asked = self._zkteco_last_order(f'QUERY_BIODATA PIN={new.pin}')
         templates = self.biodata_ids.filtered('valid')
-        kept = new.biodata_ids.filtered('valid')
+        kept = new.biodata_ids.filtered(lambda biodata: biodata.valid and biodata.on_device)
         keys = {biodata._zkteco_key() for biodata in kept}
         left = templates.filtered(lambda biodata: biodata._zkteco_key() not in keys)
         if templates:
@@ -158,7 +159,7 @@ class ZktecoDeviceUser(models.Model):
         return False, f'Copie en cours vers le {new.pin}.'
 
     @api.depends('state', 'renumbered_to_id', 'renumber_dropped', 'biodata_ids.valid',
-                 'renumbered_to_id.biodata_ids.valid')
+                 'renumbered_to_id.biodata_ids.valid', 'renumbered_to_id.biodata_ids.on_device')
     def _compute_renumber_note(self):
         pending = self._zkteco_renumbering()
         (self - pending).renumber_note = False

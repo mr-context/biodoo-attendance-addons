@@ -171,7 +171,7 @@ class HrEmployee(models.Model):
 
     @api.depends('zkteco_authorized_device_ids', 'zkteco_device_user_ids.state',
                  'zkteco_device_user_ids.renumbered_to_id',
-                 'zkteco_device_user_ids.biodata_ids.valid')
+                 'zkteco_device_user_ids.biodata_ids.valid', 'zkteco_device_user_ids.biodata_ids.on_device')
     def _compute_zkteco_enrollment(self):
         for emp in self:
             users = emp._zkteco_present_users()
@@ -226,7 +226,7 @@ class HrEmployee(models.Model):
         fingers = valid.filtered(lambda b: b.bio_type == '1')
         status = {}
         for device in devices:
-            if device in valid.device_user_id.device_id:
+            if device in valid.filtered('on_device').device_user_id.device_id:
                 status[device] = 'enrolled'
             elif not fingers:
                 status[device] = 'none'
@@ -287,6 +287,7 @@ class HrEmployee(models.Model):
         'zkteco_device_user_ids.biodata_ids.bio_type',
         'zkteco_device_user_ids.biodata_ids.finger_id',
         'zkteco_device_user_ids.biodata_ids.valid',
+        'zkteco_device_user_ids.biodata_ids.on_device',
         'zkteco_authorized_device_ids',
     )
     def _compute_biometric_matrix(self):
@@ -339,7 +340,7 @@ class HrEmployee(models.Model):
 
             body = ''
             for du in rows_du.sorted(lambda d: d.device_id.display_name or ''):
-                bio = du.biodata_ids
+                bio = du.biodata_ids.filtered('on_device')
                 fp_valid = {b.finger_id for b in bio if b.bio_type == '1' and b.valid}
                 fp_all   = {b.finger_id for b in bio if b.bio_type == '1'}
                 palm_valid = {b.finger_id for b in bio if b.bio_type in PALM_TYPES and b.valid}
@@ -641,7 +642,7 @@ class HrEmployee(models.Model):
         liste par doigt, visage ou paume (§3.1 spec ZKTeco PUSH).
 
         - gabarit pris sur cette pointeuse sous un autre numéro, sinon sur une autre si son
-          algorithme convient : SYNC_BIODATA ;
+          algorithme convient, sinon gardé par Odoo depuis un effacement : SYNC_BIODATA ;
         - à défaut, pour un visage : SYNC_BIOPHOTO, la pointeuse calcule son gabarit."""
         self.ensure_one()
 
@@ -655,11 +656,13 @@ class HrEmployee(models.Model):
         sources = {}    # {(type, doigt): [les gabarits de chaque pointeuse qui l'a]}
         for user in users:
             for key, biodata in groupby(user.biodata_ids.filtered('valid'), lambda b: (b.bio_type, b.finger_id)):
-                sources.setdefault(key, []).append((rank(user)[0], biodata))
+                here = all(b.on_device for b in biodata)
+                sources.setdefault(key, []).append((rank(user)[0] if here else 3, biodata))
         if not any(bio_type in FACE_TYPES for bio_type, _number in sources) and any(
                 rank(user)[0] == 1 and user.biophoto_ids for user in users):
             sources['9', 0] = []        # visage connu par sa seule photo, sous l'ancien numéro
         for (bio_type, number), candidates in sources.items():
+            candidates.sort(key=lambda candidate: candidate[0])
             if candidates and candidates[0][0] == 0:
                 continue
             copies = ([b._zkteco_copy_command(self.zkteco_pin, device) for b in biodata]
