@@ -37,3 +37,11 @@ class TestFicheEmploye(TransactionCase):
         self.assertLess(start + 2, names.index('passport_id'))
         for name in ('pi_delivre_par', 'pi_date_expiration'):
             self.assertIn("arte d'identité", self.env['hr.employee']._fields[name].string)
+
+    # ── D62 : nom légal ───────────────────────────────────────────
+
+    def test_nom_legal_cache(self):
+        """Rempli une seule fois par Odoo, il gardait l'ancien nom. Aucun document ne le lit."""
+        shown = [node for node in self._arch().iterfind(".//field[@name='legal_name']") if node.get('invisible') != '1']
+        self.assertFalse(shown)
+        self.assertIn('legal_name', self.env['hr.employee']._fields)
