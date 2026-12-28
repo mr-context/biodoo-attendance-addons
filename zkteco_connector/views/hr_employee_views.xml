@@ -136,6 +136,11 @@
                                     <field name="zkteco_finger_devices" class="fw-bold"/>.
                                     L'empreinte prise ailleurs n'y est pas lisible, ou n'a pas été gardée.
                                 </div>
+                                <p class="text-warning small mt-1 mb-0" invisible="not zkteco_old_numbers">
+                                    Ancien numéro encore sur :
+                                    <field name="zkteco_old_numbers" class="fw-bold"/>.
+                                    Il marche toujours ; il partira quand la pointeuse aura confirmé la copie.
+                                </p>
                                 <p class="text-warning small mt-1 mb-0" invisible="not zkteco_unlisted_devices">
                                     Déjà enregistré, sans autorisation, sur :
                                     <field name="zkteco_unlisted_devices" class="fw-bold"/>.

@@ -38,6 +38,20 @@ pointée », que si la sortie est vraiment oubliée.
 3. Pointeuses → **À rattacher à un employé** : l'empreinte enregistrée sur la
    pointeuse apparaît ici ; choisissez l'employé.
 
+### Quand le numéro change sur la pointeuse
+
+La même personne peut avoir le 55 sur la pointeuse et un autre numéro dans Odoo. Au
+rattachement, ou si vous changez le numéro sur sa fiche :
+
+1. le nouveau numéro est créé, avec ses empreintes, son visage et son badge ;
+2. la pointeuse les renvoie : c'est la preuve qu'elle les a gardés ;
+3. alors seulement, l'ancien numéro est effacé.
+
+Si la copie ne passe pas, l'ancien numéro reste et marche toujours. La fiche de l'employé
+affiche « Ancien numéro encore sur : … ». Pointeuses → Utilisateurs des pointeuses, filtre
+**Changement de numéro à finir** : cliquez **Recopier**, ou faites reposer le doigt.
+Un code personnel tapé au clavier n'est jamais copié : redonnez-le à la personne.
+
 ## 3. Les demandes des salariés
 
 Les demandes (congé, sortie, mission, prêt) suivent toujours le même circuit :

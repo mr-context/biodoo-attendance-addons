@@ -205,6 +205,6 @@ class ZktecoEnrollWizard(models.TransientModel):
             return [device._build_enroll_user_cmd(emp, card=card)]
 
         if t == 'remove':
-            return [f'DELETE_USER PIN={pin}']
+            return [f'DELETE_USER PIN={known}' for known in emp._zkteco_pins_on(device)]
 
         return []

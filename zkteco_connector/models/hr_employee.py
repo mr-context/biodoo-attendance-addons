@@ -8,6 +8,9 @@ import pytz
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
+from odoo.tools.misc import groupby
+
+from .zkteco_device_user import FACE_TYPES, PALM_TYPES
 
 _logger = logging.getLogger(__name__)
 
@@ -123,6 +126,13 @@ class HrEmployee(models.Model):
         groups='hr.group_hr_user,base.group_system',
         help="Pointeuses autorisées sur lesquelles l'empreinte n'a pas pu être copiée.",
     )
+    zkteco_old_numbers = fields.Char(
+        string='Ancien numéro encore sur',
+        compute='_compute_zkteco_enrollment',
+        compute_sudo=True,
+        groups='hr.group_hr_user,base.group_system',
+        help="Pointeuses qui n'ont pas encore confirmé la copie des empreintes sous le nouveau numéro.",
+    )
     zkteco_unlisted_devices = fields.Char(
         string='Aussi enregistré sur',
         compute='_compute_zkteco_enrollment',
@@ -159,6 +169,7 @@ class HrEmployee(models.Model):
             lambda user: user.state != 'deleted' and user.device_id.device_kind == 'ta')
 
     @api.depends('zkteco_authorized_device_ids', 'zkteco_device_user_ids.state',
+                 'zkteco_device_user_ids.renumbered_to_id',
                  'zkteco_device_user_ids.biodata_ids.valid')
     def _compute_zkteco_enrollment(self):
         for emp in self:
@@ -174,6 +185,8 @@ class HrEmployee(models.Model):
                 device.display_name for device in authorized if status[device] == 'finger')
             emp.zkteco_unlisted_devices = ', '.join(
                 (users.device_id - authorized).mapped('display_name'))
+            emp.zkteco_old_numbers = ', '.join(
+                f'{user.device_id.display_name} ({user.pin})' for user in users._zkteco_renumbering())
 
     def web_read(self, specification):
         """La liste des pointeuses autorisées dit où en est CET employé : il faut lui
@@ -183,6 +196,12 @@ class HrEmployee(models.Model):
             context = dict(devices.get('context') or {}, employee_id=self.id)
             specification = dict(specification, zkteco_authorized_device_ids=dict(devices, context=context))
         return super().web_read(specification)
+
+    def _zkteco_pins_on(self, device):
+        """Les numéros à effacer pour retirer l'employé de `device` : elle peut encore le
+        connaître aussi sous un ancien."""
+        pins = set(self._zkteco_present_users().filtered(lambda user: user.device_id == device).mapped('pin'))
+        return sorted(pins | ({self.zkteco_pin} if self.zkteco_pin else set()))
 
     def _zkteco_card(self, device):
         """Le badge de l'employé : celui que cette pointeuse connaît, à défaut celui d'une autre."""
@@ -322,10 +341,10 @@ class HrEmployee(models.Model):
                 bio = du.biodata_ids
                 fp_valid = {b.finger_id for b in bio if b.bio_type == '1' and b.valid}
                 fp_all   = {b.finger_id for b in bio if b.bio_type == '1'}
-                palm_valid = {b.finger_id for b in bio if b.bio_type == '8' and b.valid}
-                palm_all   = {b.finger_id for b in bio if b.bio_type == '8'}
-                face_valid = any(b.bio_type in ('2', '9') and b.valid for b in bio)
-                face_all   = any(b.bio_type in ('2', '9') for b in bio)
+                palm_valid = {b.finger_id for b in bio if b.bio_type in PALM_TYPES and b.valid}
+                palm_all   = {b.finger_id for b in bio if b.bio_type in PALM_TYPES}
+                face_valid = any(b.bio_type in FACE_TYPES and b.valid for b in bio)
+                face_all   = any(b.bio_type in FACE_TYPES for b in bio)
 
                 cells = ''
                 ci = 0
@@ -496,7 +515,15 @@ class HrEmployee(models.Model):
             for emp in self:
                 old_device_sets[emp.id] = set(emp.zkteco_authorized_device_ids.ids)
 
+        old_pins = {emp.id: emp.zkteco_pin for emp in self} if 'zkteco_pin' in vals else {}
+
         result = super().write(vals)
+
+        # Numéro changé : les pointeuses qui connaissent l'employé doivent suivre.
+        for emp in self:
+            if old_pins.get(emp.id) and emp.zkteco_pin and old_pins[emp.id] != emp.zkteco_pin:
+                emp._zkteco_present_users().filtered(
+                    lambda user, pin=emp.zkteco_pin: user.pin != pin)._zkteco_change_number()
 
         if sync_devices:
             for emp in self:
@@ -511,9 +538,9 @@ class HrEmployee(models.Model):
 
                 for device_id in removed:
                     device = self.env['zkteco.device'].browse(device_id)
-                    if emp.zkteco_pin:
-                        device._send_command(f'DELETE_USER PIN={emp.zkteco_pin}', soft=True)
-                        _logger.info(f'[zkteco] auto-DELETE_USER PIN={emp.zkteco_pin} sur {device.serial_number}')
+                    for pin in emp._zkteco_pins_on(device):
+                        device._send_command(f'DELETE_USER PIN={pin}', soft=True)
+                        _logger.info(f'[zkteco] auto-DELETE_USER PIN={pin} sur {device.serial_number}')
 
         # Changement de niveau de droit → re-pousse la fiche user (Privilege)
         # sur toutes les pointeuses autorisées. Inutile de re-sync la biométrie.
@@ -532,14 +559,61 @@ class HrEmployee(models.Model):
 
     # ── synchronisation biométrique vers un device ────────────────
 
-    def _sync_to_device(self, device, soft=False):
-        """Enrôle l'employé sur le device et pousse les données biométriques disponibles.
+    def _zkteco_biodata_commands(self, device):
+        """Les ordres qui donnent à `device` ce qu'il n'a pas sous le numéro de l'employé : une
+        liste par doigt, visage ou paume (§3.1 spec ZKTeco PUSH).
 
-        Stratégie (§3.1 spec ZKTeco PUSH) :
-        - Toujours : ENROLL_USER (crée/met à jour la fiche utilisateur)
-        - Empreintes (type 1) : SYNC_BIODATA si version algo compatible
-        - Visage (type 2/9)   : SYNC_BIODATA si version algo compatible,
-                                sinon SYNC_BIOPHOTO+PostBackTmpFlag=1 si biophoto disponible
+        - gabarit pris sur cette pointeuse sous un autre numéro, sinon sur une autre si son
+          algorithme convient : SYNC_BIODATA ;
+        - à défaut, pour un visage : SYNC_BIOPHOTO, la pointeuse calcule son gabarit."""
+        self.ensure_one()
+
+        def rank(user):
+            here = user.device_id == device and user.state != 'deleted'
+            return (0 if here and user.pin == self.zkteco_pin else 1 if here else 2 if user.state != 'deleted' else 3,
+                    -user.id)
+
+        users = self.sudo().zkteco_device_user_ids.sorted(rank)
+        photo = users.biophoto_ids.filtered('photo')[:1]
+        sources = {}    # {(type, doigt): [les gabarits de chaque pointeuse qui l'a]}
+        for user in users:
+            for key, biodata in groupby(user.biodata_ids.filtered('valid'), lambda b: (b.bio_type, b.finger_id)):
+                sources.setdefault(key, []).append((rank(user)[0], biodata))
+        if not any(bio_type in FACE_TYPES for bio_type, _number in sources) and any(
+                rank(user)[0] == 1 and user.biophoto_ids for user in users):
+            sources['9', 0] = []        # visage connu par sa seule photo, sous l'ancien numéro
+        for (bio_type, number), candidates in sources.items():
+            if candidates and candidates[0][0] == 0:
+                continue
+            copies = ([b._zkteco_copy_command(self.zkteco_pin, device) for b in biodata]
+                      for _rank, biodata in candidates)
+            commands = next((commands for commands in copies if all(commands)), None)
+            if commands is None and bio_type in FACE_TYPES:
+                command = self._zkteco_photo_command(photo, bio_type)
+                commands = command and [command]
+            if commands:
+                yield commands
+            else:
+                _logger.info('[zkteco] PIN=%s type=%s no=%s : pas copiable sur %s (algorithme, pas de photo)',
+                             self.zkteco_pin, bio_type, number, device.serial_number)
+
+    def _zkteco_photo_command(self, biophoto, bio_type):
+        """L'ordre qui envoie la photo d'enrôlement, ou None."""
+        photo = biophoto.photo
+        photo_b64 = photo.decode() if isinstance(photo, bytes) else (photo or '')
+        if not photo_b64:
+            return None
+        try:
+            size = len(base64.b64decode(photo_b64, validate=True))
+        except (binascii.Error, ValueError):
+            _logger.warning("Photo biométrique illisible pour %s : non envoyée", self.name)
+            return None
+        return (f'SYNC_BIOPHOTO PIN={self.zkteco_pin} TYPE={bio_type} NO=0 INDEX=0 SIZE={size} '
+                f'CONTENT={photo_b64} POSTBACK=1')
+
+    def _sync_to_device(self, device, soft=False):
+        """Enrôle l'employé sur le device et pousse les données biométriques disponibles
+        (_zkteco_biodata_commands).
 
         soft=True (auto-sync déclenché par une écriture RH) : une panne NATS ne
         lève pas — les commandes partent en outbox (voir _send_command)."""
@@ -555,56 +629,11 @@ class HrEmployee(models.Model):
             int(self.zkteco_privilege or 0), employee=self)
         _logger.info(f'[zkteco] auto-ENROLL_USER PIN={self.zkteco_pin} sur {device.serial_number}')
 
-        # 2. Les données biométriques de l'employé que ce device n'a pas déjà : le
-        #    gabarit pris sur lui vaut mieux que celui d'une autre pointeuse.
-        all_biodata = self.env['zkteco.device.biodata'].sudo().search([
-            ('employee_id', '=', self.id),
-        ])
-        own = all_biodata.filtered(lambda b: b.valid and b.device_user_id.device_id == device
-                                   and b.device_user_id.state != 'deleted')
-        held = {(b.bio_type, b.finger_id) for b in own}
-        all_biodata = all_biodata.filtered(lambda b: (b.bio_type, b.finger_id) not in held)
-        biophoto = self.env['zkteco.device.biophoto'].sudo().search([
-            ('employee_id', '=', self.id),
-        ], limit=1)
-
-        for bd in all_biodata:
-            bio_type = int(bd.bio_type)
-            copy_command = bd._zkteco_copy_command(self.zkteco_pin, device)
-            if copy_command:
-                device._send_command(copy_command, soft=soft)
-                _logger.info(
-                    f'[zkteco] SYNC_BIODATA PIN={self.zkteco_pin} type={bio_type} '
-                    f'no={bd.finger_id} sur {device.serial_number}'
-                )
-
-            elif bio_type in (2, 9) and biophoto and biophoto.photo:
-                # Visage : utilise la biophoto pour une re-génération côté device
-                photo = biophoto.photo
-                photo_b64 = photo.decode() if isinstance(photo, bytes) else (photo or '')
-                if not photo_b64:
-                    continue
-                try:
-                    photo_size = len(base64.b64decode(photo_b64, validate=True))
-                except (binascii.Error, ValueError):
-                    _logger.warning("Photo biométrique illisible pour %s : non envoyée", self.name)
-                    continue
-                cmd = (
-                    f'SYNC_BIOPHOTO PIN={self.zkteco_pin} TYPE={bio_type} '
-                    f'NO=0 INDEX=0 SIZE={photo_size} '
-                    f'CONTENT={photo_b64} POSTBACK=1'
-                )
-                device._send_command(cmd, soft=soft)
-                _logger.info(
-                    f'[zkteco] SYNC_BIOPHOTO PIN={self.zkteco_pin} type={bio_type} '
-                    f'size={photo_size} sur {device.serial_number}'
-                )
-            else:
-                _logger.info(
-                    f'[zkteco] sync skip PIN={self.zkteco_pin} type={bio_type} '
-                    f'no={bd.finger_id} sur {device.serial_number} '
-                    f'(algo incompatible, pas de biophoto)'
-                )
+        # 2. Ses empreintes, son visage et sa paume, sauf ceux que la pointeuse a déjà sous
+        #    CE numéro. Ceux qu'elle a sous un ancien numéro se copient aussi (D54).
+        for commands in self._zkteco_biodata_commands(device):
+            for command in commands:
+                device._send_command(command, soft=soft)
 
         # 3. Demander au device de renvoyer ce qu'il a RÉELLEMENT gardé.
         # Le miroir local (panneau "Biométrie enrôlée") reflète ainsi la vérité

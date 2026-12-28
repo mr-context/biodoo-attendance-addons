@@ -55,7 +55,7 @@ class HrEmployeePointage(models.Model):
             entree('face', GRIS, "Pas de PIN de pointage" if sans_pin else "Aucun visage",
                    action('pointage_face', "Photo pour les pointeuses", 'fa-camera'))
 
-        paumes = gabarits.filtered(lambda g: g.bio_type == '8')
+        paumes = gabarits.filtered(lambda g: g.bio_type in ('6', '8', '10'))
         if paumes:
             entree('palm', VERT, "Sur %s" % _noms(paumes.device_user_id.device_id), [])
 

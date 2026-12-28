@@ -11,6 +11,8 @@ from odoo.tools import mute_logger
 
 _logger = logging.getLogger(__name__)
 
+FACE_TYPES, PALM_TYPES = ('2', '9'), ('6', '8', '10')     # types de gabarits ZKTeco
+
 
 def create_or_retry(model, vals):
     """Crée la fiche, sauf si un message traité au même instant vient de le faire. Cette
@@ -198,7 +200,7 @@ class ZktecoDeviceUser(models.Model):
         MX = FW // 2               # centre horizontal  75
 
         for r in self:
-            has_face = any(b.bio_type in ('9', '2') for b in r.biodata_ids)
+            has_face = any(b.bio_type in FACE_TYPES for b in r.biodata_ids)
             fc = '#22c55e' if has_face else '#94a3b8'
             ft = '✓ Visage' if has_face else '— Visage'
 
@@ -255,7 +257,7 @@ class ZktecoDeviceUser(models.Model):
         )
 
         for r in self:
-            palms = r.biodata_ids.filtered(lambda b: b.bio_type == '8')
+            palms = r.biodata_ids.filtered(lambda b: b.bio_type in PALM_TYPES)
             ok = bool(palms.filtered('valid')) or bool(palms)
             r.has_palm = ok
             c  = '#22c55e' if ok else '#94a3b8'
@@ -284,7 +286,6 @@ class ZktecoDeviceUser(models.Model):
     @api.depends('biodata_ids', 'biophoto_ids')
     def _compute_counts(self):
         Attlog   = self.env['zkteco.device.attlog']
-        Biodata  = self.env['zkteco.device.biodata']
         Biophoto = self.env['zkteco.device.biophoto']
         for r in self:
             r.pending_attlog_count = Attlog.search_count([
@@ -292,7 +293,8 @@ class ZktecoDeviceUser(models.Model):
                 ('pin', '=', r.pin),
                 ('state', '=', 'pending'),
             ])
-            r.biodata_count  = Biodata.search_count([('device_user_id', '=', r.id)])
+            # Un visage ou une paume compte pour un, quel que soit son nombre de gabarits.
+            r.biodata_count = len({(b.bio_type, b.finger_id) for b in r.biodata_ids})
             r.biophoto_count = Biophoto.search_count([('device_user_id', '=', r.id)])
 
     # ── suggestions de mapping par similarité de nom ──────────────
@@ -355,17 +357,17 @@ class ZktecoDeviceUser(models.Model):
 
     def action_delete_face(self):
         self.ensure_one()
-        faces = self.biodata_ids.filtered(lambda b: b.bio_type in ('9', '2'))
-        for face in faces:
-            self.device_id._send_command(f'DELETE_BIODATA PIN={self.pin} TYPE={face.bio_type} NO={face.finger_id}')
+        faces = self.biodata_ids.filtered(lambda b: b.bio_type in FACE_TYPES)
+        for bio_type, number in sorted({(b.bio_type, b.finger_id) for b in faces}):
+            self.device_id._send_command(f'DELETE_BIODATA PIN={self.pin} TYPE={bio_type} NO={number}')
         faces.unlink()
         return self._notif('Visage supprimé', 'Le visage est supprimé de la pointeuse.', 'warning')
 
     def action_delete_palm(self):
         self.ensure_one()
-        palms = self.biodata_ids.filtered(lambda b: b.bio_type == '8')
-        for palm in palms:
-            self.device_id._send_command(f'DELETE_BIODATA PIN={self.pin} TYPE=8 NO={palm.finger_id}')
+        palms = self.biodata_ids.filtered(lambda b: b.bio_type in PALM_TYPES)
+        for bio_type, number in sorted({(b.bio_type, b.finger_id) for b in palms}):
+            self.device_id._send_command(f'DELETE_BIODATA PIN={self.pin} TYPE={bio_type} NO={number}')
         palms.unlink()
         return self._notif('Paume supprimée', 'La paume est supprimée de la pointeuse.', 'warning')
 
@@ -406,7 +408,7 @@ class ZktecoDeviceUser(models.Model):
         Lie ce device user à un hr.employee (modèle BioTime : Odoo = maître).
         - si l'employé n'a pas de PIN canonique → adopte celui du device
         - si le device connaît la personne sous un PIN LOCAL différent du canonique
-          → CONVERGENCE : re-enrôle sous le PIN canonique + supprime le PIN local
+          → elle change de numéro (_zkteco_change_number)
         - propage le lien aux autres device.user 'new' au même PIN local
         - importe tous les zkteco.device.attlog pending de ce PIN local
         """
@@ -442,41 +444,10 @@ class ZktecoDeviceUser(models.Model):
                 f"→ {employee.name}"
             )
 
-        # Convergence : le device connaît la personne sous un PIN ≠ canonique
+        # La pointeuse connaît la personne sous un autre numéro que celui d'Odoo. Un bridge
+        # injoignable n'annule pas le rattachement : les ordres partent à son retour.
         if local_pin != canonical and self.device_id:
-            self._converge_to_canonical(employee, local_pin, canonical)
-
-    def _converge_to_canonical(self, employee, local_pin, canonical):
-        """Aligne le device de ce sas sur le PIN canonique de l'employé.
-
-        Séquence (modèle BioTime, un seul empcode partout) :
-        1. ENROLL_USER canonique + re-sync biométrique best-effort (_sync_to_device)
-        2. DELETE_USER de l'ancien PIN local divergent
-        3. le sas reflète désormais le PIN canonique (sauf collision device/pin)
-
-        ⚠️ La biométrie est re-poussée depuis Odoo si l'algo est compatible
-        (empreintes/visage/paume stockés). Sinon elle devra être ré-enrôlée.
-        """
-        self.ensure_one()
-        device = self.device_id
-        # soft=True : le rattachement est une décision RH enregistrée dans Odoo ;
-        # si le bridge est injoignable, les ordres à la pointeuse partent en
-        # outbox (republiés au retour du bridge) au lieu d'annuler le lien et
-        # l'import des pointages (simulation RH du 09/10).
-        employee._sync_to_device(device, soft=True)                     # ENROLL_USER canonique + bio
-        device._send_command(f'DELETE_USER PIN={local_pin}', soft=True)  # purge l'ancien PIN local
-        _logger.warning(
-            f"[zkteco] convergence PIN sur {device.serial_number} : "
-            f"local {local_pin} → canonique {canonical} ({employee.name})"
-        )
-        # Le sas reflète le PIN canonique, sauf si un record (device, canonique) existe déjà
-        clash = self.search([
-            ('device_id', '=', device.id),
-            ('pin', '=', canonical),
-            ('id', '!=', self.id),
-        ], limit=1)
-        if not clash:
-            self.write({'pin': canonical})
+            self._zkteco_change_number()
 
     # ── upsert depuis NATS ────────────────────────────────────────
 

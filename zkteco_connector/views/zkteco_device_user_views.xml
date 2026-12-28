@@ -16,6 +16,8 @@
                 <filter name="mapped"  string="Rattachés"  domain="[('state','=','mapped')]"/>
                 <filter name="ignored" string="Ignorés"    domain="[('state','=','ignored')]"/>
                 <filter name="deleted" string="Supprimés"  domain="[('state','=','deleted')]"/>
+                <filter name="renumbering" string="Changement de numéro à finir"
+                        domain="[('renumbered_to_id','!=',False),('state','!=','deleted')]"/>
                 <group>
                     <filter name="group_device" string="Pointeuse"   context="{'group_by':'device_id'}"/>
                     <filter name="group_state"  string="État"     context="{'group_by':'state'}"/>
@@ -42,6 +44,7 @@
                        decoration-success="state=='mapped'"
                        decoration-muted="state in ('ignored','deleted')"
                        string="État"/>
+                <field name="renumber_note"       optional="show"/>
                 <field name="pending_attlog_count" string="En attente" width="100px" optional="show"/>
                 <field name="biodata_count"        string="Biométrie"         optional="show"
                        column_invisible="1"/>
@@ -134,6 +137,16 @@
                         </h2>
                     </div>
 
+                    <div class="alert alert-warning d-flex align-items-center gap-2" role="status"
+                         invisible="not renumber_note">
+                        <field name="renumber_note" class="flex-grow-1"/>
+                        <button name="action_retry_number" string="Recopier" type="object"
+                                class="btn-secondary btn-sm"/>
+                        <button name="action_drop_old_number" string="Effacer l'ancien numéro" type="object"
+                                class="btn-link btn-sm text-danger" groups="zkteco_connector.group_zkteco_manager"
+                                confirm="Ce qui n'est pas passé sous le nouveau numéro sera perdu : la personne devra reposer le doigt. Effacer l'ancien numéro de la pointeuse ?"/>
+                    </div>
+
                     <group>
                         <group string="Identité sur la pointeuse">
                             <field name="device_id"  readonly="1" string="Pointeuse"/>
@@ -185,7 +198,7 @@
                                     <field name="bio_type"    string="Type"
                                            widget="badge"
                                            decoration-info="bio_type == '1'"
-                                           decoration-warning="bio_type == '8'"
+                                           decoration-warning="bio_type in ('6','8','10')"
                                            decoration-success="bio_type in ('9','2')"/>
                                     <field name="finger_label" string="Doigt / Biométrie"/>
                                     <field name="valid"        string="Valide"

@@ -5,7 +5,7 @@ import logging
 
 from odoo import models, fields, api
 
-from .zkteco_device_user import create_or_retry
+from .zkteco_device_user import PALM_TYPES, create_or_retry
 
 _logger = logging.getLogger(__name__)
 
@@ -22,7 +22,7 @@ _FINGER_NAMES = {
 class ZktecoDeviceBiodata(models.Model):
     _name = 'zkteco.device.biodata'
     _description = 'Empreinte, visage ou paume'
-    _order = 'bio_type, finger_id'
+    _order = 'bio_type, finger_id, template_index'
 
     company_id = fields.Many2one(related='device_user_id.company_id', store=True, index=True, string='Société')
     device_user_id = fields.Many2one('zkteco.device.user', string='Utilisateur de la pointeuse', required=True,
@@ -31,9 +31,12 @@ class ZktecoDeviceBiodata(models.Model):
                                      related='device_user_id.employee_id', store=True)
 
     bio_type     = fields.Selection([
-        ('1', 'Empreinte'), ('2', 'Visage NIR'), ('8', 'Paume'), ('9', 'Visage VL'),
+        ('1', 'Empreinte'), ('2', 'Visage NIR'), ('6', 'Paume (ancien)'), ('8', 'Paume'), ('9', 'Visage VL'),
+        ('10', 'Paume VL'),
     ], string='Type')
     finger_id    = fields.Integer(string='Index doigt', default=0)
+    # Un visage infrarouge ou une paume compte plusieurs gabarits, numérotés.
+    template_index = fields.Integer(string='Rang', default=0)
     finger_label = fields.Char(compute='_compute_finger_label', store=True, string='Doigt')
     valid        = fields.Boolean()
     format_code  = fields.Integer(string='Format')
@@ -42,36 +45,46 @@ class ZktecoDeviceBiodata(models.Model):
     template     = fields.Binary(string='Données ZKTeco', attachment=True)
 
     _unique_user_type_finger = models.Constraint(
-        'UNIQUE(device_user_id, bio_type, finger_id)',
-        'Une seule empreinte par utilisateur, type et doigt.')
+        'UNIQUE(device_user_id, bio_type, finger_id, template_index)',
+        'Un seul gabarit par utilisateur, type, doigt et rang.')
 
     @api.depends('bio_type', 'finger_id')
     def _compute_finger_label(self):
         for r in self:
             if r.bio_type == '1':
                 r.finger_label = _FINGER_NAMES.get(r.finger_id, f'Doigt {r.finger_id}')
-            elif r.bio_type == '8':
+            elif r.bio_type in PALM_TYPES:
                 r.finger_label = {0: 'Paume gauche', 1: 'Paume droite'}.get(
                     r.finger_id, 'Paume')
             else:
                 r.finger_label = 'Visage'
 
+    def _zkteco_key(self):
+        self.ensure_one()
+        return self.bio_type, self.finger_id, self.template_index
+
+    def _zkteco_order(self, pin):
+        """Début de l'ordre de copie : il désigne ce gabarit dans le journal."""
+        return f'SYNC_BIODATA PIN={pin} TYPE={self.bio_type} NO={self.finger_id} INDEX={self.template_index}'
+
     def _zkteco_copy_command(self, pin, device):
         """La commande qui copie ce gabarit sur `device`, ou None si son lecteur ne le
-        comprendrait pas (autre version d'algorithme, ou version inconnue)."""
+        comprendrait pas (autre version d'algorithme, ou version inconnue). Sur la pointeuse
+        qui l'a donné, sous un autre numéro, il convient toujours."""
         self.ensure_one()
         bio_type = int(self.bio_type)
         # Certains devices uploadent le template sans MajorVer (=0). On retombe alors sur
         # l'algo déclaré par le device SOURCE pour ce type biométrique (ex. empreinte
         # FaceDepot = 10.0 même si le BIODATA remontait MajorVer=0).
-        algo = self.major_ver or self.device_user_id.device_id._get_bio_algo_version(bio_type)
-        if algo <= 0 or algo != device._get_bio_algo_version(bio_type):
+        source = self.device_user_id.device_id
+        algo = self.major_ver or source._get_bio_algo_version(bio_type)
+        if device != source and (algo <= 0 or algo != device._get_bio_algo_version(bio_type)):
             return None
         template = self.template
         template = template.decode() if isinstance(template, bytes) else (template or '')
         if not template:
             return None
-        return (f'SYNC_BIODATA PIN={pin} TYPE={bio_type} NO={self.finger_id} INDEX=0 VALID=1 '
+        return (f'{self._zkteco_order(pin)} VALID=1 '
                 f'MAJOR={algo} MINOR={self.minor_ver} FMT={self.format_code} TMP={template}')
 
     def action_delete_from_device(self):
@@ -79,6 +92,9 @@ class ZktecoDeviceBiodata(models.Model):
         for r in self:
             device = r.device_user_id.device_id
             pin    = r.device_user_id.pin
+            # La pointeuse efface tous les gabarits d'un visage ou d'une paume à la fois.
+            self |= r.device_user_id.biodata_ids.filtered(
+                lambda b, r=r: (b.bio_type, b.finger_id) == (r.bio_type, r.finger_id))
             if r.bio_type == '1':
                 device._send_command(f'DELETE_FP PIN={pin} FID={r.finger_id}')
             else:
@@ -93,7 +109,7 @@ class ZktecoDeviceBiodata(models.Model):
     @api.model
     def _upsert(self, serial_number: str, pin: str, bio_type: int,
                 finger_id: int, template_b64, valid: bool, fmt: int,
-                major_ver: int = 0, minor_ver: int = 0):
+                major_ver: int = 0, minor_ver: int = 0, template_index: int = 0):
         DeviceUser = self.env['zkteco.device.user'].sudo()
         device_user = DeviceUser.search([
             ('device_id.serial_number', '=', serial_number),
@@ -128,29 +144,28 @@ class ZktecoDeviceBiodata(models.Model):
             'template':    base64.b64encode(raw).decode() if raw else False,
         }
 
-        domain = [
-            ('device_user_id', '=', device_user.id),
-            ('bio_type',       '=', str(bio_type)),
-            ('finger_id',      '=', finger_id),
-        ]
-        existing = self.sudo().search(domain, limit=1)
-
-        if existing:
-            existing.write(vals)
-            return
-
-        # Le même gabarit peut arriver deux fois au même instant (envoi spontané et
-        # réponse à QUERY_BIODATA).
-        create_or_retry(self.sudo(), {
+        key = {
             'device_user_id': device_user.id,
             'bio_type':       str(bio_type),
             'finger_id':      finger_id,
-            **vals,
-        })
-        _logger.info(
-            f"[zkteco] biodata stocké: PIN={pin} type={bio_type} "
-            f"finger={finger_id} sur {serial_number}"
-        )
+            'template_index': template_index,
+        }
+        biodata = self.sudo().search([(name, '=', value) for name, value in key.items()], limit=1)
+        # Le même gabarit renvoyé une fois de plus n'est pas à recopier.
+        known = biodata.valid and biodata.template and biodata.template.decode() == vals['template']
+        if biodata:
+            biodata.write(vals)
+        else:
+            # Le même gabarit peut arriver deux fois au même instant (envoi spontané et
+            # réponse à QUERY_BIODATA).
+            biodata = create_or_retry(self.sudo(), {**key, **vals})
+            _logger.info(
+                f"[zkteco] biodata stocké: PIN={pin} type={bio_type} "
+                f"finger={finger_id} sur {serial_number}"
+            )
+        if not known:
+            device_user._zkteco_template_received(biodata)
+        device_user._zkteco_follow_number()
 
 
 class ZktecoDeviceBiophoto(models.Model):
@@ -207,3 +222,4 @@ class ZktecoDeviceBiophoto(models.Model):
                 'photo':          photo_b64,
             })
             _logger.info(f"[zkteco] biophoto stockée: PIN={pin} {filename} sur {serial_number}")
+        device_user._zkteco_follow_number()

@@ -225,8 +225,9 @@ class ZktecoTaHandler(models.AbstractModel):
             template = str(flds.get('tmp', '')).strip()
             valid    = str(flds.get('valid', '1')) == '1'
             if pin and template:
+                # Un visage compte plusieurs gabarits : ici, FID est leur rang.
                 self.env['zkteco.device.biodata']._upsert(
-                    sn, pin, 2, 0, template, valid, 0)
+                    sn, pin, 2, 0, template, valid, 0, template_index=int(flds.get('fid') or 0))
                 self._push_enroll_result(sn, pin, 2, 0, valid)
 
     # ── cmdresult — retour de commande device ─────────────────────
@@ -285,6 +286,7 @@ class ZktecoTaHandler(models.AbstractModel):
                     _logger.warning(
                         f"[zkteco_ta] commande rejetée par {sn}: return={return_code} cmd={cmd[:80]}"
                     )
+                self._follow_number_change(log)
                 return
 
         # Les réponses INFO orphelines (ack de heartbeat, return=0, aucune
@@ -310,6 +312,14 @@ class ZktecoTaHandler(models.AbstractModel):
             _logger.warning(
                 f"[zkteco_ta] commande rejetée par {sn}: return={return_code} cmd={cmd[:80]}"
             )
+
+    @api.model
+    def _follow_number_change(self, log):
+        """La réponse à un ordre peut confirmer un changement de numéro (relecture faite, badge créé)."""
+        pin = _PIN_RE.search(log.cmd or '')
+        if pin and log.cmd.startswith(('QUERY_BIODATA', 'ENROLL_USER')):
+            self.env['zkteco.device.user'].sudo().search([
+                ('device_id', '=', log.device_id.id), ('pin', '=', pin[1])])._zkteco_follow_number()
 
     @api.model
     def _expire_stale_cmd_logs(self, sn):
@@ -430,15 +440,16 @@ class ZktecoTaHandler(models.AbstractModel):
         valid     = bool(payload.get('Valid', False))
         fmt       = int(payload.get('Format', 0))
 
-        # 1=empreinte, 2=visage NIR, 8=paume, 9=visage VL
-        if not pin or bio_type not in (1, 2, 8, 9):
+        # 1=empreinte, 2=visage NIR, 6/8/10=paume, 9=visage VL
+        if not pin or bio_type not in (1, 2, 6, 8, 9, 10):
             return
 
         major_ver = int(payload.get('MajorVer', 0))
         minor_ver = int(payload.get('MinorVer', 0))
 
         self.env['zkteco.device.biodata']._upsert(
-            sn, pin, bio_type, finger_id, template, valid, fmt, major_ver, minor_ver)
+            sn, pin, bio_type, finger_id, template, valid, fmt, major_ver, minor_ver,
+            template_index=int(payload.get('Index') or 0))
         self._push_enroll_result(sn, pin, bio_type, finger_id, valid)
 
     # ── enrôlement : retour live vers le dialog OWL (bus) ─────────
@@ -462,7 +473,7 @@ class ZktecoTaHandler(models.AbstractModel):
         finger_id = int(finger_id or 0)
         if bio_type == 1:
             label = self._ENROLL_FINGER_NAMES.get(finger_id, f'Doigt {finger_id}')
-        elif bio_type == 8:
+        elif bio_type in (6, 8, 10):
             label = {0: 'Paume gauche', 1: 'Paume droite'}.get(finger_id, 'Paume')
         else:
             label = 'Visage'
