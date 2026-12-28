@@ -68,6 +68,18 @@ class TestHeureAlger(OvertimeCase):
         self.env['res.company'].search([])._dz_set_algiers_hours()
         self.assertEqual((self.jour.tz, self.employee.tz), ('UTC', 'UTC'))
 
+    def test_etats_unis_par_defaut(self):
+        """Sans pays, la comptabilité d'Odoo écrit « États-Unis » sur la société : personne ne l'a choisi."""
+        if 'chart_template' not in self.env['res.company']._fields:
+            self.skipTest("comptabilité pas installée")
+        self._utc()
+        self.company.country_id = self.env.ref('base.us')
+        self.company._dz_set_algiers_hours()
+        self.assertEqual(self.jour.tz, 'UTC', 'choisi : une vraie société étrangère')
+        self.company.chart_template = 'generic_coa'
+        self.company._dz_set_algiers_hours()
+        self.assertEqual(self.jour.tz, ALGER)
+
     # ── Les jours déjà calculés ──────────────────────────────────────
 
     def test_les_jours_deja_calcules_ne_bougent_pas(self):

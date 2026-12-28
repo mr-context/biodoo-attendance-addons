@@ -26,9 +26,12 @@ class ResCompany(models.Model):
     ], string='Mode de déduction', default='minutes')
 
     def _dz_is_algerian(self):
-        """Pays Algérie, ou pas encore rempli (l'installation Windows ne le demande pas)."""
+        """Pays Algérie, ou jamais rempli (l'installation Windows ne le demande pas). La comptabilité
+        d'Odoo écrit alors « États-Unis » avec son plan comptable général : personne ne l'a choisi."""
         self.ensure_one()
-        return self.sudo().country_id.code in (False, 'DZ')
+        code = self.sudo().country_id.code
+        by_default = 'chart_template' in self._fields and self.sudo().chart_template == 'generic_coa'
+        return code in (False, 'DZ') or (code == 'US' and by_default)
 
     def _dz_default_tz(self):
         """Fuseau d'un nouvel horaire ou d'un nouvel employé : celui de l'utilisateur, sinon Alger."""
