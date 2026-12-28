@@ -52,14 +52,21 @@ class ResCompany(models.Model):
         others = self.sudo().with_context(active_test=False).search([]).filtered(
             lambda company: not company._dz_is_algerian())
         owners = companies.ids if others else companies.ids + [False]   # sans société : horaire commun
+        fixed = 0
         for model in ('resource.calendar', 'resource.resource'):
             records = self.env[model].sudo().with_context(active_test=False).search([
                 ('tz', '=', 'UTC'), ('company_id', 'in', owners)])
             if records:
                 records.write({'tz': DEFAULT_TZ})
+                fixed += len(records)
                 _logger.info("hr_dz_work_entry : %d fiche(s) %s passée(s) de l'heure universelle à l'heure d'Alger",
                              len(records), model)
         companies.partner_id.filtered(lambda partner: partner.tz in (False, 'UTC')).write({'tz': DEFAULT_TZ})
+        if fixed and self.env['hr.attendance'].sudo().search_count(
+                [('employee_id.company_id', 'in', companies.ids)], limit=1):
+            _logger.warning(
+                "hr_dz_work_entry : les jours déjà calculés avec une heure de décalage ne sont pas refaits. "
+                "outils/recalculer_mois.py dit lesquels changeraient, puis les refait si on le demande.")
 
     def _dz_legacy_policy_values(self):
         """Valeurs de la politique par défaut, reprises des anciens réglages

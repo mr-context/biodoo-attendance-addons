@@ -90,7 +90,9 @@ class TestHeureAlger(OvertimeCase):
         punch = self._punch(self.employee, LUNDI, 8, 12)
         punch.check_out = at(LUNDI, 12, 30)
         self.assertEqual(self._entries(self.employee, LUNDI), {'WORK100': 4.5})
-        self.company._dz_set_algiers_hours()
+        with self.assertLogs('odoo.addons.hr_dz_work_entry.models.res_company', 'WARNING') as logs:
+            self.company._dz_set_algiers_hours()
+        self.assertIn('recalculer_mois.py', logs.output[-1], 'le journal dit que ces jours restent à refaire')
         with patch.object(fields.Date, 'context_today', lambda *args, **kwargs: date(2026, 10, 7)):
             self.engine._cron_sync_recent()
         self.assertEqual(self._entries(self.employee, LUNDI), {'WORK100': 4.5}, 'pas sans accord')
