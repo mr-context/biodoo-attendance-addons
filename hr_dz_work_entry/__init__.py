@@ -10,5 +10,10 @@ def _dz_setup(env):
     env['hr.version']._dz_adopt_dz_overtime_ruleset()
 
 
+def _dz_companies(env):
+    return env['res.company'].with_context(active_test=False).search([])
+
+
 def post_init_hook(env):
     _dz_setup(env)
+    _dz_companies(env)._dz_set_algiers_hours()

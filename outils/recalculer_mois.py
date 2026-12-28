@@ -1,10 +1,11 @@
-"""Retrouve les mois faussés par D40, D41, D43 à D48 et D50, et les recalcule si on le demande.
+"""Retrouve les mois faussés par D40, D41, D43 à D48, D50 et D51, et les recalcule si on le demande.
 
 Avant ces corrections, une nuit (surtout coupée par une pause), un horaire flexible ou la
 veille d'un jour férié pouvaient donner de fausses heures sup., un férié sans type une
 absence, un férié saisi en retard n'était pas compté, et une nuit pointée un jour de repos,
 ou un poste du soir quitté après minuit, restait sans sortie : les pointages bruts de ces
-équipes sont réappariés. La mise à jour ne change rien aux mois déjà calculés : cet outil dit
+équipes sont réappariés. Un horaire resté en heure universelle décalait d'une heure les
+retards, les départs anticipés et la pause. La mise à jour ne change rien aux mois déjà calculés : cet outil dit
 lesquels, puis les refait.
 
 SIMULATION par défaut : chaque mois est recalculé puis annulé, rien n'est enregistré.
@@ -55,6 +56,15 @@ def _travail(env, employee, start, end):
         ('work_entry_type_id.code', '=', 'WORK100')]).mapped('duration')), 2)
 
 
+def _retards(env, employee, start, end):
+    """(minutes de retard, minutes de départ anticipé) du mois."""
+    if 'late_minutes' not in env['hr.attendance']._fields:
+        return 0, 0
+    attendances = env['hr.attendance'].sudo().search([
+        ('employee_id', '=', employee.id), ('date', '>=', start), ('date', '<=', end)])
+    return sum(attendances.mapped('late_minutes')), sum(attendances.mapped('early_leave_minutes'))
+
+
 def _reapparier(env, employee, start, end):
     """Pointages bruts d'un employé dont le poste touche minuit : relus avec les règles
     d'aujourd'hui. Les présences corrigées par les RH restent. Rien n'est touché si des
@@ -102,6 +112,7 @@ def examiner(env, premier, appliquer):
             state = _bulletin(scoped, employee, start, end)
             before, after = _heures_sup(scoped, employee, start, end), 0
             worked = _travail(scoped, employee, start, end)
+            late = _retards(scoped, employee, start, end)
             on_holiday = _absences_un_ferie(scoped, employee, start, end)
             changed = False
             try:
@@ -110,14 +121,15 @@ def examiner(env, premier, appliquer):
                     scoped['hr.dz.work.entry.engine'].schedule_changed(employee, start, end)
                     after = _heures_sup(scoped, employee, start, end)
                     worked = (worked, _travail(scoped, employee, start, end))
-                    changed = after != before or on_holiday > 0 or worked[0] != worked[1]
+                    late = (late, _retards(scoped, employee, start, end))
+                    changed = after != before or on_holiday > 0 or worked[0] != worked[1] or late[0] != late[1]
                     env.flush_all()
                     if not appliquer or state == 'validé' or not changed:
                         raise _Annuler
             except _Annuler:
                 env.invalidate_all()
             if changed:
-                result.append((employee, start, before, after, on_holiday, worked, state))
+                result.append((employee, start, before, after, on_holiday, worked, late, state))
             start += relativedelta(months=1)
     return result
 
@@ -134,9 +146,11 @@ def main(env):
             ("Bulletins déjà validés, inchangés : à régulariser le mois suivant", ('validé',))):
         rows = [row for row in result if row[-1] in wanted]
         print("%s : %d" % (title, len(rows)))
-        for employee, month, before, after, on_holiday, worked, state in rows:
-            print("  %s | %s | heures sup. : %g h → %g h | travail : %g h → %g h | absences un jour férié : %g h → 0 h | bulletin : %s" % (
-                employee.name, month.strftime('%m/%Y'), before, after, *worked, on_holiday, state))
+        for employee, month, before, after, on_holiday, worked, late, state in rows:
+            print("  %s | %s | heures sup. : %g h → %g h | travail : %g h → %g h | retards : %d → %d min | "
+                  "départs anticipés : %d → %d min | absences un jour férié : %g h → 0 h | bulletin : %s" % (
+                      employee.name, month.strftime('%m/%Y'), before, after, *worked,
+                      late[0][0], late[1][0], late[0][1], late[1][1], on_holiday, state))
     if appliquer:
         env.cr.commit()
         print("\nLes bulletins en brouillon suivent par « Paie → Recalculs de paie » (recalcul "

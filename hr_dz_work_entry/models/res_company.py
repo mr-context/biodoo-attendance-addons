@@ -1,4 +1,10 @@
+import logging
+
 from odoo import api, models, fields, _
+
+from .hr_work_entry_engine import DEFAULT_TZ
+
+_logger = logging.getLogger(__name__)
 
 
 class ResCompany(models.Model):
@@ -18,6 +24,39 @@ class ResCompany(models.Model):
         ('half_day', 'Demi-journée'),
         ('full_day', 'Journée entière'),
     ], string='Mode de déduction', default='minutes')
+
+    def _dz_is_algerian(self):
+        """Pays Algérie, ou pas encore rempli (l'installation Windows ne le demande pas)."""
+        self.ensure_one()
+        return self.sudo().country_id.code in (False, 'DZ')
+
+    def _dz_default_tz(self):
+        """Fuseau d'un nouvel horaire ou d'un nouvel employé : celui de l'utilisateur, sinon Alger."""
+        return (self.env.context.get('tz') or self.env.user.tz or (self._dz_is_algerian() and DEFAULT_TZ)
+                or self.env.ref('base.user_admin').sudo().tz or 'UTC')
+
+    def _prepare_resource_calendar_values(self):
+        values = super()._prepare_resource_calendar_values()
+        return dict(values, tz=DEFAULT_TZ if self._dz_is_algerian() else self._dz_default_tz())
+
+    def _dz_set_algiers_hours(self):
+        """Horaires et employés restés en heure universelle (« 8 h » y vaut 9 h à Alger) dans les
+        sociétés algériennes. Un autre fuseau a été choisi par quelqu'un : il reste.
+
+        Les jours déjà calculés gardent leurs heures et leurs retards : `outils/recalculer_mois.py`
+        dit lesquels changeraient, puis les refait."""
+        companies = self.sudo().filtered(lambda company: company._dz_is_algerian())
+        others = self.sudo().with_context(active_test=False).search([]).filtered(
+            lambda company: not company._dz_is_algerian())
+        owners = companies.ids if others else companies.ids + [False]   # sans société : horaire commun
+        for model in ('resource.calendar', 'resource.resource'):
+            records = self.env[model].sudo().with_context(active_test=False).search([
+                ('tz', '=', 'UTC'), ('company_id', 'in', owners)])
+            if records:
+                records.write({'tz': DEFAULT_TZ})
+                _logger.info("hr_dz_work_entry : %d fiche(s) %s passée(s) de l'heure universelle à l'heure d'Alger",
+                             len(records), model)
+        companies.partner_id.filtered(lambda partner: partner.tz in (False, 'UTC')).write({'tz': DEFAULT_TZ})
 
     def _dz_legacy_policy_values(self):
         """Valeurs de la politique par défaut, reprises des anciens réglages
@@ -53,4 +92,5 @@ class ResCompany(models.Model):
     def create(self, vals_list):
         companies = super().create(vals_list)
         companies._dz_ensure_attendance_policy()
+        companies._dz_set_algiers_hours()
         return companies

@@ -13,3 +13,4 @@ from . import res_config_settings
 from . import hr_attendance_overtime_rule
 from . import hr_dz_day_refresh
 from . import resource_calendar_leaves
+from . import resource_tz
