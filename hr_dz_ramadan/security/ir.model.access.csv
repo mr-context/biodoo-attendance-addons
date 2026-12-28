@@ -3,3 +3,9 @@ access_ramadan_period_att_manager,ramadan.period.att.manager,model_hr_dz_ramadan
 access_ramadan_period_hr_manager,ramadan.period.hr.manager,model_hr_dz_ramadan_period,hr.group_hr_manager,1,1,1,1
 access_ramadan_period_att_officer,ramadan.period.att.officer,model_hr_dz_ramadan_period,hr_attendance.group_hr_attendance_officer,1,0,0,0
 access_ramadan_period_hr_user,ramadan.period.hr.user,model_hr_dz_ramadan_period,hr.group_hr_user,1,0,0,0
+access_ramadan_group_att_manager,ramadan.group.att.manager,model_hr_dz_ramadan_group,hr_attendance.group_hr_attendance_manager,1,1,1,1
+access_ramadan_group_hr_manager,ramadan.group.hr.manager,model_hr_dz_ramadan_group,hr.group_hr_manager,1,1,1,1
+access_ramadan_group_att_officer,ramadan.group.att.officer,model_hr_dz_ramadan_group,hr_attendance.group_hr_attendance_officer,1,0,0,0
+access_ramadan_group_hr_user,ramadan.group.hr.user,model_hr_dz_ramadan_group,hr.group_hr_user,1,0,0,0
+access_ramadan_announcement_att_manager,ramadan.announcement.att.manager,model_hr_dz_ramadan_announcement,hr_attendance.group_hr_attendance_manager,1,0,0,0
+access_ramadan_announcement_hr_manager,ramadan.announcement.hr.manager,model_hr_dz_ramadan_announcement,hr.group_hr_manager,1,0,0,0

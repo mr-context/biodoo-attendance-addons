@@ -1,5 +1,7 @@
 """Jours à refaire quand une période de Ramadan change : qui, et quels jours. Le
 traitement est commun à tous les horaires changés après coup (hr.dz.day.refresh)."""
+from datetime import timedelta
+
 from odoo import api, fields, models
 
 
@@ -9,18 +11,19 @@ class HrDzDayRefresh(models.Model):
     period_id = fields.Many2one('hr.dz.ramadan.period', string='Période', index=True, ondelete='set null')
 
     @api.model
-    def _enqueue(self, period, changed):
-        """`changed` : {(société, planning): {jour: [horaires avant / après]}}."""
-        Employee = self.env['hr.employee'].sudo().with_context(active_test=False)
+    def _enqueue(self, period, before, after):
+        """Employés dont l'horaire change, entrants ET sortants. `before` et `after` : ce que
+        la période imposait et ce qu'elle impose (Footprint), ou None."""
+        effects = [effect for effect in (before, after) if effect]
         today = fields.Date.context_today(self)
         lines = self.browse()
-        calendars = {calendar_id for _company, calendar_id in changed}
-        for company_id in {company_id for company_id, _calendar in changed}:
-            for employee in Employee.search([
-                    ('company_id', '=', company_id), ('version_ids.resource_calendar_id', 'in', list(calendars))]):
-                days, evening = self._days_of(employee, company_id, changed, today)
-                if days:
-                    lines |= self._add(period, employee, min(days), max(days), evening)
+        for employee in self.env['hr.employee'].sudo().with_context(active_test=False).search([
+                ('company_id', 'in', [effect.company_id for effect in effects]),
+                '|', ('version_ids.resource_calendar_id', 'in', [c for e in effects for c in e.calendars]),
+                ('id', 'in', [e for effect in effects for e in effect.employees])]):
+            days, evening = self._days_of(employee, before, after, today)
+            if days:
+                lines |= self._add(period, employee, min(days), max(days), evening)
         self._start(lines)
         return lines
 
@@ -32,31 +35,30 @@ class HrDzDayRefresh(models.Model):
         for employee in employees:
             for period in self.env['hr.dz.ramadan.period'].search([
                     ('company_id', '=', employee.company_id.id), ('state', '=', 'valid'), ('mode', '=', 'by_sex')]):
-                changed = {key: {day: [slots] for day, slots in days.items() if slots[0] != slots[1]}
-                           for key, days in period._footprint().items()}
-                days, evening = self._days_of(employee, employee.company_id.id, changed, today)
+                effect = period._footprint()
+                days, evening = self._days_of(employee, effect, effect, today, sex_changed=True)
                 if days:
                     lines |= self._add(period, employee, min(days), max(days), evening)
         self._start(lines)
 
     @api.model
-    def _days_of(self, employee, company_id, changed, today):
+    def _days_of(self, employee, before, after, today, sex_changed=False):
         """Jours de cet employé dont l'horaire change : passés, et à venir s'il est
         dispensé de pointage (ses prestations sont créées d'avance)."""
         versions = employee.version_ids.sorted('date_version', reverse=True)
         woman = employee.sex == 'female'
+        concerned = {effect.date_from + timedelta(days=n) for effect in (before, after) if effect
+                     for n in range((effect.date_to - effect.date_from).days + 1)}
         days, evening = [], False
-        for version in versions:
-            for day, slots in changed.get((company_id, version.resource_calendar_id.id), {}).items():
-                current = next((v for v in versions if v.date_version <= day), versions[-1])
-                if current != version:
-                    continue
-                last = self._last_day(version, today)
-                mine = {slot[1 if woman else 0] for slot in slots}
-                if day > last or (len(slots) == 2 and len(mine) == 1):
-                    continue
+        for day in concerned:
+            version = next((v for v in versions if v.date_version <= day), versions[-1])
+            if day > self._last_day(version, today):
+                continue
+            old = before and before.hours(employee, version, day, woman != sex_changed)
+            new = after and after.hours(employee, version, day, woman)
+            if old != new:
                 days.append(day)
-                evening = evening or any(stop <= start or stop == 24 for start, stop in mine)
+                evening = evening or any(slot and (slot[1] <= slot[0] or slot[1] == 24) for slot in (old, new))
         return days, evening
 
     @api.model

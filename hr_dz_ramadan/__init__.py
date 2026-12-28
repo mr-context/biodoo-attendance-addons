@@ -61,7 +61,9 @@ def _reprendre_ancien_module(env):
             'calendar_ids': [fields.Command.set(calendar_ids)], 'mode': 'by_sex' if by_sex else 'same',
             'hour_from': start, 'hour_to': stop, 'hour_from_female': start_f, 'hour_to_female': stop_f,
             'state': 'to_check'})
-        period._ask_for_check()
+        period._ask_for_check(env._(
+            "Cette période reprend les horaires de l'ancien réglage « Mode Ramadan », avec des dates "
+            "estimées. Elle n'a aucun effet tant qu'elle n'est pas appliquée."))
         _logger.info("Ramadan — horaires de l'ancien module repris dans « %s » (%s), à vérifier",
                      period.name, company.name)
 

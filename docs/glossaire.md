@@ -12,6 +12,8 @@ termes interdits dans les vues, les menus et les textes affichés par le code.
 | Relier cet utilisateur à un employé | **rattacher** | mapper |
 | Un passage enregistré par la pointeuse | **pointage brut** | attlog, log |
 | L'horaire réduit du Ramadan, avec ses dates | **période de Ramadan** (« Horaires de Ramadan ») | mode Ramadan |
+| Des employés qui suivent un autre horaire pendant le Ramadan | **groupe à horaire séparé** | équipe, exception |
+| Les dates officielles du Ramadan et de l'Aïd, reçues par biodoo | **annonce officielle** | notification |
 | Une décision des RH dont l'écart a changé depuis | **à revoir** | à recalculer |
 | Un pointage brut qui n'a pas pu être apparié | **pointage brut rejeté** | anomalie de pointage |
 | La présence reconstituée (entrée → sortie) | **présence** | attendance |

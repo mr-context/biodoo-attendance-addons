@@ -162,8 +162,9 @@ abattement, lissage).
 
 Présences → Configuration → **Horaires de Ramadan** → Nouveau.
 
-1. Indiquez le **premier** et le **dernier jour**, puis l'horaire : le même pour
-   tous, ou un pour les hommes et un pour les femmes.
+1. Indiquez le **premier jour**. Le dernier se remplit seul : 30 jours, puis la veille de
+   l'Aïd dès qu'il est annoncé. Puis l'horaire : le même pour tous, ou un pour les hommes
+   et un pour les femmes.
 2. Vérifiez les **plannings concernés**. Les plannings de jour sont cochés d'office ;
    ceux qui restent à leur horaire normal (équipes, nuit) sont cités en haut. Ils
    peuvent avoir leur propre période, avec un autre horaire.
@@ -180,12 +181,32 @@ demi-journée garde sa durée : 8 h – 12 h devient 9 h – 13 h, 13 h – 17 h
 coûte une journée, une journée de récupération vaut une journée normale — la même
 chose pour une femme et pour un homme.
 
-**29 ou 30 jours ?** Corrigez le dernier jour quand il est connu. Le lendemain,
-l'horaire normal revient seul : il n'y a rien à désactiver. L'année suivante,
-ouvrez la période et dupliquez-la : les dates proposées sont estimées, vérifiez-les
-puis cliquez sur « Appliquer cette période ».
+**Un autre horaire pour quelques employés** (gardiens, accueil, équipe du soir) : onglet
+**Groupes à horaire séparé**. Donnez un nom au groupe, choisissez les employés, puis leurs
+heures. L'horaire du groupe l'emporte, quels que soient leur planning et leur sexe. Un
+employé n'est que dans un groupe à la fois.
 
-**Une période saisie ou corrigée en retard** refait les jours déjà passés :
+**L'annonce officielle.** Le premier jour du Ramadan, puis l'Aïd, arrivent dans biodoo
+dans le quart d'heure qui suit leur annonce, si le serveur de pointage a Internet :
+
+- une date dont la case **suit l'annonce** est cochée prend la date officielle ;
+- **une date que vous avez saisie n'est jamais remplacée.** Si elle est différente, un
+  bandeau et une activité vous le disent. « Prendre les dates annoncées » la corrige ;
+- les **jours fériés de l'Aïd** sont créés, 2 ou 3 selon l'annonce. Votre société en donne
+  un autre nombre ? « Voir ou modifier », puis changez la date de fin : ce férié est alors
+  le vôtre et ne bouge plus. Un férié que vous aviez déjà saisi est gardé ;
+- si vous n'aviez rien préparé, une période **À vérifier** est créée avec les horaires et
+  les groupes de l'an dernier. Elle n'a aucun effet tant que vous ne cliquez pas sur
+  « Appliquer cette période ». Supprimée, elle n'est pas recréée.
+
+Sans annonce reçue, corrigez vous-même le dernier jour quand il est connu. Le lendemain,
+l'horaire normal revient seul : il n'y a rien à désactiver.
+
+**L'année suivante**, attendez l'annonce, ou dupliquez la période : les dates proposées
+sont estimées et suivront l'annonce. Vérifiez les horaires, puis « Appliquer cette
+période ».
+
+**Une période saisie ou corrigée en retard** (dates, horaire ou groupe) refait les jours déjà passés :
 
 - les retenues automatiques sont recalculées ;
 - vos décisions restent. Si l'une d'elles n'a plus d'objet (un départ anticipé qui n'en

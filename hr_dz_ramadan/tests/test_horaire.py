@@ -156,7 +156,7 @@ class TestHoraire(RamadanCase):
         with self.assertRaises(ValidationError):
             self._period(calendar_ids=[(5, 0, 0)])
         with self.assertRaises(IntegrityError), mute_logger('odoo.sql_db'):
-            self._period(date_to=False)
+            self._period(start=False)
             self.env.flush_all()
 
     # ── Un pointage pendant la période ───────────────────────────────────────

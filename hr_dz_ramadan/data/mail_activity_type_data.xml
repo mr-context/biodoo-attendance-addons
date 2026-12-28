@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!-- À part des autres activités : l'alerte est close d'elle-même quand l'écart disparaît. -->
+    <record id="activity_type_announcement" model="mail.activity.type">
+        <field name="name">Annonce du Ramadan</field>
+        <field name="icon">fa-moon-o</field>
+        <field name="delay_count">0</field>
+    </record>
+</odoo>
