@@ -198,12 +198,12 @@ class HrEmployee(models.Model):
     # =========================================================================
     # Odoo natif a: identification_id, passport_id, passport_expiration_date
     pi_delivre_par = fields.Char(
-        string='Délivrée par',
+        string="Carte d'identité délivrée par",
         help='Daira ou Wilaya ayant délivré la pièce d\'identité',
         groups='hr.group_hr_user,base.group_system',
     )
     pi_date_expiration = fields.Date(
-        string='Date expiration PI',
+        string="Carte d'identité valable jusqu'au",
         help='Date d\'expiration de la pièce d\'identité',
         groups='hr.group_hr_user,base.group_system',
     )

@@ -76,11 +76,15 @@
                 </group>
             </xpath>
 
-            <!-- Etendre Citizenship avec PI -->
-            <xpath expr="//group[@name='citizenship']" position="inside">
-                <field name="pi_delivre_par" string="Délivrée par (daïra)"/>
-                <field name="pi_date_expiration" string="Date d'expiration"/>
+            <!-- La carte d'identité : son numéro, qui l'a délivrée, jusqu'à quand -->
+            <xpath expr="//field[@name='identification_id']" position="attributes">
+                <attribute name="string">N° de carte d'identité</attribute>
             </xpath>
+            <xpath expr="//field[@name='identification_id']" position="after">
+                <field name="pi_delivre_par" placeholder="Daïra ou wilaya"/>
+                <field name="pi_date_expiration"/>
+            </xpath>
+
 
             <!-- Etat civil algerien apres Citizenship -->
             <xpath expr="//group[@name='citizenship']" position="after">
