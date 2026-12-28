@@ -45,6 +45,7 @@ Variables disponibles :
   worked_minutes, worked_hours   → float (0 si pas de check_out)
   employee                       → hr.employee
   checkout_only                  → bool (entrée manquante)
+  unplanned_night                → bool (passe minuit sans que le planning le prévoie)
   late_tolerance, early_tolerance → int (minutes, politique de présence de l'employé)
 
 À assigner dans le code :
@@ -157,13 +158,7 @@ Exemple — Retard > tolérance :
         'short_duration': "result = bool(check_out) and 0 < worked_minutes < 1",
         'long_duration': "result = bool(check_out) and 840 < worked_minutes <= 1440",
         'multi_day': "result = bool(check_out) and worked_minutes > 1440",
-        'overnight': (
-            "is_crossday = bool(employee and employee.resource_calendar_id\n"
-            "                   and getattr(employee.resource_calendar_id, 'is_crossday', False))\n"
-            "result = (bool(check_out) and not is_crossday\n"
-            "          and check_in.date() != check_out.date()\n"
-            "          and worked_minutes <= 840)"
-        ),
+        'overnight': "result = unplanned_night and worked_minutes <= 840",
         'late': (
             "result = False\n"
             "if scheduled_start and check_in > scheduled_start:\n"

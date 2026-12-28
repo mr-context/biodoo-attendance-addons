@@ -136,6 +136,10 @@ class HrAttendance(models.Model):
         if self.check_out:
             worked_minutes = (self.check_out - self.check_in).total_seconds() / 60
 
+        unplanned_night = bool(self.check_out and self.employee_id) and self.env[
+            'hr.dz.work.entry.engine'].sudo()._unplanned_night(
+                self.employee_id, self.date, self.check_in, self.check_out)
+
         # Tolérances de la politique de présence de l'employé (à défaut, celle
         # de sa société). 0 est une tolérance valable : aucun retard toléré.
         policy = self.employee_id._dz_attendance_policy()
@@ -154,6 +158,7 @@ class HrAttendance(models.Model):
                 'worked_hours':    worked_minutes / 60,
                 'employee':        self.employee_id,
                 'checkout_only':   self.checkout_only,
+                'unplanned_night': unplanned_night,
                 'late_tolerance':  late_tolerance,
                 'early_tolerance': early_tolerance,
                 'result':          False,
@@ -226,10 +231,14 @@ class HrAttendance(models.Model):
         segments = self._day_segments() if segments is None else segments
         if segments and segments[-1] != self:
             return True
-        tz = self._anomaly_tz()
+        engine, tz = self.env['hr.dz.work.entry.engine'].sudo(), self._anomaly_tz()
         if self.date >= datetime.now(tz).date():
             return False
-        return not self.scheduled_end or fields.Datetime.now() > self.scheduled_end + timedelta(hours=3)
+        ends = [self.scheduled_end + timedelta(hours=3)] if self.scheduled_end else []
+        night = engine._night_bounds(self.employee_id, self.date)
+        if night:       # y compris la nuit d'un jour de repos, que rien ne prévoit
+            ends.append(engine._to_utc(night[-1], tz))
+        return not ends or fields.Datetime.now() > max(ends)
 
     @api.model
     def _cron_flag_forgotten_checkouts(self):

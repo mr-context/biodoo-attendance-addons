@@ -1,6 +1,6 @@
 """D45 : la reprise de 3 h n'est ni une arrivée en retard, ni un départ avant l'heure de la
 nuit suivante. Retards et départs se jugent sur la nuit entière."""
-from datetime import date
+from datetime import date, timedelta
 
 from freezegun import freeze_time
 
@@ -20,10 +20,9 @@ class TestNuitCoupee(OvertimeCase):
         cls.veilleur = cls._employee('Veilleur', cls.nuit)
 
     def _judged(self, attendance):
-        # « Travail de nuit » (overnight) n'est qu'une mention.
         return (attendance.scheduled_start, attendance.scheduled_end, attendance.late_minutes,
                 attendance.early_leave_minutes,
-                [code for code in attendance.anomaly_ids.mapped('code') if code != 'overnight'])
+                attendance.anomaly_ids.mapped('code'))
 
     def _night(self, employee, start=22, stop=30):
         return self._punch(employee, DIMANCHE, start, 26), self._punch(employee, DIMANCHE, 27, stop)
@@ -58,3 +57,50 @@ class TestNuitCoupee(OvertimeCase):
         with freeze_time('2026-10-05 09:00:00'):
             morning.invalidate_recordset(['checkout_forgotten'])
             self.assertTrue(morning.checkout_forgotten)
+
+    def test_nuit_de_repos_en_cours(self):
+        """Samedi 1 h, venu le vendredi soir : il travaille, sa sortie n'est pas oubliée."""
+        vendredi = date(2026, 10, 9)
+        with freeze_time('2026-10-10 00:00:00'):
+            attendance = self._punch(self.veilleur, vendredi, 22, None)
+            self.assertFalse(attendance.checkout_forgotten)
+        with freeze_time('2026-10-10 09:00:00'):
+            attendance.invalidate_recordset(['checkout_forgotten'])
+            self.assertTrue(attendance.checkout_forgotten)
+
+
+@tagged('post_install', '-at_install', 'dz_minuit')
+class TestTravailDeNuit(OvertimeCase):
+    """D49 : « Travail de nuit » signale une nuit que le planning ne prévoit pas."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.startClassPatcher(freeze_time('2026-10-12 12:00:00'))
+
+    def _flagged(self, employee):
+        return self.env['hr.attendance'].search(
+            [('employee_id', '=', employee.id)], order='check_in').mapped(
+                lambda a: 'overnight' in a.anomaly_ids.mapped('code'))
+
+    def test_nuits_prevues(self):
+        soir = self._calendar('Soir', [(day, 16, 24) for day in '60123'])
+        minuit = self._calendar('Minuit', [(day, 0, 8) for day in '60123'])
+        for calendar, halves in ((self.nuit, ((22, 30),)), (self.nuit, ((22, 26), (27, 30))),
+                                 (soir, ((16, 24.1),)), (minuit, ((-0.2, 8),)), (minuit, ((0.05, 8),))):
+            employee = self._employee(calendar.name, calendar)
+            for start, stop in halves:
+                self._punch(employee, DIMANCHE, start, stop)
+            self.assertEqual(self._flagged(employee), [False] * len(halves), (calendar.name, halves))
+            self.assertFalse(self.env['hr.attendance'].search(
+                [('employee_id', '=', employee.id), ('is_anomaly', '=', True)]))
+
+    def test_nuits_non_prevues(self):
+        vendredi = date(2026, 10, 9)
+        jour, veilleur = self._employee('De jour', self.jour), self._employee('Veilleur', self.nuit)
+        self._punch(jour, DIMANCHE, 14, 25)
+        self._punch(jour, LUNDI, 22, 30)
+        self._punch(veilleur, vendredi, 22, 30)
+        self._punch(veilleur, vendredi + timedelta(days=1), 22, 23.9)
+        self.assertEqual(self._flagged(jour), [True, True])
+        self.assertEqual(self._flagged(veilleur), [True, False], 'sorti avant minuit : pas une nuit')

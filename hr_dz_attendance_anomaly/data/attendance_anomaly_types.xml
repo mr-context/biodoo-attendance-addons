@@ -68,9 +68,8 @@
             <field name="sequence">6</field>
             <field name="color">4</field>
             <field name="severity">info</field>
-            <field name="description">Le pointage traverse minuit (hors calendrier crossday)</field>
-            <field name="condition_code">is_crossday = bool(employee and employee.resource_calendar_id and 'is_crossday' in employee.resource_calendar_id._fields and employee.resource_calendar_id.is_crossday)
-result = bool(check_out) and not is_crossday and check_in.date() != check_out.date() and worked_minutes &lt;= 840</field>
+            <field name="description">Travail de nuit que le planning ne prévoit pas</field>
+            <field name="condition_code">result = unplanned_night and worked_minutes &lt;= 840</field>
         </record>
 
         <record id="anomaly_late" model="hr.attendance.anomaly.type">
