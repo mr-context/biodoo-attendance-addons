@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 
-from odoo import api, models
+from odoo import _, api, fields, models
+from odoo.tools import date_utils, format_date
 
 # Un lundi : les jours d'un planning se lisent sur la semaine, ou les deux semaines, qui suivent.
 MONDAY = date(2024, 1, 1)
@@ -8,6 +9,17 @@ MONDAY = date(2024, 1, 1)
 
 class ResourceCalendar(models.Model):
     _inherit = 'resource.calendar'
+
+    @api.depends('two_weeks_calendar')
+    def _compute_two_weeks_explanation(self):
+        """La phrase d'Odoo disait « semaine even » : elle nomme ici l'onglet à lire."""
+        today = fields.Date.context_today(self)
+        first, last = date_utils.start_of(today, 'week'), date_utils.end_of(today, 'week')
+        second = self.env['resource.calendar.attendance'].get_week_type(today)
+        self.two_weeks_explanation = _(
+            "Du %(first)s au %(last)s : horaires de la %(week)s semaine.",
+            first=format_date(self.env, first), last=format_date(self.env, last),
+            week=_("deuxième") if second else _("première"))
 
     @api.depends('attendance_ids.dayofweek', 'attendance_ids.week_type', 'attendance_ids.day_period')
     def _compute_hours_per_day(self):
