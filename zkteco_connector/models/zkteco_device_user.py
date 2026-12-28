@@ -15,12 +15,14 @@ _logger = logging.getLogger(__name__)
 FACE_TYPES, PALM_TYPES = ('2', '9'), ('6', '8', '10')     # types de gabarits ZKTeco
 
 
+def name_key(name):
+    """Un nom, à l'ordre des mots, aux majuscules et aux accents près. Une pointeuse n'en garde
+    que 24 caractères."""
+    return ' '.join(sorted(re.findall(r'\w+', remove_accents((name or '')[:24]).lower())))
+
+
 def same_name(one, other):
-    """Le même nom, à l'ordre des mots, aux majuscules et aux accents près. Une pointeuse
-    n'en garde que 24 caractères."""
-    def words(name):
-        return sorted(re.findall(r'\w+', remove_accents((name or '')[:24]).lower()))
-    return bool(words(one)) and words(one) == words(other)
+    return bool(name_key(one)) and name_key(one) == name_key(other)
 
 
 def create_or_retry(model, vals):

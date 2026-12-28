@@ -22,3 +22,4 @@ from . import test_annonce_ramadan
 from . import test_changement_numero
 from . import test_meme_numero
 from . import test_numeros_societes
+from . import test_renumeroter

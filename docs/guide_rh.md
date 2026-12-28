@@ -65,6 +65,24 @@ jamais le même. Des chiffres seulement : la pointeuse n'accepte ni lettre ni ti
 
 Le réglage sert aux nouveaux numéros. Ceux déjà donnés ne changent pas tout seuls.
 
+### Un nouveau client : toute la liste d'un coup
+
+Les pointeuses d'un nouveau client sont déjà remplies, chacune avec ses numéros. Importez
+d'abord les employés, puis Pointeuses → **Renuméroter** (ou le bouton de la liste **À
+rattacher à un employé**) :
+
+1. Choisissez **Tout renuméroter** (il faut d'abord dire par quoi commencent les numéros de la
+   société) ou **Seulement les doublons** (chacun garde son numéro, sauf si deux personnes ont
+   le même), puis **Voir la liste**.
+2. Chaque ligne montre le nom sur la pointeuse, l'ancien numéro, l'employé proposé et son
+   nouveau numéro. En vert, le nom est le même. En orange, le nom ressemble : **vérifiez**,
+   et changez l'employé au besoin. Rien n'a encore changé.
+3. Cochez les bonnes lignes, puis **Donner les nouveaux numéros**. Pour ceux qui n'ont pas
+   encore de fiche, **Créer aussi les employés qui manquent**.
+
+Deux personnes du même nom sur deux pointeuses ne sont jamais créées toutes seules : c'est
+peut-être la même, ou un homonyme. Choisissez l'employé vous-même.
+
 ### Quand le numéro change sur la pointeuse
 
 La même personne peut avoir le 55 sur la pointeuse et un autre numéro dans Odoo. Au

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'ZKTeco Connector',
-    'version': '19.0.3.11.0',
+    'version': '19.0.3.12.0',
     'category': 'Human Resources/Attendances',
     'summary': 'Pointeuses ZKTeco (ADMS via NATS) : approbation, enrôlement, pointages',
     'author': 'MESSAOUDI ABDERRAOUF',
@@ -30,6 +30,7 @@
         'views/zkteco_wipe_wizard_views.xml',
         'views/zkteco_enroll_face_wizard_views.xml',
         'views/zkteco_attlog_catchup_wizard_views.xml',
+        'views/zkteco_renumber_wizard_views.xml',
         'views/hr_employee_views.xml',
         'views/hr_attendance_views.xml',
         'views/zkteco_attlog_views.xml',

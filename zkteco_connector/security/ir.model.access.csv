@@ -26,3 +26,5 @@ access_zkteco_device_cmd_log_mgr,zkteco.device.cmd.log manager,model_zkteco_devi
 access_zkteco_device_cmd_log_usr,zkteco.device.cmd.log consultation,model_zkteco_device_cmd_log,group_zkteco_manager,1,0,0,0
 access_zkteco_enroll_face_wizard,zkteco.enroll.face.wizard,model_zkteco_enroll_face_wizard,base.group_system,1,1,1,1
 access_zkteco_attlog_catchup_wizard,zkteco.attlog.catchup.wizard,model_zkteco_attlog_catchup_wizard,group_zkteco_manager,1,1,1,1
+access_zkteco_renumber_wizard,zkteco.renumber.wizard,model_zkteco_renumber_wizard,group_zkteco_manager,1,1,1,1
+access_zkteco_renumber_line,zkteco.renumber.line,model_zkteco_renumber_line,group_zkteco_manager,1,1,1,1

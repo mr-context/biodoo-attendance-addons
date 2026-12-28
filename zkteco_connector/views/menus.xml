@@ -59,4 +59,8 @@
               parent="menu_zkteco_root" action="action_zkteco_attlog_catchup"
               sequence="40" groups="group_zkteco_manager"/>
 
+    <menuitem id="menu_zkteco_renumber" name="Renuméroter"
+              parent="menu_zkteco_root" action="action_zkteco_renumber"
+              sequence="41" groups="group_zkteco_manager"/>
+
 </odoo>

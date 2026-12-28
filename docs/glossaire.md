@@ -10,6 +10,7 @@ termes interdits dans les vues, les menus et les textes affichés par le code.
 | Le même appareil quand il commande une porte (contrôle d'accès) | **terminal** | device, pointeuse |
 | Une personne enregistrée dans une pointeuse | **utilisateur de la pointeuse** (son n° : PIN) | user device, sas |
 | Relier cet utilisateur à un employé | **rattacher** | mapper |
+| Donner un nouveau numéro à des personnes déjà sur les pointeuses | **renuméroter** | recoder, remapper |
 | Un passage enregistré par la pointeuse | **pointage brut** | attlog, log |
 | L'horaire réduit du Ramadan, avec ses dates | **période de Ramadan** (« Horaires de Ramadan ») | mode Ramadan |
 | Des employés qui suivent un autre horaire pendant le Ramadan | **groupe à horaire séparé** | équipe, exception |
