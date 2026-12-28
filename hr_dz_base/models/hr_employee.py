@@ -52,11 +52,17 @@ class HrEmployee(models.Model):
         self.ensure_one()
         arch = etree.fromstring(self.get_view(view_type='form')['arch'])
         labels = self.fields_get(attributes=['string'])
+
+        def label(name):
+            # Le mot de la fiche : dans un groupe, le libellé donné par la vue remplace celui du champ.
+            shown = arch.xpath("//group/field[@name='%s']/@string" % name)
+            return shown[0] if shown else labels[name]['string']
+
         missing_lines = []
         for names, filled in self._dz_profile_status():
             if not filled:
                 pages = arch.xpath("//field[@name='%s']/ancestor::page[1]/@string" % names[0])
-                missing_lines.append((_(' ou ').join(labels[name]['string'] for name in names),
+                missing_lines.append((_(' ou ').join(label(name) for name in names),
                                       pages[0] if pages else _("Général")))
         wizard = self.env['hr.employee.profile.completion.wizard'].create({
             'employee_id': self.id,

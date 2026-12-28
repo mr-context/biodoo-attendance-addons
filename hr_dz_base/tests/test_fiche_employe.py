@@ -122,6 +122,12 @@ class TestFicheEmploye(TransactionCase):
         self.assertEqual(set(lines.mapped('name')), {field['string'] for field in fields.values()})
         self.assertEqual(len(set(lines.mapped('tab'))), 1, "les deux sont dans l'onglet Personnel")
 
+    def test_meme_mot_que_sur_la_fiche(self):
+        """La fiche dit « N° de carte d'identité » : la fenêtre aussi, pas « N° d'identification »."""
+        names = self._missing(self._full(identification_id=False, contract_date_start=False)).mapped('name')
+        start = self.env['hr.employee'].fields_get(['contract_date_start'], ['string'])['contract_date_start']
+        self.assertEqual(set(names), {"N° de carte d'identité", start['string']})
+
     def test_selon_l_employe(self):
         """Non déclaré à la CNAS : pas de NSS. Étranger : passeport et permis de travail, pas la carte."""
         self.assertEqual(self._full(ssnid=False, emp_declare=False).profile_completion, 100)
