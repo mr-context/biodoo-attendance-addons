@@ -95,6 +95,13 @@ class TestTravailDeNuit(OvertimeCase):
             self.assertFalse(self.env['hr.attendance'].search(
                 [('employee_id', '=', employee.id), ('is_anomaly', '=', True)]))
 
+    def test_reste_tard_apres_un_poste_du_soir(self):
+        """D50 : fini à 22 h et sorti à 0 h 30, ce sont des heures en plus, pas une nuit."""
+        tard = self._employee('Du soir', self._calendar('14 h - 22 h', [(day, 14, 22) for day in '60123']))
+        self._punch(tard, DIMANCHE, 14, 24.5)
+        self._punch(tard, LUNDI, 14, 25.5)
+        self.assertEqual(self._flagged(tard), [False, True], "au-delà de 3 h, à vérifier")
+
     def test_nuits_non_prevues(self):
         vendredi = date(2026, 10, 9)
         jour, veilleur = self._employee('De jour', self.jour), self._employee('Veilleur', self.nuit)

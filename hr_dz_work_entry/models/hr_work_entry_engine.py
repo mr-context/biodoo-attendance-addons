@@ -247,24 +247,25 @@ class HrDzWorkEntryEngine(models.AbstractModel):
     @api.model
     def _night_bounds(self, employee, day):
         """(début, depuis, milieu, retour, limite) de la nuit qui commence ce jour-là, en
-        heure locale ; None si le poste finit avant minuit. S'il finit à minuit pile (16 h -
-        24 h), la sortie se pointe après : c'est encore cette journée-là.
+        heure locale ; None si le poste finit trop tôt pour qu'on en sorte après minuit. Fini
+        à minuit pile (16 h - 24 h) ou peu avant (14 h - 22 h), la sortie peut se pointer
+        après minuit : c'est encore cette journée-là.
 
         La nuit a eu lieu si l'employé a pointé entre « depuis » et « milieu ». Une sortie
         est encore la sienne jusqu'à la limite : 3 h après sa fin, au plus tard 1 h avant
         le poste suivant (passage nuit → jour sans repos). Une arrivée, jusqu'à « retour » :
-        sorti à 6 h et revenu à 8 h, c'est une autre journée."""
+        sorti à 6 h et revenu à 8 h, c'est une autre journée ; revenu avant minuit, jamais."""
         midnight = datetime.combine(day + timedelta(days=1), time.min)
         intervals = self._shift_on(employee, day)
         stop = max((stop for _start, stop in intervals), default=None)
-        if stop is None or stop < midnight:
+        if stop is None or stop + NIGHT_MARGIN <= midnight:
             return None
         # Le poste du soir, pauses comprises ; pas la matinée d'un horaire coupé.
         start = max(start for start, _stop in intervals if start < midnight)
         for before, until in reversed(intervals):
             if before < start and start - until <= NIGHT_MARGIN:
                 start = before
-        limit, back = stop + NIGHT_MARGIN, stop + NIGHT_RETURN
+        limit, back = stop + NIGHT_MARGIN, max(stop + NIGHT_RETURN, midnight)
         following = self._planned_on(employee, day + timedelta(days=1))
         if following:
             limit = min(limit, following[0][0] - timedelta(hours=1))
@@ -322,7 +323,7 @@ class HrDzWorkEntryEngine(models.AbstractModel):
     @api.model
     def _unplanned_night(self, employee, day, check_in, check_out):
         """Cette présence du jour `day` déborde-t-elle sur un autre jour sans que l'horaire
-        touche ce minuit-là ?"""
+        touche ce minuit-là ? Rester 3 h de plus après un poste du soir n'en est pas une."""
         tz = self._tz(employee)
         midnight, following = (datetime.combine(day + timedelta(days=n), time.min) for n in (0, 1))
         before = self._local_date(check_in, tz) < day
@@ -331,7 +332,10 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         intervals = self._planned_on(employee, day)
         if before:
             return not intervals or intervals[0][0] > midnight + timedelta(hours=1)
-        return not intervals or max(stop for _start, stop in intervals) < following
+        if not intervals:
+            return True
+        stop = max(stop for _start, stop in intervals)
+        return stop < following and self._to_utc(stop + NIGHT_MARGIN, tz) < check_out
 
     @api.model
     def _leaves_utc_day(self, calendar, day, tz):

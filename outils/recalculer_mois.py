@@ -1,10 +1,11 @@
-"""Retrouve les mois faussés par D40, D41, D43 à D48, et les recalcule si on le demande.
+"""Retrouve les mois faussés par D40, D41, D43 à D48 et D50, et les recalcule si on le demande.
 
 Avant ces corrections, une nuit (surtout coupée par une pause), un horaire flexible ou la
 veille d'un jour férié pouvaient donner de fausses heures sup., un férié sans type une
-absence, un férié saisi en retard n'était pas compté, et une nuit pointée un jour de repos
-restait sans sortie : les pointages bruts des équipes de nuit sont réappariés. La mise à jour
-ne change rien aux mois déjà calculés : cet outil dit lesquels, puis les refait.
+absence, un férié saisi en retard n'était pas compté, et une nuit pointée un jour de repos,
+ou un poste du soir quitté après minuit, restait sans sortie : les pointages bruts de ces
+équipes sont réappariés. La mise à jour ne change rien aux mois déjà calculés : cet outil dit
+lesquels, puis les refait.
 
 SIMULATION par défaut : chaque mois est recalculé puis annulé, rien n'est enregistré.
 Un mois dont le bulletin est validé n'est JAMAIS recalculé : il est listé, avec l'écart,

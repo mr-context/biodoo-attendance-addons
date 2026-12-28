@@ -62,6 +62,9 @@ de nuit réessaie.
   coupe pas : la reprise de 3 h du matin reste au dimanche. Au planning, saisissez la
   nuit en deux lignes (22 h – 24 h, puis 0 h – 6 h le lendemain) et la pause à son heure,
   même à minuit.
+- *Poste du soir* (14 h – 22 h, 15 h – 23 h, 16 h – 24 h) : resté jusqu'à 0 h 30, l'employé
+  est encore dans la même journée, et les heures en plus comptent ce jour-là. Cela vaut
+  jusqu'à 3 h après la fin du poste.
 - *Poste qui commence à minuit* (0 h – 8 h) : arrivé à 23 h 48, l'employé est déjà dans la
   journée du lendemain. Les 12 minutes comptent ce jour-là, pas la veille.
 - *Nuit travaillée un jour de repos* : l'employé de nuit appelé le vendredi est lu à ses

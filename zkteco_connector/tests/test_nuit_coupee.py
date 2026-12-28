@@ -106,12 +106,13 @@ class TestNuitCoupeePointee(ResolutionCase):
     def test_sans_le_module_des_prestations(self):
         """Le connecteur des pointeuses seul lit la même nuit prévue dans le planning."""
         days = [date(2026, 10, day) for day in range(4, 9)]
-        evening = self.env['hr.employee'].create({
+        evenings = self.env['hr.employee'].create([{
             'name': 'Du soir', 'tz': 'Africa/Algiers', 'resource_calendar_id': self.env['resource.calendar'].create({
-                'name': '16 h - minuit', 'tz': 'Africa/Algiers', 'attendance_ids': [
-                    (0, 0, {'name': 'Soir', 'dayofweek': day, 'hour_from': 16, 'hour_to': 24, 'day_period': 'afternoon'})
-                    for day in '60123']}).id})
-        for employee in (self.guard, self.night_emp, evening, self.day_emp):
+                'name': 'Soir', 'tz': 'Africa/Algiers', 'attendance_ids': [
+                    (0, 0, {'name': 'Soir', 'dayofweek': day, 'hour_from': start, 'hour_to': stop,
+                            'day_period': 'afternoon'}) for day in '60123']}).id}
+            for start, stop in ((16, 24), (14, 22))])
+        for employee in (self.guard, self.night_emp, *evenings, self.day_emp):
             expected = [self.Attlog._night_bounds(employee, day) for day in days]
             with patch.object(type(self.Attlog), '_dz_engine', lambda self: None):
                 self.assertEqual([self.Attlog._night_bounds(employee, day) for day in days], expected)
@@ -167,13 +168,13 @@ class TestPosteQuiFinitAMinuit(ResolutionCase):
         super().setUpClass()
         cls.startClassPatcher(freeze_time('2026-10-12 12:00:00'))
 
-    def _agent(self, *lines):
+    def _agent(self, *lines, pin='507'):
         calendar = self.env['resource.calendar'].create({
             'name': 'Soir', 'tz': 'Africa/Algiers', 'attendance_ids': [
                 (0, 0, {'name': 'Soir', 'dayofweek': day, 'hour_from': start, 'hour_to': stop, 'day_period': period})
                 for day in '60123' for start, stop, period in lines]})
         agent = self.env['hr.employee'].create({
-            'name': 'Du soir', 'zkteco_pin': '507', 'tz': 'Africa/Algiers', 'resource_calendar_id': calendar.id})
+            'name': 'Du soir', 'zkteco_pin': pin, 'tz': 'Africa/Algiers', 'resource_calendar_id': calendar.id})
         agent.version_id.write({'date_version': date(2026, 1, 1), 'contract_date_start': date(2026, 1, 1)})
         return agent
 
@@ -186,6 +187,7 @@ class TestPosteQuiFinitAMinuit(ResolutionCase):
         self.assertEqual([(a.check_in, a.check_out) for a in attendances], list(zip(punches[::2], punches[1::2])))
         self.assertEqual(attendances.mapped('date'),
                          [date(2026, 10, day) for day in range(4, 9) for _half in range(len(moments) // 2)])
+        self.assertEqual([self.Attlog._work_day_of(agent, a.check_in) for a in attendances], attendances.mapped('date'))
         self.assertFalse(self.Attlog.search([('employee_id', '=', agent.id), ('state', '=', 'anomaly')]))
         return attendances
 
@@ -204,6 +206,66 @@ class TestPosteQuiFinitAMinuit(ResolutionCase):
     def test_reprise_apres_minuit(self):
         """Pause à 23 h 45, reprise à 0 h 15 : toujours la journée du soir."""
         self._check_week(self._agent((16, 24, 'afternoon')), (0, 16, 0), (0, 23, 45), (1, 0, 15), (1, 1, 30))
+
+    # ── D50 : le poste finit avant minuit, l'employé reste des heures en plus ─
+
+    def test_poste_fini_avant_minuit_reste_tard(self):
+        """14 h - 22 h, 15 h - 23 h, 15 h 30 - 23 h 30 : sorti à 0 h 30, c'est la même journée."""
+        for start, stop, minute in ((14, 22, 0), (15, 23, 0), (15.5, 23.5, 30)):
+            with self.subTest(stop=stop), self.cr.savepoint() as savepoint:
+                attendances = self._check_week(
+                    self._agent((start, stop, 'afternoon')), (0, int(start), minute), (1, 0, 30))
+                self.assertEqual(len(attendances), 5)
+                savepoint.rollback()
+
+    def test_poste_fini_avant_minuit_avec_une_pause(self):
+        self._check_week(self._agent((14, 18, 'afternoon'), (18, 18.5, 'lunch'), (18.5, 22, 'afternoon')),
+                         (0, 14, 0), (0, 18, 0), (0, 18, 30), (1, 0, 30))
+
+    def test_trois_heures_en_plus_au_plus(self):
+        """Fini à 22 h : à 1 h 30, ce n'est plus la même journée."""
+        agent = self._agent((14, 22, 'afternoon'))
+        self.assertEqual(self.Attlog._night_bounds(agent, date(2026, 10, 5))[-1].hour, 1)
+        for hours in ((8, 17), (13, 21)):
+            day_agent = self._agent((*hours, 'afternoon'), pin='6%02d' % hours[0])
+            self.assertIsNone(self.Attlog._night_bounds(day_agent, date(2026, 10, 5)), hours)
+
+    def test_sortie_du_soir_oubliee(self):
+        """Lundi 14 h sans sortie, mardi 14 h - 22 h : deux journées."""
+        agent = self._agent((14, 22, 'afternoon'))
+        for moment in (utc(5, 14), utc(6, 14), utc(6, 22)):
+            self._device_punch(agent, moment)
+        self.assertEqual([(a.check_in, a.check_out, a.date) for a in self._atts(agent)], [
+            (utc(5, 14), False, date(2026, 10, 5)), (utc(6, 14), utc(6, 22), date(2026, 10, 6))])
+
+    def test_soir_puis_matin(self):
+        """Resté jusqu'à 0 h 30, revenu à 5 h pour remplacer un collègue du matin."""
+        agent = self._agent((14, 22, 'afternoon'))
+        moments = [utc(5, 14), utc(6, 0, 30), utc(6, 5), utc(6, 13)]
+        for moment in moments:
+            self._device_punch(agent, moment)
+        self.assertEqual([(a.check_in, a.check_out, a.date) for a in self._atts(agent)], [
+            (*moments[:2], date(2026, 10, 5)), (*moments[2:], date(2026, 10, 6))])
+
+    def test_revenu_avant_minuit(self):
+        """Fini à 22 h, rappelé à 23 h 15 : avant minuit, c'est toujours la même journée."""
+        self._check_week(self._agent((14, 22, 'afternoon')), (0, 14, 0), (0, 22, 0), (0, 23, 15), (1, 0, 30))
+
+    def test_retour_de_pause_oublie(self):
+        """Pause de 18 h sans retour, sortie à 23 h 10 : rien ne passe au lendemain."""
+        agent = self._agent((14, 22, 'afternoon'))
+        for moment in (utc(5, 14), utc(5, 18), utc(5, 23, 10)):
+            self._device_punch(agent, moment)
+        self.assertEqual(self._atts(agent).mapped('date'), [date(2026, 10, 5)] * 2)
+        self.assertEqual(self.Attlog._work_day_of(agent, utc(5, 23, 10)), date(2026, 10, 5))
+
+    def test_venu_la_nuit_sans_avoir_fait_le_soir(self):
+        """Une équipe du soir appelée de 0 h 30 à 8 h : rien la veille, c'est ce jour-là."""
+        agent = self._agent((14, 22, 'afternoon'))
+        self._device_punch(agent, utc(6, 0, 30))
+        self._device_punch(agent, utc(6, 8))
+        self.assertEqual([(a.check_in, a.check_out, a.date) for a in self._atts(agent)],
+                         [(utc(6, 0, 30), utc(6, 8), date(2026, 10, 6))])
 
 
 @tagged('post_install', '-at_install', 'dz_attlog', 'dz_minuit')

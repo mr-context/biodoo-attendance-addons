@@ -447,7 +447,7 @@ class ZktecoDeviceAttlog(models.Model):
         midnight = datetime.combine(day + timedelta(days=1), datetime.min.time())
         slots = self._day_slots(employee, day)
         stop = max((stop for _start, stop in slots), default=None)
-        if stop is None or stop < midnight:     # à minuit pile, la sortie se pointe après
+        if stop is None or stop + timedelta(hours=3) <= midnight:   # on peut encore en sortir après minuit
             return None
         start = max(start for start, _stop in slots if start < midnight)
         for before, until in reversed(slots):
@@ -459,7 +459,7 @@ class ZktecoDeviceAttlog(models.Model):
             limit = min(limit, following[0][0] - timedelta(hours=1))
         limit = max(limit, midnight)
         return (start, start - timedelta(hours=4), start + (stop - start) / 2,
-                min(stop + timedelta(hours=1), limit), limit)
+                min(max(stop + timedelta(hours=1), midnight), limit), limit)
 
     @api.model
     def _early_bounds(self, employee, day):

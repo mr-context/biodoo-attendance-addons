@@ -251,6 +251,23 @@ class TestPosteQuiFinitAMinuit(NuitCoupeeCase):
         self.assertEqual([self._overtime(agent, day) for day in SEMAINE[:3]], [1.5, 1.5, 0.0])
         self.assertEqual([self._entries(agent, day)['WORK100'] for day in SEMAINE[:2]], [8.0, 8.0])
 
+    def test_poste_fini_a_22_h_reste_jusqu_a_0_h_30(self):
+        """D50 : 2 h 30 en plus, le jour du poste ; le lendemain est une journée normale."""
+        agent = self._employee('Du soir', self._calendar('14 h - 22 h', [(day, 14, 22) for day in '60123']))
+        self._cut_night(agent, DIMANCHE, start=14, pause=22, back=22.25, stop=24.75)
+        self._punch(agent, LUNDI, 14, 24.5)
+        self._punch(agent, MARDI, 14, 22)
+        self.assertEqual(self._days(agent), [DIMANCHE, DIMANCHE, LUNDI, MARDI])
+        self.assertEqual([self._overtime(agent, day) for day in SEMAINE[:3]], [2.5, 2.5, 0.0])
+        self.assertEqual([self._entries(agent, day)['WORK100'] for day in SEMAINE[:3]], [8.0] * 3)
+
+    def test_reprise_apres_minuit_d_un_poste_fini_avant(self):
+        """D50 : 15 h 30 - 23 h 30, pause à 23 h 45 et reprise à 0 h 15 : la même journée."""
+        agent = self._employee('Du soir', self._calendar('Soir', [(day, 15.5, 23.5) for day in '60123']))
+        self._cut_night(agent, DIMANCHE, start=15.5, pause=23.75, back=24.25, stop=26)
+        self.assertEqual(self._days(agent), [DIMANCHE, DIMANCHE])
+        self.assertEqual([self._overtime(agent, day) for day in SEMAINE[:2]], [2.0, 0.0])
+
     def test_jour_sans_horaire(self):
         """Repos d'un employé de jour, planning vide ou horaire flexible : aucune nuit, et
         aucune erreur."""
