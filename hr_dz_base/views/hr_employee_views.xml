@@ -103,6 +103,7 @@
                 <group string="Lieu de naissance (Algérie)" name="dz_birthplace">
                     <field name="wilaya_naissance_id"/>
                     <field name="commune_naissance_id"/>
+                    <field name="commune_naissance_vue_id" invisible="1"/>
                 </group>
                 <group string="Service national" name="dz_military">
                     <field name="service_national_id"/>

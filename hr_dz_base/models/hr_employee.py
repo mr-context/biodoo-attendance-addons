@@ -146,7 +146,13 @@ class HrEmployee(models.Model):
 
     def write(self, vals):
         self._apply_name_split(vals)
-        return super().write(vals)
+        follows = self.browse()
+        if 'commune_naissance_id' in vals and 'place_of_birth' not in vals:
+            follows = self.filtered(lambda e: e._dz_birthplace_follows(e.commune_naissance_id))
+        result = super().write(vals)
+        if follows:
+            follows.write({'place_of_birth': follows[0].commune_naissance_id.name})
+        return result
 
     @api.model
     def _compute_nom_prenom(self, full_name):
@@ -225,6 +231,10 @@ class HrEmployee(models.Model):
         domain="[('state_id', '=', wilaya_naissance_id)]",
         groups='hr.group_hr_user,base.group_system',
     )
+    # La dernière commune choisie sur la fiche ouverte, pas encore enregistrée : dit si le lieu de
+    # naissance vient d'elle ou d'une saisie à la main.
+    commune_naissance_vue_id = fields.Many2one(
+        'res.city', string='Commune choisie', store=False, groups='hr.group_hr_user,base.group_system')
 
     # =========================================================================
     # SECURITE SOCIALE / CNAS
@@ -319,6 +329,8 @@ class HrEmployee(models.Model):
         # Un seul create : découpage nom/prénom puis matricule.
         for vals in vals_list:
             self._apply_name_split(vals)
+            if vals.get('commune_naissance_id') and not vals.get('place_of_birth'):
+                vals['place_of_birth'] = self.env['res.city'].browse(vals['commune_naissance_id']).name
             if not vals.get('matricule'):
                 vals['matricule'] = self._generate_matricule(vals)
         return super().create(vals_list)
@@ -391,9 +403,15 @@ class HrEmployee(models.Model):
 
     @api.onchange('commune_naissance_id')
     def _onchange_commune_naissance(self):
-        """Auto-remplit le lieu de naissance"""
-        if self.commune_naissance_id and not self.place_of_birth:
+        if self._dz_birthplace_follows(self._origin.commune_naissance_id | self.commune_naissance_vue_id):
             self.place_of_birth = self.commune_naissance_id.name
+        self.commune_naissance_vue_id = self.commune_naissance_id
+
+    def _dz_birthplace_follows(self, former):
+        """Le lieu de naissance, imprimé sur les documents, suit la commune corrigée. Tapé à la main
+        (né à l'étranger, lieu plus précis), il ne bouge pas."""
+        self.ensure_one()
+        return not self.place_of_birth or self.place_of_birth in former.mapped('name')
 
     @api.onchange('job_id')
     def _onchange_job_id_csp(self):

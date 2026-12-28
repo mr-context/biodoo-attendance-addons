@@ -33,9 +33,11 @@ pointée », que si la sortie est vraiment oubliée.
 ## 2. Un nouvel employé
 
 1. Employés → Nouveau. Le **matricule** est attribué seul (unique par société).
-2. Onglet contrat : type (CDI, CDD…), dates, salaire, horaire, **régime IRG**
+2. Onglet Personnel : l'identité. Le **lieu de naissance** imprimé sur les documents suit la
+   commune choisie ; tapé à la main (né à l'étranger), il ne bouge plus.
+3. Onglet contrat : type (CDI, CDD…), dates, salaire, horaire, **régime IRG**
    (cas général, travailleur handicapé, retraité).
-3. Pointeuses → **À rattacher à un employé** : la personne enregistrée sur la
+4. Pointeuses → **À rattacher à un employé** : la personne enregistrée sur la
    pointeuse apparaît ici ; choisissez l'employé.
 
 ### Le même numéro n'est pas toujours la même personne
