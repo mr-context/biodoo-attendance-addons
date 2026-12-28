@@ -39,8 +39,8 @@
                 <field name="pin"                 string="PIN"               width="60px"/>
                 <field name="name_on_device"      string="Nom sur la pointeuse"/>
                 <field name="number_holder"       optional="show" invisible="state != 'new'"/>
-                <field name="employee_id"         string="Employé Odoo"/>
-                <field name="state"               widget="badge"
+                <field name="employee_id"         string="Employé Odoo" readonly="1"/>
+                <field name="state"               widget="badge" readonly="1"
                        decoration-warning="state=='new'"
                        decoration-success="state=='mapped'"
                        decoration-muted="state in ('ignored','deleted')"
@@ -158,7 +158,8 @@
                                    invisible="not card"/>
                         </group>
                         <group string="Liaison Odoo">
-                            <field name="employee_id"
+                            <!-- « Rattacher » fait le reste : numéro, pointages en attente. -->
+                            <field name="employee_id" readonly="1"
                                    string="Employé lié"
                                    placeholder="Non rattaché — cliquez Rattacher"/>
                         </group>

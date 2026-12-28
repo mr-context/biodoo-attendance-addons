@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from odoo.exceptions import UserError
-from odoo.tests import TransactionCase, new_test_user, tagged
+from odoo.tests import Form, TransactionCase, new_test_user, tagged
 
 from .pointeuse_simulee import AvecPointeuses
 
@@ -269,6 +269,12 @@ class TestMemeNumero(AvecPointeuses, TransactionCase):
         self.assertEqual((user.employee_id, user.state), (self.karim, 'mapped'))
         self.b.punch('7100', MATIN)
         self.assertEqual(self._presences(self.karim), 1)
+
+    def test_seul_le_bouton_rattache(self):
+        """Choisir l'employé sur la fiche sans « Rattacher » : l'air rattaché, et les pointages attendaient toujours."""
+        self.b.connect()
+        with self.assertRaisesRegex(AssertionError, 'readonly'), Form(self._user(self.b, '7005')) as form:
+            form.employee_id = self.karim
 
     # ── D53 : « Pousser tous les employés » ──────────────────────────
 
