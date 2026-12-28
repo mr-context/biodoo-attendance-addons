@@ -205,7 +205,9 @@ Dans vos activités (cloche en haut de l'écran) :
 1. Paie → Lots → le lot du mois → **Contrôle avant clôture**.
 2. Les points **bloquants** (prestations en conflit, contrat sans structure,
    bulletin non calculé) doivent être corrigés ; les points **à vérifier**
-   (salarié sans bulletin, sans compte bancaire, sans NSS) méritent un regard.
+   (salarié sans bulletin, sans compte bancaire, sans NSS, sans NIN) méritent un regard.
+   **Saisir les NIN manquants** ouvre la liste de ces salariés, à remplir ligne par ligne ;
+   la 301 bis a le même bouton. Le NIN se saisit aussi sur la fiche, onglet Personnel.
 3. Les totaux à déclarer s'affichent : **IRG (G50)**, **CNAS** parts salariale et
    patronale, net à virer.
 4. **Préparer le virement** : fichier CSV (matricule, nom, compte, net).
