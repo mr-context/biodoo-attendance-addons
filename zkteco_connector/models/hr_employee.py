@@ -202,7 +202,7 @@ class HrEmployee(models.Model):
         """Les numéros à effacer pour retirer l'employé de `device` : elle peut encore le
         connaître aussi sous un ancien."""
         pins = set(self._zkteco_present_users().filtered(lambda user: user.device_id == device).mapped('pin'))
-        return sorted(pins | ({self.zkteco_pin} if self.zkteco_pin else set()))
+        return sorted(pins | ({self.zkteco_pin} if self.zkteco_pin and self._zkteco_number_mine(device) else set()))
 
     def _zkteco_card(self, device):
         """Le badge de l'employé : celui que cette pointeuse connaît, à défaut celui d'une autre."""
@@ -477,8 +477,17 @@ class HrEmployee(models.Model):
         mine = user.employee_id == self if user.employee_id else same_name(user.name_on_device, self.name)
         return user.browse() if mine else user
 
+    def _zkteco_number_mine(self, device):
+        """Un ordre envoyé à `device` pour ce numéro ne touchera personne d'autre."""
+        return device._zkteco_users_known() and not self._zkteco_number_taken(device)
+
     def _zkteco_check_number(self, device):
         """Écrire l'employé sous un numéro occupé lui donnerait l'empreinte de l'autre."""
+        if not device._zkteco_users_known():
+            raise UserError(_(
+                "%(device)s n'a pas encore donné la liste de ses personnes : %(employee)s pourrait y prendre "
+                "la place de quelqu'un. Réessayez dans quelques minutes.",
+                device=device.display_name, employee=self.name))
         user = self._zkteco_number_taken(device)
         if user:
             raise UserError(_(
@@ -616,7 +625,7 @@ class HrEmployee(models.Model):
             for emp in self:
                 if not emp.zkteco_pin:
                     continue
-                for device in emp.zkteco_authorized_device_ids:
+                for device in emp.zkteco_authorized_device_ids.filtered(emp._zkteco_number_mine):
                     device._send_command(device._build_enroll_user_cmd(emp), soft=True)
                     _logger.info(
                         f'[zkteco] auto-ENROLL_USER (privilège={emp.zkteco_privilege}) '
@@ -751,7 +760,7 @@ class HrEmployee(models.Model):
         for device in devices:
             self._sync_to_device(device)
         if not devices:
-            devices = self._zkteco_approved_devices()
+            devices = self._zkteco_approved_devices().filtered(self._zkteco_number_mine)
             for device in devices:
                 device._send_command(device._build_enroll_user_cmd(self))
         return {
@@ -775,12 +784,12 @@ class HrEmployee(models.Model):
             lambda device: device.device_kind == 'ta')
         users = self._zkteco_present_users().filtered(
             lambda user: user.device_id.state in ('approved', 'offline'))
-        targets = {(device.id, self.zkteco_pin) for device in authorized}
+        targets = {(device.id, self.zkteco_pin) for device in authorized.filtered(self._zkteco_number_mine)}
         # Le numéro de la pointeuse : elle peut encore connaître l'employé sous un ancien.
         targets |= {(user.device_id.id, user.pin) for user in users}
         devices = authorized | users.device_id
         if not devices:
-            devices = self._zkteco_approved_devices()
+            devices = self._zkteco_approved_devices().filtered(self._zkteco_number_mine)
             targets = {(device.id, self.zkteco_pin) for device in devices}
         for device in devices:
             for pin in sorted(pin for device_id, pin in targets if device_id == device.id):

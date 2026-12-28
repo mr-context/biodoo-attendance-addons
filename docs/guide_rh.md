@@ -46,7 +46,8 @@ arrive dans **À rattacher à un employé**, avec son nom sur la pointeuse et, �
 l'employé qui a ce numéro dans Odoo. Comparez, puis choisissez. Ses pointages attendent :
 aucun n'est perdu, ils entrent dans les présences dès le rattachement.
 
-- C'est rattaché tout seul seulement si l'employé est **autorisé** sur cette pointeuse.
+- C'est rattaché tout seul seulement si l'employé est **autorisé** sur cette pointeuse et
+  si le nom lu dessus est le sien.
 - Même numéro **et** même nom sur plusieurs pointeuses de la société : un seul
   rattachement suffit.
 - Si le numéro est déjà à un autre employé, la personne en reçoit un nouveau.
@@ -55,6 +56,11 @@ aucun n'est perdu, ils entrent dans les présences dès le rattachement.
 - **Pousser tous les employés** (page de la pointeuse) n'envoie que les employés de la
   société de cette pointeuse. Ceux dont le numéro y est déjà pris ne sont pas envoyés, et
   leurs noms s'affichent.
+- Une pointeuse qui vient d'être approuvée donne d'abord la liste de ses personnes. En
+  attendant, un bandeau orange le dit sur sa page, et aucun employé ne peut y être envoyé.
+  Cela prend quelques minutes au plus si elle est branchée.
+- **Supprimer** ou **Sync données**, sur la fiche de l'employé, laissent de côté les
+  pointeuses où son numéro est à quelqu'un d'autre.
 
 ### Des numéros différents pour chaque société
 

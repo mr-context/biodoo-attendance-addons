@@ -58,6 +58,9 @@ _ICP_ALERTES_BRIDGE = 'zkteco_connector.alertes_bridge'
 # temps, sans que rien n'ait été réparé.
 _ALERTES_EVENEMENT = ('pointage_illisible', 'adresse_double')
 
+# Réponse reçue, mais liste plus courte qu'annoncé : au-delà, le nombre annoncé est tenu pour faux.
+USERS_LATE_AFTER = timedelta(minutes=5)
+
 DEBUT_POINTEUSES = datetime(2000, 1, 1)   # leur horloge ne connaît rien avant
 
 # Integer-typed device fields (parsed from the ADMS info map).
@@ -214,6 +217,11 @@ class ZktecoDevice(models.Model):
         ('offline',  'Hors ligne'),
         ('rejected', 'Rejeté'),
     ], default='pending', readonly=True, index=True)
+
+    # Une pointeuse qui arrive peut déjà contenir des personnes. Tant qu'elle n'a pas donné leur
+    # liste, un numéro libre dans Odoo peut être celui de quelqu'un : rien n'est écrit dessus.
+    users_awaited = fields.Boolean(string='Liste des personnes attendue', readonly=True, copy=False)
+    users_answered_at = fields.Datetime(string='Liste confirmée le', readonly=True, copy=False)
 
     is_online = fields.Boolean(
         string='En ligne',
@@ -421,16 +429,58 @@ class ZktecoDevice(models.Model):
         self._send_command('QUERY_USERS')
         return self._notif('Synchro lancée', f'{self.display_name} va envoyer ses utilisateurs.')
 
+    # ── les personnes déjà sur la pointeuse ───────────────────────
+
+    def _zkteco_users_known(self):
+        """La pointeuse a-t-elle donné la liste de ses personnes ? Elle peut répondre « OK » avant
+        d'avoir tout envoyé : on compare avec le nombre qu'elle annonce, sans attendre toujours."""
+        self.ensure_one()
+        device = self.sudo()
+        if not device.users_awaited or device.device_kind == 'ac':
+            return True
+        if not device.users_answered_at:
+            return False
+        received = self.env['zkteco.device.user'].sudo().search_count([
+            ('device_id', '=', device.id), ('state', '!=', 'deleted')])
+        if received < device.user_count and fields.Datetime.now() < device.users_answered_at + USERS_LATE_AFTER:
+            return False
+        device.users_awaited = False
+        return True
+
+    def _zkteco_users_answered(self):
+        """Elle vient de répondre à une demande de liste. Une erreur compte : une pointeuse vide."""
+        for device in self.sudo().filtered('users_awaited'):
+            device.users_answered_at = device.users_answered_at or fields.Datetime.now()
+            device._zkteco_users_known()
+
+    @api.model
+    def _zkteco_ask_missing_lists(self):
+        """Filet : le bridge demande la liste à l'approbation, mais la demande ou la réponse a pu se perdre."""
+        for device in self.sudo().search([
+                ('users_awaited', '=', True), ('state', '=', 'approved'), ('device_kind', '=', 'ta'),
+                ('approved_date', '<', fields.Datetime.now() - USERS_LATE_AFTER)]):
+            asked = self.env['zkteco.device.cmd.log'].sudo().search_count([
+                ('device_id', '=', device.id), ('cmd', '=', 'QUERY_USERS'),
+                ('state', 'in', ('requested', 'pending_publish', 'published'))], limit=1)
+            if not device._zkteco_users_known() and not device.users_answered_at and not asked:
+                device._send_command('QUERY_USERS', soft=True)
+
     def action_enroll_all_employees(self):
         """Écrit sur la pointeuse tous les employés de SA société. Celui dont le numéro y est
         déjà pris par une autre personne est laissé de côté : il la remplacerait."""
         self.ensure_one()
+        if not self._zkteco_users_known():
+            return self._notif('Pas encore', _(
+                "%s n'a pas encore donné la liste de ses personnes. Rien n'est envoyé : un employé pourrait "
+                "prendre la place de quelqu'un. Réessayez dans quelques minutes.", self.display_name), 'warning')
         employees = self.env['hr.employee'].sudo().search([
             ('zkteco_pin', '!=', False), ('company_id', '=', self.company_id.id)])
         skipped = employees.filtered(lambda employee: employee._zkteco_number_taken(self))
         employees -= skipped
+        Users = self.env['zkteco.device.user'].sudo()
         for emp in employees:
             self._send_command(self._build_enroll_user_cmd(emp))
+            Users._upsert(self.serial_number, emp.zkteco_pin, emp.name, int(emp.zkteco_privilege or 0), employee=emp)
         employees._zkteco_set_authorized(self)
         message = f'{len(employees)} employé(s) → {self.display_name}'
         if skipped:
@@ -891,6 +941,7 @@ class ZktecoDevice(models.Model):
                 device = Device.create({
                     'serial_number': serial_number,
                     'state': 'pending',
+                    'users_awaited': True,
                     **vals,
                 })
             _logger.info(f"[zkteco] new device: {serial_number} — awaiting approval")

@@ -44,9 +44,19 @@ class PointeuseSimulee:
                 'SerialNumber': self.serial, 'PIN': pin, 'Type': kind, 'No': number, 'Index': index,
                 'Template': template, 'Valid': True, 'Format': 0})
 
+    def announce(self):
+        """Sa fiche d'identité, avec le nombre de personnes qu'elle contient."""
+        self.handler._process_device_event('device', {'SerialNumber': self.serial, 'UserCount': len(self.people)})
+
+    def confirm_users(self, code=0):
+        """Sa réponse à la demande de liste du bridge. Elle peut partir avant la fin de la liste."""
+        self.handler._process_cmdresult('cmdresult', {
+            'SerialNumber': self.serial, 'ReturnCode': code, 'QueuedCommand': 'DATA QUERY USERINFO'})
+
     def connect(self):
         """À l'approbation, le bridge demande les utilisateurs puis les gabarits."""
         self.send_users()
+        self.confirm_users()
         for pin in list(self.people):
             self.send_bio(pin)
 

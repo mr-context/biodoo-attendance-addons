@@ -141,6 +141,12 @@
                 </header>
 
                 <sheet>
+                    <field name="users_awaited" invisible="1"/>
+                    <div class="alert alert-warning" role="alert"
+                         invisible="not users_awaited or device_kind != 'ta' or state not in ('approved', 'offline')">
+                        Odoo attend la liste des personnes déjà sur cette pointeuse. D'ici là, aucun employé ne peut
+                        y être envoyé : il pourrait prendre la place de quelqu'un.
+                    </div>
                     <!-- Smart buttons -->
                     <div class="oe_button_box" name="button_box">
                         <button name="action_view_attendances"

@@ -19,6 +19,7 @@ _CMD_LOG_MAX_AGE_HOURS = 24
 # I-10 : reconnaître une suppression user aboutie dans le wire command échoé.
 # `DATA DELETE USERINFO PIN=x` = un user ; sans PIN = tous (spec 12.1.2.1).
 _DELETE_USER_RE = re.compile(r'DATA\s+DELETE\s+USERINFO\b', re.I)
+_QUERY_USERS_CMDS = ('DATA QUERY USERINFO', 'QUERY_USERS')     # la liste entière, pas un seul PIN
 _PIN_RE = re.compile(r'\bPIN=(\S+)', re.I)
 
 # F-2 : libellés lisibles des codes de retour d'enrôlement (Annexe 1). Les codes
@@ -258,6 +259,9 @@ class ZktecoTaHandler(models.AbstractModel):
         # posait 'deleted' → le miroir divergeait du device.
         if return_code == 0 and cmd:
             self._reflect_user_deletion(sn, cmd)
+
+        if return_code != _CMD_EXPIRED_RC and cmd in _QUERY_USERS_CMDS:
+            self.env['zkteco.device'].sudo().search([('serial_number', '=', sn)])._zkteco_users_answered()
 
         # F-2 : un enrôlement rejeté par le device (Return≠0, hors -9999 expiré) →
         # prévenir le moniteur OWL avec un libellé Annexe 1. Avant, seul le succès

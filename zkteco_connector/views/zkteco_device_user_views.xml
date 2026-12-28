@@ -283,8 +283,8 @@
                 Aucun utilisateur de pointeuse pour l'instant.
             </p>
             <p>
-                Les utilisateurs apparaissent ici dès que la pointeuse envoie son OPERLOG
-                après approbation. Rattachez-les à des employés Odoo pour activer
+                Une fois approuvée, la pointeuse envoie la liste de ses personnes : elles
+                apparaissent ici. Rattachez-les à des employés Odoo pour activer
                 le suivi de présence.
             </p>
         </field>

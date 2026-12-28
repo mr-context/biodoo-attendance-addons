@@ -478,10 +478,13 @@ class ZktecoDeviceUser(models.Model):
         return self._zkteco_authorized(device, pin)
 
     @api.model
-    def _zkteco_authorized(self, device, pin):
-        """L'employé qui a ce numéro dans Odoo, s'il est autorisé sur cette pointeuse."""
-        return self.env['hr.employee'].sudo().search([
+    def _zkteco_authorized(self, device, pin, name=''):
+        """L'employé qui a ce numéro dans Odoo, s'il est autorisé sur cette pointeuse et si rien ne
+        dit que c'est un autre : ni le nom lu dessus, ni une liste de personnes encore attendue."""
+        employee = self.env['hr.employee'].sudo().search([
             ('zkteco_pin', '=', pin), ('zkteco_authorized_device_ids', 'in', device.ids)], limit=1)
+        same = same_name(name, employee.name) if name else device._zkteco_users_known()
+        return employee if same else employee.browse()
 
     @api.depends('pin')
     @api.depends_context('allowed_company_ids')
@@ -521,7 +524,7 @@ class ZktecoDeviceUser(models.Model):
         existing = self.sudo().search(
             [('device_id', '=', device.id), ('pin', '=', pin)], limit=1)
         enrolled = employee
-        employee = employee or self._zkteco_authorized(device, pin)
+        employee = employee or self._zkteco_authorized(device, pin, name)
 
         vals = {'name_on_device': name or existing.name_on_device or ''}
         if privilege is not None:

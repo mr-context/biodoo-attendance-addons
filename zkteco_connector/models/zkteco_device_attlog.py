@@ -850,3 +850,4 @@ class ZktecoDeviceAttlog(models.Model):
         ])
         recent._resolve_days_for_logs()
         self.env['zkteco.device.user'].sudo()._zkteco_follow_all_numbers()
+        self.env['zkteco.device']._zkteco_ask_missing_lists()
