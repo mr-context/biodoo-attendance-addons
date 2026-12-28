@@ -146,17 +146,9 @@ class HrDzAssiduityAnalysis(models.AbstractModel):
         if len(intervals) < 2:
             return None     # journée continue, Ramadan, horaires flexibles
         calendar = self._engine()._calendar(employee, fact['version'])
-        day = fact['day']
-        lines = calendar.attendance_ids.filtered(
-            lambda a: a.dayofweek == str(day.weekday()) and a.day_period == 'lunch')
-        if calendar.two_weeks_calendar:
-            week_type = str(self.env['resource.calendar.attendance'].get_week_type(day))
-            lines = lines.filtered(lambda a: a.week_type == week_type)
-        if lines:
-            midnight = datetime.combine(day, datetime.min.time())
-            line = lines[0]
-            return (midnight + timedelta(hours=line.hour_from),
-                    midnight + timedelta(hours=line.hour_to))
+        pauses = self._engine()._pause_intervals(calendar, fact['day'])
+        if pauses:
+            return pauses[0]
         return intervals[0][1], intervals[1][0]
 
     @api.model

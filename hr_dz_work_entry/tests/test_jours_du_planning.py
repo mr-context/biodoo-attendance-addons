@@ -1,5 +1,5 @@
 """D67 : un planning compte les journées de travail commencées, pas les jours touchés.
-D70 : les titres « Première semaine / Deuxième semaine » d'un planning ne sont pas des horaires."""
+D71 : les titres « Première semaine / Deuxième semaine » d'un planning ne sont pas des horaires."""
 from datetime import date, timedelta
 
 from odoo.tests.common import tagged

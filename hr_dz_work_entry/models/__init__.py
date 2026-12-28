@@ -7,6 +7,7 @@ from . import hr_attendance_overtime_decision
 from . import hr_attendance
 from . import hr_version
 from . import hr_leave_type
+from . import hr_leave
 from . import hr_dz_recovery
 from . import res_company
 from . import res_config_settings

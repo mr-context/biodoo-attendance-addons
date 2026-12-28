@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="resource_calendar_form_night" model="ir.ui.view">
+        <field name="name">resource.calendar.form.dz.night</field>
+        <field name="model">resource.calendar</field>
+        <field name="inherit_id" ref="resource.resource_calendar_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//notebook" position="before">
+                <div name="dz_night_shift" class="mb-3" invisible="flexible_hours or duration_based">
+                    <div class="d-flex align-items-start gap-2">
+                        <!-- Sans autosave : sinon l'écran enregistre aussitôt, sans réunir les lignes. -->
+                        <field name="dz_night_shift" widget="boolean_toggle" nolabel="1" options="{'autosave': False}"/>
+                        <div>
+                            <label for="dz_night_shift" class="fw-bold"/>
+                            <div class="text-muted small">
+                                Pour les équipes de nuit : une seule ligne par nuit, de dimanche 22:00 à lundi 06:00.
+                            </div>
+                        </div>
+                    </div>
+                    <div class="alert alert-info mt-2 mb-0" role="status" invisible="not dz_night_shift">
+                        Saisissez l'heure réelle de fin (06:00) : le jour de fin s'affiche tout seul.<br/>
+                        <strong>Pause pendant la nuit :</strong> coupez la nuit en trois lignes, avec leur vrai jour.
+                        Dimanche 22:00 à 02:00, puis lundi 02:00 à 03:00 avec la période « Pause », puis lundi 03:00 à 06:00.
+                        La colonne « Compte pour » rappelle que ces heures du lundi sont celles de la nuit de dimanche.
+                    </div>
+                </div>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="resource_calendar_attendance_list_night" model="ir.ui.view">
+        <field name="name">resource.calendar.attendance.list.dz.night</field>
+        <field name="model">resource.calendar.attendance</field>
+        <field name="inherit_id" ref="resource.view_resource_calendar_attendance_tree"/>
+        <field name="arch" type="xml">
+            <field name="hour_to" position="attributes">
+                <attribute name="column_invisible">parent.duration_based or parent.dz_night_shift</attribute>
+            </field>
+            <field name="hour_to" position="after">
+                <field name="dz_hour_end" widget="float_time"
+                       column_invisible="parent.duration_based or not parent.dz_night_shift"/>
+                <field name="dz_day_end" column_invisible="parent.duration_based or not parent.dz_night_shift"/>
+                <field name="dz_night_of" column_invisible="parent.duration_based or not parent.dz_night_shift"/>
+                <field name="dz_joined" column_invisible="True"/>
+            </field>
+            <!-- Une nuit réunie vaut un jour, plus deux moitiés : à enregistrer aussi. -->
+            <field name="duration_days" position="attributes">
+                <attribute name="force_save">1</attribute>
+            </field>
+        </field>
+    </record>
+
+    <record id="resource_calendar_attendance_form_night" model="ir.ui.view">
+        <field name="name">resource.calendar.attendance.form.dz.night</field>
+        <field name="model">resource.calendar.attendance</field>
+        <field name="inherit_id" ref="resource.view_resource_calendar_attendance_form"/>
+        <field name="arch" type="xml">
+            <field name="hour_to" position="attributes">
+                <attribute name="invisible">hour_to &gt; 24</attribute>
+            </field>
+            <field name="hour_to" position="after">
+                <field name="dz_hour_end" widget="float_time" readonly="1" invisible="hour_to &lt;= 24"/>
+                <field name="dz_day_end" invisible="hour_to &lt;= 24"/>
+            </field>
+        </field>
+    </record>
+</odoo>

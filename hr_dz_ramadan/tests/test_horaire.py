@@ -9,7 +9,7 @@ from odoo.exceptions import ValidationError
 from odoo.tests import tagged
 from odoo.tools import mute_logger
 
-from .common import DEBUT, FIN, LENDEMAIN, VEILLE, RamadanCase, utc
+from .common import DEBUT, FIN, LENDEMAIN, SEMAINE, VEILLE, RamadanCase, utc
 
 NORMAL = [(8, 12), (13, 17)]
 JOUR = date(2026, 11, 10)       # un mardi de Ramadan
@@ -59,8 +59,13 @@ class TestHoraire(RamadanCase):
 
     def test_poste_de_nuit_garde_ses_heures(self):
         cal = self._calendar('Nuit', self._night_lines())
-        self._period(calendars=self.calendar | cal)
-        self.assertEqual(self._planned(self._employee('Veilleur', 'male', cal), JOUR), [(22, 30)])
+        one = self._calendar('Nuit, une ligne', [(0, 0, {
+            'name': 'Nuit', 'dayofweek': day, 'hour_from': 22, 'hour_to': 30, 'day_period': 'afternoon'})
+            for day in SEMAINE])
+        self.assertFalse(self.Period._is_day_calendar(one), 'jamais coché tout seul')
+        self._period(calendars=self.calendar | cal | one)
+        for calendar in (cal, one):
+            self.assertEqual(self._planned(self._employee(calendar.name, 'male', calendar), JOUR), [(22, 30)])
 
     def test_poste_de_nuit_avec_un_horaire_qui_passe_minuit(self):
         cal = self._calendar('Nuit', self._night_lines())

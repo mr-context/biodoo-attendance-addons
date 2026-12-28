@@ -16,6 +16,7 @@ termes interdits dans les vues, les menus et les textes affichés par le code.
 | Des employés qui suivent un autre horaire pendant le Ramadan | **groupe à horaire séparé** | équipe, exception |
 | Les dates officielles du Ramadan et de l'Aïd, reçues par biodoo | **annonce officielle** | notification |
 | Une décision des RH dont l'écart a changé depuis | **à revoir** | à recalculer |
+| Un poste qui finit le lendemain | **équipe de nuit**, une ligne par **nuit** (« Shift traversant minuit ») | crossday |
 | Un pointage brut qui n'a pas pu être apparié | **pointage brut rejeté** | anomalie de pointage |
 | La présence reconstituée (entrée → sortie) | **présence** | attendance |
 | Une présence sans sortie, l'employé étant encore au travail | **en cours** | sortie non pointée |

@@ -105,6 +105,15 @@ class HrDzWorkEntryEngine(models.AbstractModel):
             day += timedelta(days=1)
 
     @api.model
+    def _leave_days(self, leave, tz, clip_from, clip_to):
+        """Jours d'un congé : ceux demandés. Le congé de la nuit de dimanche finit lundi à
+        6 h, mais la nuit de lundi est travaillée."""
+        first = leave.request_date_from or self._local_date(leave.date_from, tz)
+        last = leave.request_date_to or self._local_date(leave.date_to - timedelta(seconds=1), tz)
+        first, last = max(first, clip_from), min(last, clip_to)
+        return [first + timedelta(days=n) for n in range((last - first).days + 1)]
+
+    @api.model
     def _calendar(self, employee, version=None):
         """Planning qui s'applique : celui du contrat, sinon celui de l'employé."""
         return (version and version.resource_calendar_id) or employee.resource_calendar_id
@@ -152,8 +161,7 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         # J+1) : la ligne 0-6 du jour J appartient à la nuit de la veille, elle
         # n'est pas un créneau du jour J (sinon : « prévu 00:00-24:00 », retard
         # de 6 h et départ anticipé de 10 h sur chaque nuit — T32).
-        if self._reaches_midnight(calendar, day - timedelta(days=1)):
-            lines -= self._night_tail(calendar, day)
+        lines -= self._night_tail(calendar, day)
         if not lines:
             return []
 
@@ -169,7 +177,7 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         intervals = sorted(interval(line.hour_from, line.hour_to) for line in lines)
         # … et la nuit commencée le jour J se prolonge sur la ligne 0-x du lendemain.
         next_midnight = midnight + timedelta(days=1)
-        tail = self._night_tail(calendar, day + timedelta(days=1)) if self._reaches_midnight(calendar, day) else None
+        tail = self._night_tail(calendar, day + timedelta(days=1))
         if tail:
             first = tail.filtered(lambda a: a.hour_from == 0)
             if first:
@@ -195,15 +203,15 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         return lines
 
     @api.model
-    def _reaches_midnight(self, calendar, day):
-        """Le poste de ce jour, ou sa pause, va-t-il jusqu'à minuit ?"""
-        return any(line.hour_to >= 24 for line in self._day_lines(calendar, day, lunch=True))
-
-    @api.model
     def _night_tail(self, calendar, day, lunch=False):
-        """Lignes de ce jour qui finissent une nuit commencée la veille : celle qui part
-        de 0 h, et ce qui suit une pause (0-2, pause 2-3, puis 3-6). `lunch` : ses pauses."""
-        tail, reach, paused = self.env['resource.calendar.attendance'], 0.0, True
+        """Lignes de ce jour qui finissent une nuit commencée la veille : celle qui part de
+        l'heure où finit la ligne de la veille (24 = 0 h, 26 = 2 h), et ce qui suit une pause
+        (0-2, pause 2-3, puis 3-6). `lunch` : ses pauses."""
+        tail = self.env['resource.calendar.attendance']
+        eve = self._day_lines(calendar, day - timedelta(days=1), lunch=True).sorted('hour_to')[-1:]
+        if not eve or eve.hour_to < 24:
+            return tail
+        reach, paused = eve.hour_to - 24, eve.hour_to == 24 or eve.day_period == 'lunch'
         for line in self._day_lines(calendar, day, lunch=True).sorted('hour_from'):
             is_pause = line.day_period == 'lunch'
             if line.hour_from != reach or not (paused or is_pause):
@@ -217,13 +225,18 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         même après minuit. Aucune un jour où un créneau continu remplace le planning."""
         if not calendar or self._special_hours(employee, calendar, day) is not None:
             return 0.0
-        following = day + timedelta(days=1)
+        return self._hours_of(self._pause_intervals(calendar, day))
+
+    @api.model
+    def _pause_intervals(self, calendar, day):
+        """Pauses du poste qui commence ce jour-là, en heure locale (naïve)."""
         pauses = self._day_lines(calendar, day, lunch=True).filtered(lambda line: line.day_period == 'lunch')
-        if self._reaches_midnight(calendar, day - timedelta(days=1)):
-            pauses -= self._night_tail(calendar, day, lunch=True)
-        if self._reaches_midnight(calendar, day):
-            pauses |= self._night_tail(calendar, following, lunch=True)
-        return sum(line.hour_to - line.hour_from for line in pauses)
+        midnight, following = (datetime.combine(day + timedelta(days=n), time.min) for n in (0, 1))
+        return sorted(
+            (start + timedelta(hours=line.hour_from), start + timedelta(hours=line.hour_to))
+            for start, lines in ((midnight, pauses - self._night_tail(calendar, day, lunch=True)),
+                                 (following, self._night_tail(calendar, day + timedelta(days=1), lunch=True)))
+            for line in lines)
 
     # ── Journée de travail ───────────────────────────────────────────────────
 
@@ -383,7 +396,7 @@ class HrDzWorkEntryEngine(models.AbstractModel):
             if leave.request_unit_hours:
                 hours -= sum(max(0.0, (min(stop, leave.date_to) - max(start, leave.date_from)).total_seconds())
                              for start, stop in spans) / 3600.0
-            elif day in self._local_days(leave.date_from, leave.date_to, tz, day, day):
+            elif self._leave_days(leave, tz, day, day):
                 hours -= whole / 2 if leave.request_unit_half else whole
         return max(hours, 0.0)
 
@@ -606,7 +619,7 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         # Congés validés de l'employé.
         leaves = {}
         for leave in self._validated_leaves(employee, utc_from, utc_to):
-            for day in self._local_days(leave.date_from, leave.date_to, tz, date_from, date_to):
+            for day in self._leave_days(leave, tz, date_from, date_to):
                 leaves.setdefault(day, leave)
 
         facts = []

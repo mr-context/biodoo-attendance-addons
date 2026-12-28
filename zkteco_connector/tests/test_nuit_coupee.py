@@ -115,10 +115,27 @@ class TestNuitCoupeePointee(ResolutionCase):
         both_weeks = evenings[1].copy({'name': 'Du soir, deux semaines'})
         both_weeks.resource_calendar_id = evenings[1].resource_calendar_id.copy()
         both_weeks.resource_calendar_id.switch_calendar_type()      # ajoute un titre à 0 h le lundi
-        for employee in (self.guard, self.night_emp, *evenings, both_weeks, self.day_emp):
+        # La même nuit en une ligne (22-30), sans pause puis coupée par une pause à 2 h.
+        after = {day: str((int(day) + 1) % 7) for day in '60123'}
+        one_line = self.env['hr.employee'].create([{
+            'name': 'Une ligne', 'tz': 'Africa/Algiers', 'resource_calendar_id': self.env['resource.calendar'].create({
+                'name': 'Une ligne', 'tz': 'Africa/Algiers', 'attendance_ids': [
+                    (0, 0, {'name': 'Nuit', 'dayofweek': day, 'hour_from': start, 'hour_to': stop, 'day_period': period})
+                    for day, start, stop, period in lines]}).id}
+            for lines in (
+                [(day, 22, 30, 'afternoon') for day in '60123'],
+                [line for day in '60123' for line in (
+                    (day, 22, 26, 'afternoon'), (after[day], 2, 3, 'lunch'), (after[day], 3, 6, 'morning'))])])
+        for employee in one_line:
+            self.assertEqual([self.Attlog._night_bounds(employee, day) for day in days],
+                             [self.Attlog._night_bounds(self.guard, day) for day in days])
+        self.assertEqual([self.Attlog._allowed_break_hours(employee, days[0]) for employee in one_line], [0, 1])
+        for employee in (self.guard, self.night_emp, *evenings, both_weeks, *one_line, self.day_emp):
             expected = [self.Attlog._night_bounds(employee, day) for day in days]
+            pauses = [self.Attlog._allowed_break_hours(employee, day) for day in days]
             with patch.object(type(self.Attlog), '_dz_engine', lambda self: None):
                 self.assertEqual([self.Attlog._night_bounds(employee, day) for day in days], expected)
+                self.assertEqual([self.Attlog._allowed_break_hours(employee, day) for day in days], pauses)
         self.assertIsNone(expected[0], 'employé de jour')
 
 

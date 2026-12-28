@@ -405,9 +405,12 @@ class ZktecoDeviceAttlog(models.Model):
     @api.model
     def _night_tail(self, calendar, day):
         """Sans le moteur : lignes de ce jour, pauses comprises, qui finissent la nuit de la
-        veille. Odoo impose de saisir une nuit en deux (22-24, puis 0-6 le lendemain)."""
-        tail, reach, paused = self.env['resource.calendar.attendance'], 0.0, True
-        if any(line.hour_to >= 24 for line in self._calendar_lines(calendar, day - timedelta(days=1), lunch=True)):
+        veille. Odoo impose de saisir une nuit en deux (22-24, puis 0-6 le lendemain) ; biodoo
+        la saisit aussi en une ligne (22-30), coupée seulement par une pause."""
+        tail = self.env['resource.calendar.attendance']
+        eve = self._calendar_lines(calendar, day - timedelta(days=1), lunch=True).sorted('hour_to')[-1:]
+        if eve and eve.hour_to >= 24:
+            reach, paused = eve.hour_to - 24, eve.hour_to == 24 or eve.day_period == 'lunch'
             for line in self._calendar_lines(calendar, day, lunch=True).sorted('hour_from'):
                 is_pause = line.day_period == 'lunch'
                 if line.hour_from != reach or not (paused or is_pause):

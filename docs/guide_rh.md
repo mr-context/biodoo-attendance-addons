@@ -139,6 +139,25 @@ puis **Confirmer** (l'avenant peut s'imprimer) et **Appliquer au contrat**.
 Le numéro et le statut du contrat ne changent pas. Une période d'essai prolongée ou
 confirmée l'est pour tout le contrat.
 
+### L'horaire d'une équipe de nuit
+
+Menu **Employés** → Configuration → Horaires de travail. Ouvrez l'horaire et activez
+**Shift traversant minuit** : une nuit tient sur **une seule ligne**, dimanche 22:00 à 06:00.
+Le jour de fin (lundi) s'affiche tout seul.
+
+- **Horaire déjà saisi en deux lignes** (22:00 – 24:00, puis 00:00 – 06:00) : le bouton les
+  réunit. Désactivez-le, et vous retrouvez vos deux lignes. Rien ne change avant
+  « Enregistrer ».
+- **Pause pendant la nuit** : trois lignes, avec leur vrai jour. Dimanche 22:00 – 02:00, puis
+  lundi 02:00 – 03:00 avec la période « Pause », puis lundi 03:00 – 06:00. La colonne
+  « Compte pour » rappelle que ces heures du lundi sont celles de la nuit de dimanche.
+- **Congés** : avec une ligne par nuit, la nuit de dimanche vaut 1 jour et 8 h, et la semaine
+  5 jours et 40 h. Une demi-journée est une moitié de la nuit. En deux lignes, le dernier
+  jour d'un congé s'arrête à minuit : 2 h seulement pour la nuit de dimanche.
+
+Pointages, retards, heures supplémentaires et paie sont les mêmes des deux façons. Un
+horaire que vous ne touchez pas ne change pas.
+
 ## 3. Les demandes des salariés
 
 Les demandes (congé, sortie, mission, prêt) suivent toujours le même circuit :
@@ -160,9 +179,8 @@ de nuit réessaie.
 - *Équipe de nuit* : une nuit appartient au jour où elle commence. Celle du dimanche
   22 h au lundi 6 h est la journée du dimanche, même si le lundi est férié, si le mois
   change à minuit, ou si l'équipe passe de jour dès le lundi. Une pause pointée ne la
-  coupe pas : la reprise de 3 h du matin reste au dimanche. Au planning, saisissez la
-  nuit en deux lignes (22 h – 24 h, puis 0 h – 6 h le lendemain) et la pause à son heure,
-  même à minuit.
+  coupe pas : la reprise de 3 h du matin reste au dimanche. Pour la
+  saisir au planning, voir « L'horaire d'une équipe de nuit ».
 - *Poste du soir* (14 h – 22 h, 15 h – 23 h, 16 h – 24 h) : resté jusqu'à 0 h 30, l'employé
   est encore dans la même journée, et les heures en plus comptent ce jour-là. Cela vaut
   jusqu'à 3 h après la fin du poste.

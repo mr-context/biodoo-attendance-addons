@@ -178,8 +178,9 @@ class AttendanceDashboardController(http.Controller):
                 in_scope,
                 ('employee_id.company_id', '=', company.id),
                 ('state', '=', 'validate'),
-                ('date_from', '<=', end_utc),
-                ('date_to', '>=', start_utc),
+                # Jours demandés : le congé de la nuit de dimanche finit lundi à 6 h.
+                ('request_date_from', '<=', d),
+                ('request_date_to', '>=', d),
             ]).ids
 
         # Cumul depuis toujours jusqu'à la date sélectionnée (incluse) — pas
