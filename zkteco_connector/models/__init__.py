@@ -16,3 +16,4 @@ from . import zkteco_ac_handler
 from . import zkteco_license_handler
 from . import zkteco_bridge_handler
 from . import zkteco_enroll_face_wizard
+from . import res_company

@@ -3,6 +3,7 @@ import base64
 import binascii
 import logging
 from datetime import timedelta
+from itertools import chain
 
 import pytz
 
@@ -489,7 +490,7 @@ class HrEmployee(models.Model):
 
     def _zkteco_settle_number(self, users):
         """Le numéro de l'employé une fois rattaché à ces fiches de pointeuse : le sien s'il en
-        a un, sinon celui de la pointeuse s'il est libre, sinon un nouveau."""
+        a un, sinon celui de la pointeuse s'il convient, sinon un nouveau."""
         self.ensure_one()
         taken = self.zkteco_pin and [
             device for device in users.device_id if self._zkteco_number_taken(device) - users]
@@ -497,30 +498,54 @@ class HrEmployee(models.Model):
             return
         if taken and self._zkteco_present_users():
             self._zkteco_check_number(taken[0])     # déjà sur d'autres pointeuses : au RH de trancher
-        local = users[0].pin
-        self.sudo().zkteco_pin = local if self._zkteco_pin_free(local, users) else self._next_zkteco_pin()
+        self.sudo().zkteco_pin = self._zkteco_number_for(self.company_id, users)
 
     @api.model
-    def _next_zkteco_pin(self):
-        """Retourne le prochain PIN libre = max(PIN utilisés sous le plafond) + 1.
+    def _zkteco_number_for(self, company, users):
+        """Le numéro d'une personne de la pointeuse (`users` : ses fiches) qui n'en a pas dans Odoo :
+        le même s'il est libre et de sa société, sinon un nouveau."""
+        local = users[0].pin
+        return local if company._zkteco_own_number(local) and self._zkteco_pin_free(local, users) \
+            else self._next_zkteco_pin(company)
 
-        On considère À LA FOIS les zkteco_pin déjà attribués aux employés ET tous
-        les zkteco.device.user.pin remontés des pointeuses (le sas contient déjà
-        tous les PIN existant physiquement sur les devices). Garantit un empcode
-        libre PARTOUT sans interroger les pointeuses en direct.
-        """
-        plafond = self._zkteco_pin_upper_bound()
-        used = self._zkteco_pins_in_use()
-        if plafond is not None:
-            used = {p for p in used if p < plafond}
-        suivant = max(used, default=0) + 1
-        if plafond is not None and suivant >= plafond:
-            raise UserError(_("Plus aucun PIN libre sous %s.", plafond))
-        return str(suivant)
+    @api.model
+    def _zkteco_free_numbers(self, company=None, taken=()):
+        """Les numéros libres, l'un après l'autre : ceux de la société si elle a un préfixe, sinon la
+        suite du plus grand, hors des numéros des autres sociétés.
+
+        Libre veut dire : ni un employé, ni une pointeuse ne l'a. Le sas contient tous les numéros des
+        pointeuses, il n'y a donc pas à les interroger."""
+        used = self._zkteco_pins_in_use() | set(taken)
+        block = company and company.sudo()._zkteco_number_block()
+        if block:
+            last = max((pin for pin in used if pin in block), default=block.start)
+            for pin in chain(range(last + 1, block.stop), range(block.start + 1, last)):
+                if pin not in used:
+                    yield str(pin)
+            raise UserError(_(
+                "%(company)s n'a plus de numéro libre (%(range)s). Ajoutez un chiffre dans la fiche de la "
+                "société, onglet Pointeuses.", company=company.name, range=company.sudo().zkteco_number_range))
+        ceiling = self._zkteco_pin_upper_bound()
+        blocks = self.env['res.company']._zkteco_reserved_blocks().values()
+        pin = max((pin for pin in used if (ceiling is None or pin < ceiling)
+                   and not any(pin in block for block in blocks)), default=0) + 1
+        while ceiling is None or pin < ceiling:
+            reserved = next((block for block in blocks if pin in block), None)
+            if reserved:
+                pin = reserved.stop
+                continue
+            if pin not in used:
+                yield str(pin)
+            pin += 1
+        raise UserError(_("Plus aucun PIN libre sous %s.", ceiling))
+
+    @api.model
+    def _next_zkteco_pin(self, company=None):
+        """Le prochain numéro libre, pour un employé de cette société (sans société : un contact)."""
+        return next(self._zkteco_free_numbers(company))
 
     @api.model_create_multi
     def create(self, vals_list):
-        reserved = None
         # À l'IMPORT d'un fichier client, les salariés existent déjà sur les
         # pointeuses avec leurs vrais badges : leur réserver un PIN arbitraire
         # (2, 3, 4…) cassait tout rattachement, et pouvait même tomber sur le
@@ -528,15 +553,16 @@ class HrEmployee(models.Model):
         # ou par « À rattacher à un employé » quand la pointeuse envoie ses badges.
         if self.env.context.get('import_file'):
             return super().create(vals_list)
-        plafond = self._zkteco_pin_upper_bound()  # calculé une seule fois
+        given = {int(vals['zkteco_pin']) for vals in vals_list
+                 if vals.get('zkteco_pin') and str(vals['zkteco_pin']).isdecimal()}
+        numbers = {}    # une suite par société à préfixe, une seule pour toutes les autres
         for vals in vals_list:
             if not vals.get('zkteco_pin'):
-                # incrémente dans le lot pour éviter les collisions multi-create
-                reserved = (int(self._next_zkteco_pin()) if reserved is None
-                            else reserved + 1)
-                if plafond is not None and reserved >= plafond:
-                    raise UserError(_("Plus aucun PIN libre sous %s.", plafond))
-                vals['zkteco_pin'] = str(reserved)
+                company = self.env['res.company'].browse(vals.get('company_id') or self.env.company.id)
+                key = company if company.sudo()._zkteco_number_block() else None
+                if key not in numbers:
+                    numbers[key] = self._zkteco_free_numbers(key, given)
+                vals['zkteco_pin'] = next(numbers[key])
         return super().create(vals_list)
 
     # ── write override — détecte les changements d'autorisation ──

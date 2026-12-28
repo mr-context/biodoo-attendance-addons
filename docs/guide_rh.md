@@ -56,6 +56,15 @@ aucun n'est perdu, ils entrent dans les présences dès le rattachement.
   société de cette pointeuse. Ceux dont le numéro y est déjà pris ne sont pas envoyés, et
   leurs noms s'affichent.
 
+### Des numéros différents pour chaque société
+
+Dans la fiche de la société, onglet **Pointeuses**, choisissez par quoi commencent les
+numéros : **1** pour la première société (10001, 10002…), **2** pour la deuxième (20001,
+20002…). On sait alors à quelle société est un numéro en le lisant, et deux sociétés n'ont
+jamais le même. Des chiffres seulement : la pointeuse n'accepte ni lettre ni tiret.
+
+Le réglage sert aux nouveaux numéros. Ceux déjà donnés ne changent pas tout seuls.
+
 ### Quand le numéro change sur la pointeuse
 
 La même personne peut avoir le 55 sur la pointeuse et un autre numéro dans Odoo. Au

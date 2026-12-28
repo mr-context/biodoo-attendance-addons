@@ -73,14 +73,14 @@ class ZktecoUserMappingWizard(models.TransientModel):
         if not name:
             raise UserError('Nom requis pour créer un employé.')
 
-        # Il garde le numéro de la pointeuse s'il est libre ; s'il est déjà à un autre employé,
-        # il en reçoit un nouveau : le même numéro n'est pas la même personne.
+        # Il garde le numéro de la pointeuse s'il est libre et de sa société ; sinon il en reçoit
+        # un nouveau : le même numéro n'est pas la même personne.
         user, Employee = self.device_user_id, self.env['hr.employee'].sudo()
-        users = user | user._zkteco_same_person()
+        company = user.company_id or self.env.company
         user._do_map(Employee.create({
             'name': name,
-            'company_id': user.company_id.id or self.env.company.id,
-            'zkteco_pin': user.pin if Employee._zkteco_pin_free(user.pin, users) else Employee._next_zkteco_pin(),
+            'company_id': company.id,
+            'zkteco_pin': Employee._zkteco_number_for(company, user | user._zkteco_same_person()),
         }))
 
         return {'type': 'ir.actions.act_window_close'}

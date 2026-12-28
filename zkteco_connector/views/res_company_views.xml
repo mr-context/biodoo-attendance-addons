@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="res_company_view_form_zkteco" model="ir.ui.view">
+        <field name="name">res.company.form.zkteco</field>
+        <field name="model">res.company</field>
+        <field name="inherit_id" ref="base.view_company_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='general_info']" position="after">
+                <page string="Pointeuses" name="page_zkteco">
+                    <group string="Numéros des employés sur les pointeuses">
+                        <group>
+                            <field name="zkteco_number_prefix" placeholder="1"/>
+                            <field name="zkteco_number_length" invisible="not zkteco_number_prefix"
+                                   required="zkteco_number_prefix"/>
+                            <field name="zkteco_number_range" invisible="not zkteco_number_range"/>
+                        </group>
+                        <div class="text-muted">
+                            Un chiffre différent par société, et deux sociétés n'ont jamais le même numéro :
+                            1 donne 10001, 10002… ; 2 donne 20001, 20002…<br/>
+                            Seuls les nouveaux numéros suivent ce réglage. Ceux déjà donnés ne changent pas tout seuls.
+                        </div>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>
