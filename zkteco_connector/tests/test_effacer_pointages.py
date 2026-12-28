@@ -91,6 +91,7 @@ class TestEffacerPointages(TransactionCase):
         self._pret()
         self._sans_relecture()
         self._relecture(etat='error', code=412)
+        self._commande('INFO')      # après la relecture, même si l'horloge a changé de seconde
         self.assertEqual(self._efface(), ['CLEAR LOG'])
 
     # ── relecture ──
@@ -269,7 +270,8 @@ class TestEffacerPointages(TransactionCase):
         self.env.cr.execute("UPDATE zkteco_device_attlog SET create_date = timestamp WHERE device_id = %s", [self.device.id])
         self._changer_fuseau(days=40)
         [relecture, _info] = self._commandes(self._assistant('').action_relire_pointages)
-        debut = (fields.Datetime.now() - timedelta(days=39)).strftime('QUERY_ATTLOG START=%Y-%m-%dT')
+        debut = self.device._heure_locale(fields.Datetime.now() - timedelta(days=39)).strftime(
+            'QUERY_ATTLOG START=%Y-%m-%dT')
         self.assertTrue(relecture.startswith(debut), relecture)
         self._pret()
         self._refuse('fuseau')
