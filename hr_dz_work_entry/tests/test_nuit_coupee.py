@@ -69,6 +69,12 @@ class TestPausePointee(NuitCoupeeCase):
         self._cut_night(self.veilleur, DIMANCHE, pause=30, back=30.5, stop=32.5)
         self.assertEqual([self._overtime(self.veilleur, day) for day in (DIMANCHE, LUNDI)], [2.0, 0.0])
 
+    def test_revenu_en_journee(self):
+        """Sorti à 6 h, revenu de 8 h à 16 h : c'est la journée du lundi."""
+        self._punch(self.veilleur, DIMANCHE, 22, 30)
+        self._punch(self.veilleur, LUNDI, 8, 16)
+        self.assertEqual(self._days(self.veilleur), [DIMANCHE, LUNDI])
+
     def test_plusieurs_pauses(self):
         for start, stop in ((22, 23.5), (24.25, 27), (27.5, 30)):
             self._punch(self.veilleur, DIMANCHE, start, stop)
@@ -246,7 +252,80 @@ class TestPosteQuiFinitAMinuit(NuitCoupeeCase):
         self.assertEqual([self._entries(agent, day)['WORK100'] for day in SEMAINE[:2]], [8.0, 8.0])
 
     def test_jour_sans_horaire(self):
-        """Repos, planning vide ou horaire flexible : aucune nuit, et aucune erreur."""
-        for calendar in (self.nuit, self.souple, self._calendar('Vide', [])):
+        """Repos d'un employé de jour, planning vide ou horaire flexible : aucune nuit, et
+        aucune erreur."""
+        for calendar in (self.jour, self.souple, self._calendar('Vide', [])):
             employee = self._employee(calendar.name, calendar)
             self.assertIsNone(self.engine._night_bounds(employee, SAMEDI))
+
+
+@tagged('post_install', '-at_install', 'dz_nuit', 'dz_minuit')
+class TestPosteQuiCommenceAMinuit(NuitCoupeeCase):
+    """D47 : arrivé à 23 h 48 pour 0 h - 8 h."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.agent = cls._employee('De minuit', cls._calendar('Minuit', [(day, 0, 8) for day in '60123']))
+
+    def test_semaine(self):
+        for day in SEMAINE:
+            self._punch(self.agent, day, -0.2, 8)
+        self.assertEqual(self._days(self.agent), SEMAINE)
+        self.engine.sync(self.agent, DIMANCHE - timedelta(days=1), SAMEDI)
+        self.assertFalse(self._entries(self.agent, DIMANCHE - timedelta(days=1)), 'samedi : repos')
+        for day in SEMAINE:
+            self.assertEqual(self._overtime(self.agent, day), 0.2)
+            self.assertEqual(self._entries(self.agent, day)['WORK100'], 8.0)
+            self.assertNotIn('ABSENT', self._entries(self.agent, day))
+
+    def test_arrive_a_l_heure(self):
+        """À 0 h 05 ou à 0 h pile : aucune heure sup. (Odoo n'attendait que 7 h)."""
+        self._punch(self.agent, DIMANCHE, 5 / 60, 8)
+        self._punch(self.agent, LUNDI, 0, 8)
+        self.assertEqual([self._overtime(self.agent, day) for day in (DIMANCHE, LUNDI)], [0.0, 0.0])
+        Rule = self.env['hr.attendance.overtime.rule']
+        self.assertAlmostEqual(
+            Rule._get_expected_hours_from_contract(LUNDI, self.agent.version_id, 'week'), 40.0)
+
+    def test_premier_du_mois(self):
+        premier = date(2026, 10, 1)
+        self._punch(self.agent, premier, -0.2, 8)
+        self.assertEqual(self._days(self.agent), [premier])
+
+    def test_apres_midi_saisie_en_retard(self):
+        """Rotation non saisie : 16 h - 20 h, pause, 20 h 30 - 23 h 55. L'après-midi dit que
+        la reprise est encore celle du jour."""
+        after = self._punch(self.agent, DIMANCHE, 20.5, 23.9)
+        self.assertEqual(after.date, LUNDI)
+        afternoon = self._punch(self.agent, DIMANCHE, 16, 20)
+        self.assertEqual(after.date, DIMANCHE)
+        afternoon.unlink()
+        self.assertEqual(after.date, LUNDI)
+
+    def test_autres_horaires(self):
+        """Seul un poste qui commence vers minuit prend la soirée de la veille."""
+        matin = self._employee('Du matin', self._calendar('Matin', [(day, 5, 13) for day in '60123']))
+        for employee in (matin, self.veilleur, self._employee('De jour', self.jour), self._employee('Libre', self.souple)):
+            self._punch(employee, DIMANCHE, 23.5, 23.9)
+            self.assertEqual(self._days(employee), [DIMANCHE], employee.name)
+
+
+@tagged('post_install', '-at_install', 'dz_nuit', 'dz_minuit')
+class TestNuitUnJourDeRepos(NuitCoupeeCase):
+    """D48 : la nuit du vendredi, coupée ou non, est la journée du vendredi."""
+
+    def test_heures_payees_le_bon_jour(self):
+        self._cut_night(self.veilleur, VENDREDI)
+        self._punch(self.veilleur, SAMEDI, 22, 30)
+        self._punch(self.veilleur, SAMEDI + timedelta(days=1), 22, 30)
+        self.assertEqual(self._days(self.veilleur), [VENDREDI, VENDREDI, SAMEDI, SAMEDI + timedelta(days=1)])
+        self.assertEqual([self._overtime(self.veilleur, VENDREDI + timedelta(days=n)) for n in range(3)],
+                         [7.0, 8.0, 0.0])
+
+    def test_dernier_jour_travaille(self):
+        """Planning mixte : le repos suit les heures du jour travaillé qui le précède."""
+        agent = self._employee('Mixte', self._calendar(
+            'Mixte', [('6', 22, 24), ('0', 0, 6), ('2', 8, 16)]))
+        self.assertTrue(self.engine._night_bounds(agent, LUNDI), 'lendemain de la nuit du dimanche')
+        self.assertIsNone(self.engine._night_bounds(agent, VENDREDI), 'après le mercredi de jour')

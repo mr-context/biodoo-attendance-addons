@@ -47,10 +47,16 @@ _logger = logging.getLogger(__name__)
 
 ENGINE_CTX = 'dz_work_entry_engine'
 DEFAULT_TZ = 'Africa/Algiers'
-# Retour d'une nuit de travail : au-delà, c'est la journée suivante.
+# Sortie d'une nuit de travail : au-delà, c'est la journée suivante. Une arrivée, elle,
+# n'est encore cette nuit que dans l'heure qui suit sa fin.
 NIGHT_MARGIN = timedelta(hours=3)
+NIGHT_RETURN = timedelta(hours=1)
 # Arrivé en avance : jusque-là, c'est déjà le début de la nuit.
 NIGHT_EARLY = timedelta(hours=4)
+# Un jour de repos, l'employé a pu venir en journée : seule une arrivée proche compte.
+NIGHT_EARLY_REST = timedelta(hours=2)
+# Poste de minuit : jusqu'à 4 h de remplacement avant son début, et 1 h de marge.
+MIDNIGHT_EARLY = timedelta(hours=5)
 # Un férié saisi en heure universelle ou européenne déborde de 1 h sur le jour voisin.
 HOLIDAY_OVERFLOW = timedelta(hours=2)
 
@@ -220,19 +226,36 @@ class HrDzWorkEntryEngine(models.AbstractModel):
     # ── Journée de travail ───────────────────────────────────────────────────
 
     @api.model
+    def _planned_on(self, employee, day):
+        """Créneaux prévus ce jour-là, dans l'horaire en vigueur ce jour-là."""
+        return self._planned_intervals(employee, self._calendar(employee, employee._get_version(day)), day)
+
+    @api.model
+    def _shift_on(self, employee, day):
+        """Créneaux prévus ; un jour de repos, ceux du dernier jour travaillé du même
+        planning : appelé ce jour-là, l'employé vient à ses heures habituelles."""
+        calendar = self._calendar(employee, employee._get_version(day))
+        intervals = self._planned_intervals(employee, calendar, day)
+        if intervals or not calendar or calendar.flexible_hours or not calendar.attendance_ids:
+            return intervals
+        for back in (timedelta(days=n) for n in range(1, 14)):
+            usual = self._planned_intervals(employee, calendar, day - back)
+            if usual:
+                return [(start + back, stop + back) for start, stop in usual]
+        return []
+
+    @api.model
     def _night_bounds(self, employee, day):
-        """(début, milieu, limite) de la nuit prévue qui commence ce jour-là, en heure
-        locale ; None si le poste finit avant minuit. S'il finit à minuit pile (16 h -
+        """(début, depuis, milieu, retour, limite) de la nuit qui commence ce jour-là, en
+        heure locale ; None si le poste finit avant minuit. S'il finit à minuit pile (16 h -
         24 h), la sortie se pointe après : c'est encore cette journée-là.
 
-        Une arrivée d'avant la limite est encore celle de cette nuit : 3 h après sa fin,
-        au plus tard 1 h avant le poste suivant (passage nuit → jour sans repos)."""
-        def planned(moment):
-            return self._planned_intervals(
-                employee, self._calendar(employee, employee._get_version(moment)), moment)
-
+        La nuit a eu lieu si l'employé a pointé entre « depuis » et « milieu ». Une sortie
+        est encore la sienne jusqu'à la limite : 3 h après sa fin, au plus tard 1 h avant
+        le poste suivant (passage nuit → jour sans repos). Une arrivée, jusqu'à « retour » :
+        sorti à 6 h et revenu à 8 h, c'est une autre journée."""
         midnight = datetime.combine(day + timedelta(days=1), time.min)
-        intervals = planned(day)
+        intervals = self._shift_on(employee, day)
         stop = max((stop for _start, stop in intervals), default=None)
         if stop is None or stop < midnight:
             return None
@@ -241,39 +264,81 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         for before, until in reversed(intervals):
             if before < start and start - until <= NIGHT_MARGIN:
                 start = before
-        limit = stop + NIGHT_MARGIN
-        following = planned(day + timedelta(days=1))
+        limit, back = stop + NIGHT_MARGIN, stop + NIGHT_RETURN
+        following = self._planned_on(employee, day + timedelta(days=1))
         if following:
             limit = min(limit, following[0][0] - timedelta(hours=1))
-        return start, start + (stop - start) / 2, max(limit, midnight)
+        since = start - (NIGHT_EARLY if self._planned_on(employee, day) else NIGHT_EARLY_REST)
+        limit = max(limit, midnight)
+        return start, since, start + (stop - start) / 2, min(back, limit), limit
+
+    @api.model
+    def _early_bounds(self, employee, day):
+        """(depuis, début) pour un poste qui commence vers minuit (0 h - 8 h), en heure
+        locale ; None pour tout autre poste.
+
+        On arrive à 23 h 48 : à partir de « début », la veille au soir, une arrivée est
+        celle de `day`. Sauf si l'employé a pointé entre « depuis » et « début » : son
+        après-midi de la veille est en cours (rotation non saisie), rien n'est avancé."""
+        midnight = datetime.combine(day, time.min)
+        intervals = self._shift_on(employee, day)
+        if not intervals or intervals[0][0] > midnight + timedelta(hours=1):
+            return None
+        early = intervals[0][0] - MIDNIGHT_EARLY
+        since = early - timedelta(hours=6)
+        eve = self._shift_on(employee, day - timedelta(days=1))
+        if eve:
+            stop = max(stop for _start, stop in eve)
+            # Il a pu rester 4 h de plus la veille : ce pointage-là n'est pas une arrivée.
+            early, since = max(early, stop), max(since, stop + timedelta(hours=5))
+        return (min(since, early), early) if early < midnight else None
 
     @api.model
     def _work_day(self, employee, check_in, day):
-        """Journée de travail d'une arrivée : `day`, son jour local, ou la veille si elle
-        reprend une nuit commencée la veille.
+        """Journée de travail d'une arrivée : `day`, son jour local, sauf autour de minuit.
 
-        La nuit a eu lieu si quelqu'un l'a commencée : une arrivée entre 4 h avant son
-        début et son milieu. Sinon (rotation non saisie, remplacement), une équipe sur
-        l'horaire de nuit qui travaille le matin garde sa matinée."""
-        previous = day - timedelta(days=1)
-        night = self._night_bounds(employee, previous)
-        if not night:
-            return day
-        tz = self._tz(employee)
-        start, middle, limit = (self._to_utc(moment, tz) for moment in night)
-        if check_in >= limit:
-            return day
-        if check_in < middle or self.env['hr.attendance'].sudo().search_count([
-                ('employee_id', '=', employee.id), ('check_in', '>=', start - NIGHT_EARLY),
-                ('check_in', '<', middle)], limit=1):
-            return previous
+        - La veille, si elle reprend ou commence en retard une nuit de la veille. Si
+          aucune nuit n'a eu lieu (rotation non saisie, remplacement), une équipe sur
+          l'horaire de nuit qui travaille le matin garde sa matinée.
+        - Le lendemain, si elle précède de peu un poste qui commence à minuit."""
+        tz, Attendance = self._tz(employee), self.env['hr.attendance'].sudo()
+        night = self._night_bounds(employee, day - timedelta(days=1))
+        if night:
+            since, middle, back = (self._to_utc(moment, tz) for moment in night[1:4])
+            if check_in < middle or check_in < back and Attendance.search_count([
+                    ('employee_id', '=', employee.id), ('check_in', '>=', since),
+                    ('check_in', '<', middle)], limit=1):
+                return day - timedelta(days=1)
+        early = self._early_bounds(employee, day + timedelta(days=1))
+        if early:
+            since, start = (self._to_utc(moment, tz) for moment in early)
+            if check_in >= start and not Attendance.search_count([
+                    ('employee_id', '=', employee.id), '|',
+                    '&', ('check_in', '>=', since), ('check_in', '<', start),
+                    '&', ('check_out', '>=', since), ('check_out', '<', start)], limit=1):
+                return day + timedelta(days=1)
         return day
 
     @api.model
-    def _ends_next_day(self, calendar, day):
-        """Le poste de ce jour passe-t-il minuit ?"""
-        midnight = datetime.combine(day + timedelta(days=1), time.min)
-        return any(stop > midnight for _start, stop in self._usual_intervals(calendar, day))
+    def _unplanned_night(self, employee, day, check_in, check_out):
+        """Cette présence du jour `day` déborde-t-elle sur un autre jour sans que l'horaire
+        touche ce minuit-là ?"""
+        tz = self._tz(employee)
+        midnight, following = (datetime.combine(day + timedelta(days=n), time.min) for n in (0, 1))
+        before = self._local_date(check_in, tz) < day
+        if not before and self._local_date(check_out - timedelta(seconds=1), tz) <= day:
+            return False
+        intervals = self._planned_on(employee, day)
+        if before:
+            return not intervals or intervals[0][0] > midnight + timedelta(hours=1)
+        return not intervals or max(stop for _start, stop in intervals) < following
+
+    @api.model
+    def _leaves_utc_day(self, calendar, day, tz):
+        """Le poste de ce jour sort-il de la journée en heure universelle, celle qu'Odoo
+        lit ? Vrai s'il passe minuit, et pour 0 h - 8 h à Alger (23 h - 7 h)."""
+        return any(self._to_utc(start, tz).date() != day or self._to_utc(stop - timedelta(seconds=1), tz).date() != day
+                   for start, stop in self._usual_intervals(calendar, day))
 
     @api.model
     def _expected_hours(self, employee, calendar, day):
@@ -283,6 +348,8 @@ class HrDzWorkEntryEngine(models.AbstractModel):
         - Poste de nuit : la nuit appartient tout entière au jour où elle commence. Odoo
           la coupe à minuit : il attendait 3 h de la première nuit de la semaine, et les
           5 autres passaient en heures sup.
+        - Poste de 0 h : Odoo en compte la première heure la veille (0 h à Alger = 23 h en
+          heure universelle) ; il attendait 7 h au lieu de 8.
         - Horaire flexible : la durée du jour. Odoo lit la journée en heure universelle,
           donc sur deux jours d'Alger, et attendait le double.
 
@@ -296,7 +363,7 @@ class HrDzWorkEntryEngine(models.AbstractModel):
             hours, spans = calendar.hours_per_day if special is None else special, [(day_start, day_stop)]
             if not hours:
                 return None
-        elif self._ends_next_day(calendar, day) or self._ends_next_day(calendar, day - timedelta(days=1)):
+        elif any(self._leaves_utc_day(calendar, day + timedelta(days=n), tz) for n in (0, -1, 1)):
             intervals = self._planned_intervals(employee, calendar, day)
             hours = self._hours_of(intervals)
             spans = [(self._to_utc(start, tz), self._to_utc(stop, tz)) for start, stop in intervals]

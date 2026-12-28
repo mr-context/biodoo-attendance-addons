@@ -104,8 +104,8 @@ class TestNuitCoupeePointee(ResolutionCase):
         self.assertEqual(self.Attlog._suggest_entry_dt(self.day_emp, utc(9, 17)), utc(9, 8), 'jour de repos')
 
     def test_sans_le_module_des_prestations(self):
-        """Le connecteur des pointeuses seul lit la même nuit dans le planning."""
-        days = [date(2026, 10, day) for day in range(4, 11)]
+        """Le connecteur des pointeuses seul lit la même nuit prévue dans le planning."""
+        days = [date(2026, 10, day) for day in range(4, 9)]
         evening = self.env['hr.employee'].create({
             'name': 'Du soir', 'tz': 'Africa/Algiers', 'resource_calendar_id': self.env['resource.calendar'].create({
                 'name': '16 h - minuit', 'tz': 'Africa/Algiers', 'attendance_ids': [
@@ -204,3 +204,125 @@ class TestPosteQuiFinitAMinuit(ResolutionCase):
     def test_reprise_apres_minuit(self):
         """Pause à 23 h 45, reprise à 0 h 15 : toujours la journée du soir."""
         self._check_week(self._agent((16, 24, 'afternoon')), (0, 16, 0), (0, 23, 45), (1, 0, 15), (1, 1, 30))
+
+
+@tagged('post_install', '-at_install', 'dz_attlog', 'dz_minuit')
+class TestPosteQuiCommenceAMinuit(ResolutionCase):
+    """D47 : 0 h - 8 h, tout le monde arrive un peu avant minuit. C'est déjà la journée qui
+    commence, pas la veille."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.startClassPatcher(freeze_time('2026-10-12 12:00:00'))
+        cls.calendar = cls.env['resource.calendar'].create({
+            'name': 'Minuit', 'tz': 'Africa/Algiers', 'attendance_ids': [
+                (0, 0, {'name': 'Minuit', 'dayofweek': day, 'hour_from': 0, 'hour_to': 8, 'day_period': 'morning'})
+                for day in '60123']})
+        cls.agent = cls.env['hr.employee'].create({
+            'name': 'De minuit', 'zkteco_pin': '508', 'tz': 'Africa/Algiers', 'resource_calendar_id': cls.calendar.id})
+        cls.agent.version_id.write({'date_version': date(2026, 1, 1), 'contract_date_start': date(2026, 1, 1)})
+
+    def _check(self, *presences):
+        """presences : (entrée, sortie, jour d'octobre), pointées puis relues."""
+        for start, stop, _day in presences:
+            self._device_punch(self.agent, start)
+            self._device_punch(self.agent, stop)
+        self._read(*presences)
+
+    def _read(self, *presences):
+        attendances = self._atts(self.agent)
+        self.assertEqual([(a.check_in, a.check_out, a.date.day) for a in attendances], list(presences))
+        for attendance in attendances:
+            self.assertEqual(self.Attlog._work_day_of(self.agent, attendance.check_in), attendance.date)
+        self.assertFalse(self.Attlog.search([('employee_id', '=', self.agent.id), ('state', '=', 'anomaly')]))
+
+    def test_semaine_entiere(self):
+        """Du samedi soir au jeudi matin, en avance ou en retard de quelques minutes."""
+        self._check(*[(utc(day - 1, 23, 48), utc(day, 8, 5), day) for day in (4, 5)],
+                    (utc(6, 0, 5), utc(6, 7, 58), 6),
+                    *[(utc(day - 1, 23, 48), utc(day, 8, 5), day) for day in (7, 8)])
+
+    def test_pointages_recus_dans_le_desordre(self):
+        punches = [(utc(day - 1, 23, 48), utc(day, 8, 5), day) for day in (4, 5, 6)]
+        for moment in sorted((moment for punch in punches for moment in punch[:2]), key=lambda m: (m.hour, -m.day)):
+            self._device_punch(self.agent, moment)
+        self._read(*punches)
+
+    def test_pause_pointee(self):
+        self._check((utc(4, 23, 48), utc(5, 4), 5), (utc(5, 4, 30), utc(5, 8), 5),
+                    (utc(5, 23, 48), utc(6, 4), 6), (utc(6, 4, 30), utc(6, 8), 6))
+
+    def test_venu_quatre_heures_plus_tot(self):
+        """Remplacement partagé : l'un reste jusqu'à midi, l'autre arrive pour 20 h."""
+        self._check((utc(4, 23, 48), utc(5, 12, 5), 5), (utc(5, 19, 55), utc(6, 8), 6))
+
+    def test_poste_du_soir_non_saisi(self):
+        """Resté sur l'horaire de minuit, il travaille 16 h - 23 h 55 : sa sortie n'est pas
+        une arrivée."""
+        self._check(*[(utc(day, 16), utc(day, 23, 55), day) for day in (4, 5, 6)])
+
+    def test_travaille_un_jour_de_repos(self):
+        self._check((utc(8, 23, 48), utc(9, 8, 5), 9))
+
+    def test_heure_d_entree_proposee(self):
+        self.assertEqual(self.Attlog._suggest_entry_dt(self.agent, utc(5, 8, 5)), utc(5, 0))
+
+
+@tagged('post_install', '-at_install', 'dz_attlog', 'dz_minuit')
+class TestNuitUnJourDeRepos(ResolutionCase):
+    """D48 : appelé un jour de repos, l'employé de nuit vient à ses heures habituelles."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.startClassPatcher(freeze_time('2026-10-20 12:00:00'))
+        cls.evening_cal = cls.env['resource.calendar'].create({
+            'name': 'Soir', 'tz': 'Africa/Algiers', 'attendance_ids': [
+                (0, 0, {'name': 'Soir', 'dayofweek': day, 'hour_from': 16, 'hour_to': 24, 'day_period': 'afternoon'})
+                for day in '60123']})
+        cls.evening_emp = cls.env['hr.employee'].create({
+            'name': 'Du soir', 'zkteco_pin': '509', 'tz': 'Africa/Algiers', 'resource_calendar_id': cls.evening_cal.id})
+        (cls.evening_emp | cls.night_emp | cls.day_emp).version_id.write({
+            'date_version': date(2026, 1, 1), 'contract_date_start': date(2026, 1, 1)})
+
+    def _check(self, employee, *presences):
+        for start, stop, _day in presences:
+            self._device_punch(employee, start)
+            if stop:
+                self._device_punch(employee, stop)
+        attendances = self._atts(employee)
+        self.assertEqual([(a.check_in, a.check_out, a.date.day) for a in attendances], list(presences))
+        for attendance in attendances:
+            self.assertEqual(self.Attlog._work_day_of(employee, attendance.check_in), attendance.date)
+
+    def test_nuits_du_vendredi_et_du_samedi(self):
+        """Du jeudi soir au lundi matin, sans un soir de repos."""
+        self._check(self.night_emp, *[(utc(day, 21, 55), utc(day + 1, 6, 5), day) for day in (8, 9, 10, 11)])
+        self.assertFalse(self.Attlog.search([('employee_id', '=', self.night_emp.id), ('state', '=', 'anomaly')]))
+
+    def test_avec_une_pause(self):
+        self._check(self.night_emp, (utc(9, 22), utc(10, 2), 9), (utc(10, 3), utc(10, 6), 9))
+
+    def test_poste_du_soir(self):
+        """Vendredi 16 h - 0 h 06, puis samedi."""
+        self._check(self.evening_emp, (utc(9, 16), utc(10, 0, 6), 9), (utc(10, 16), utc(11, 0, 6), 10))
+
+    def test_en_journee(self):
+        """Appelé vendredi et samedi de 8 h à 18 h 05 (inventaire) : deux journées."""
+        self._check(self.night_emp, (utc(9, 8), utc(9, 18, 5), 9), (utc(10, 8), utc(10, 18, 5), 10))
+
+    def test_en_journee_un_seul_jour(self):
+        """Entre la nuit du jeudi et celle du dimanche, un vendredi de 8 h à 16 h."""
+        self._check(self.night_emp, (utc(8, 22), utc(9, 6), 8), (utc(9, 8), utc(9, 16), 9), (utc(11, 22), utc(12, 6), 11))
+
+    def test_sortie_oubliee_puis_nuit_suivante(self):
+        """Deux arrivées à 22 h ne font pas une présence de 24 h."""
+        self._check(self.night_emp, (utc(9, 22), False, 9), (utc(10, 22), False, 10), (utc(11, 22), utc(12, 6), 11))
+
+    def test_employe_de_jour_qui_oublie_sa_sortie(self):
+        """Vendredi 14 h, sortie oubliée ; samedi 8 h - 12 h est une autre journée."""
+        self._check(self.day_emp, (utc(9, 14), False, 9), (utc(10, 8), utc(10, 12), 10))
+
+    def test_employe_de_jour_reste_tard(self):
+        self._check(self.day_emp, (utc(9, 20), False, 9), (utc(10, 5), utc(10, 12), 10))

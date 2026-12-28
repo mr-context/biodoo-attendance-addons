@@ -54,11 +54,12 @@ class HrAttendance(models.Model):
 
     @api.model
     def _dz_redate_followers(self, arrivals):
-        """La reprise d'après la pause dépend du début de la nuit : arrivé après elle,
-        corrigé ou supprimé, il change son jour."""
-        followers = self.browse()
+        """La reprise d'après la pause dépend du début de la nuit, et l'arrivée d'avant
+        minuit de ce qui la précède : saisi après elles, corrigé ou supprimé, il change
+        leur jour."""
+        followers, engine = self.browse(), self.env['hr.dz.work.entry.engine'].sudo()
         for employee, check_in, day in arrivals:
-            if self.env['hr.dz.work.entry.engine'].sudo()._night_bounds(employee, day):
+            if engine._night_bounds(employee, day) or engine._early_bounds(employee, day + timedelta(days=1)):
                 followers |= self.sudo().search([
                     ('employee_id', '=', employee.id), ('check_in', '>', check_in),
                     ('check_in', '<', check_in + timedelta(days=1))])
@@ -123,7 +124,7 @@ class HrAttendance(models.Model):
         sync = (not self.env.context.get('dz_skip_work_entry_sync')
                 and _SYNC_FIELDS.intersection(vals))
         before = self._dz_touched_days() if sync else {}
-        moving = bool({'check_in', 'employee_id'} & set(vals))
+        moving = bool(_SYNC_FIELDS.intersection(vals))
         arrivals = self._dz_arrivals() if moving else set()
         res = super().write(vals)
         if moving:

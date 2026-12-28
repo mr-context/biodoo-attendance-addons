@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'ZKTeco Connector',
-    'version': '19.0.3.6.0',
+    'version': '19.0.3.7.0',
     'category': 'Human Resources/Attendances',
     'summary': 'Pointeuses ZKTeco (ADMS via NATS) : approbation, enrôlement, pointages',
     'author': 'MESSAOUDI ABDERRAOUF',

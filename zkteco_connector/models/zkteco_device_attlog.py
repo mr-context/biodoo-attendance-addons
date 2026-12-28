@@ -232,7 +232,7 @@ class ZktecoDeviceAttlog(models.Model):
         start = slots[0][0] if slots else datetime.combine(day, datetime.min.time()) + timedelta(hours=8)
         if employee and start > local:
             night = self._night_bounds(employee, day - timedelta(days=1))
-            if night and local < night[2]:
+            if night and local < night[-1]:
                 start = night[0]
         return tz.localize(start).astimezone(pytz.utc).replace(tzinfo=None)
 
@@ -438,9 +438,9 @@ class ZktecoDeviceAttlog(models.Model):
 
     @api.model
     def _night_bounds(self, employee, day):
-        """(début, milieu, limite) de la nuit prévue qui commence ce jour-là, en heure
-        locale, ou None. Un pointage d'avant la limite est encore celui de cette nuit :
-        3 h après sa fin, au plus tard 1 h avant le poste suivant (nuit → jour sans repos)."""
+        """(début, depuis, milieu, retour, limite) de la nuit qui commence ce jour-là, en heure
+        locale, ou None : voir le moteur de prestations. Sans lui, seules les nuits prévues
+        au planning sont connues."""
         engine = self._dz_engine()
         if engine is not None:
             return engine._night_bounds(employee.sudo(), day)
@@ -457,32 +457,57 @@ class ZktecoDeviceAttlog(models.Model):
         following = self._day_slots(employee, day + timedelta(days=1))
         if following:
             limit = min(limit, following[0][0] - timedelta(hours=1))
-        return start, start + (stop - start) / 2, max(limit, midnight)
+        limit = max(limit, midnight)
+        return (start, start - timedelta(hours=4), start + (stop - start) / 2,
+                min(stop + timedelta(hours=1), limit), limit)
+
+    @api.model
+    def _early_bounds(self, employee, day):
+        """(depuis, début) d'un poste qui commence vers minuit, ou None : voir le moteur."""
+        engine = self._dz_engine()
+        return engine._early_bounds(employee.sudo(), day) if engine is not None else None
 
     @api.model
     def _day_start(self, employee, day):
-        """Début de la journée de travail `day`, en heure locale.
+        """Début de la journée de travail `day`, en heure locale : minuit d'ordinaire.
 
-        Minuit d'ordinaire. Si la veille était un poste de nuit, la journée commence à la
-        limite de cette nuit : la sortie de 06:00 et la reprise de 03:00 restent avec
-        l'entrée de 22:00 de la veille. Les journées se suivent sans se chevaucher : la
-        journée D finit où commence D+1."""
+        - Après une nuit : la limite de cette nuit. La sortie de 06:00 et la reprise de
+          03:00 restent avec l'entrée de 22:00 de la veille. Si la nuit prévue n'a pas eu
+          lieu (rotation non saisie, remplacement), c'est minuit : une équipe sur
+          l'horaire de nuit qui travaille le matin n'est pas coupée en deux. Revenu
+          travailler avant cette limite : son arrivée ouvre la journée.
+        - Pour un poste de 0 h : la veille au soir, l'arrivée de 23:48 ouvre la journée.
+
+        Les journées se suivent sans se chevaucher : l'une finit où commence l'autre."""
         night = self._night_bounds(employee, day - timedelta(days=1))
-        if night and self._night_has_begun(employee, *night[:2]):
-            return night[2]
+        if night and self._punches_between(employee, night[1], night[2]):
+            return self._back_after_night(employee, day - timedelta(days=1), night) or night[-1]
+        early = self._early_bounds(employee, day)
+        if early and not self._punches_between(employee, *early):
+            return early[1]
         return datetime.combine(day, datetime.min.time())
 
     @api.model
-    def _night_has_begun(self, employee, start, middle):
-        """La nuit prévue a-t-elle eu lieu : un pointage entre 4 h avant la prise de poste
-        et le milieu de la nuit ? Sinon (rotation non saisie, remplacement), la journée
-        suivante commence à minuit comme d'habitude : une équipe sur l'horaire de nuit
-        qui travaille le matin n'est pas coupée en deux."""
+    def _punches_between(self, employee, start, stop):
+        """Pointages de l'employé dans [début, fin[, en heure locale."""
         tz = self._employee_tz(employee)
-        return bool(self.sudo().search_count([
+        return self.sudo().search([
             ('employee_id', '=', employee.id),
-            ('timestamp', '>=', tz.localize(start - timedelta(hours=4)).astimezone(pytz.utc).replace(tzinfo=None)),
-            ('timestamp', '<', tz.localize(middle).astimezone(pytz.utc).replace(tzinfo=None))], limit=1))
+            ('timestamp', '>=', tz.localize(start).astimezone(pytz.utc).replace(tzinfo=None)),
+            ('timestamp', '<', tz.localize(stop).astimezone(pytz.utc).replace(tzinfo=None))], order='timestamp')
+
+    @api.model
+    def _back_after_night(self, employee, day, night):
+        """Heure locale à laquelle l'employé, sorti de la nuit du jour `day`, est revenu
+        travailler avant sa limite ; None s'il n'est pas revenu."""
+        _start, since, _middle, back, limit = night
+        tz = self._employee_tz(employee)
+        logs = self._without_bursts(self._punches_between(employee, since, limit))
+        for direction, log in self._directions(logs, self._use_punch_state(employee, day)):
+            local = pytz.utc.localize(log.timestamp).astimezone(tz).replace(tzinfo=None)
+            if direction == 'in' and local >= back:
+                return local
+        return None
 
     @api.model
     def _work_day_of(self, employee, timestamp):
@@ -492,6 +517,8 @@ class ZktecoDeviceAttlog(models.Model):
         day = local.date()
         if local < self._day_start(employee, day):
             return day - timedelta(days=1)
+        if local >= self._day_start(employee, day + timedelta(days=1)):
+            return day + timedelta(days=1)
         return day
 
     @api.model
@@ -550,19 +577,21 @@ class ZktecoDeviceAttlog(models.Model):
             self.sudo().search([('attendance_id', 'in', opened.ids), ('state', '=', 'imported')]).write(
                 {'state': 'anomaly'})
 
-    def _debounce(self, raws):
-        """Réduit les rafales : on garde le 1er pointage, puis on ignore tout
-        ce qui suit dans DEBOUNCE_SECONDS (les suivants passent en 'ignored')."""
+    @staticmethod
+    def _without_bursts(raws):
+        """Le premier pointage de chaque rafale (DEBOUNCE_SECONDS), dans l'ordre."""
         kept = []
-        last_ts = None
         for log in raws:
-            if last_ts is None or (log.timestamp - last_ts).total_seconds() >= DEBOUNCE_SECONDS:
+            if not kept or (log.timestamp - kept[-1].timestamp).total_seconds() >= DEBOUNCE_SECONDS:
                 kept.append(log)
-                last_ts = log.timestamp
-            else:
-                if log.state != 'ignored':
-                    log.state = 'ignored'
-                    log.attendance_id = False
+        return kept
+
+    def _debounce(self, raws):
+        """Réduit les rafales : le reste passe en « ignored »."""
+        kept = self._without_bursts(raws)
+        for log in raws:
+            if log not in kept and log.state != 'ignored':
+                log.write({'state': 'ignored', 'attendance_id': False})
         return kept
 
     def _directions(self, logs, use_punch):
