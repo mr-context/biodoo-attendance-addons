@@ -205,9 +205,6 @@
                                 </group>
                                 <group>
                                     <field name="resource_calendar_id"/>
-                                    <field name="work_schedule_type"/>
-                                    <field name="is_overnight_shift"
-                                           invisible="work_schedule_type not in ('shift', 'night')"/>
                                     <field name="working_days_per_month"/>
                                     <field name="monthly_hours"/>
                                 </group>

@@ -297,6 +297,7 @@ class HrVersion(models.Model):
     # =========================================================================
     # HORAIRES / SHIFT
     # =========================================================================
+    # Sur aucun écran : aucun calcul ne lit ces deux champs, les présences suivent l'horaire et la grille.
     work_schedule_type = fields.Selection([
         ('normal', 'Normal (jour)'),
         ('shift', 'Posté (3x8, 2x12...)'),
@@ -306,7 +307,7 @@ class HrVersion(models.Model):
        groups="hr.group_hr_manager")
     is_overnight_shift = fields.Boolean(
         string='Shift chevauchant minuit',
-        help='Ex: 22h - 6h. Affecte le calcul des présences.',
+        help="Ex. 22h - 6h. Pour information : aucun calcul ne le lit.",
         groups="hr.group_hr_manager",
     )
     working_days_per_month = fields.Integer(
