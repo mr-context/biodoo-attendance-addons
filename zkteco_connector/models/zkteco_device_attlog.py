@@ -393,9 +393,10 @@ class ZktecoDeviceAttlog(models.Model):
     @api.model
     def _calendar_lines(self, calendar, day, lunch=False):
         """Lignes de travail du planning pour ce jour (semaine paire/impaire comprise,
-        pause déjeuner exclue sauf demande)."""
+        pause déjeuner exclue sauf demande, sans les titres des deux semaines)."""
         lines = calendar.attendance_ids.filtered(
-            lambda a: a.dayofweek == str(day.weekday()) and (lunch or a.day_period != 'lunch'))
+            lambda a: a.dayofweek == str(day.weekday()) and not a.display_type
+            and (lunch or a.day_period != 'lunch'))
         if calendar.two_weeks_calendar:
             week_type = str(self.env['resource.calendar.attendance'].get_week_type(day))
             lines = lines.filtered(lambda a: a.week_type == week_type)

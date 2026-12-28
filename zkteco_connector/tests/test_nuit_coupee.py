@@ -112,7 +112,10 @@ class TestNuitCoupeePointee(ResolutionCase):
                     (0, 0, {'name': 'Soir', 'dayofweek': day, 'hour_from': start, 'hour_to': stop,
                             'day_period': 'afternoon'}) for day in '60123']}).id}
             for start, stop in ((16, 24), (14, 22))])
-        for employee in (self.guard, self.night_emp, *evenings, self.day_emp):
+        both_weeks = evenings[1].copy({'name': 'Du soir, deux semaines'})
+        both_weeks.resource_calendar_id = evenings[1].resource_calendar_id.copy()
+        both_weeks.resource_calendar_id.switch_calendar_type()      # ajoute un titre à 0 h le lundi
+        for employee in (self.guard, self.night_emp, *evenings, both_weeks, self.day_emp):
             expected = [self.Attlog._night_bounds(employee, day) for day in days]
             with patch.object(type(self.Attlog), '_dz_engine', lambda self: None):
                 self.assertEqual([self.Attlog._night_bounds(employee, day) for day in days], expected)

@@ -184,9 +184,11 @@ class HrDzWorkEntryEngine(models.AbstractModel):
     @api.model
     def _day_lines(self, calendar, day, lunch=False):
         """Lignes de travail (hors pause déjeuner, sauf demande) du planning pour ce
-        jour, semaine paire/impaire comprise."""
+        jour, semaine paire/impaire comprise. Les titres « Première semaine » et « Deuxième
+        semaine » sont aussi des lignes, de 0 h à 0 h le lundi : ce ne sont pas des horaires."""
         lines = calendar.attendance_ids.filtered(
-            lambda a: a.dayofweek == str(day.weekday()) and (lunch or a.day_period != 'lunch'))
+            lambda a: a.dayofweek == str(day.weekday()) and not a.display_type
+            and (lunch or a.day_period != 'lunch'))
         if calendar.two_weeks_calendar:
             week_type = str(self.env['resource.calendar.attendance'].get_week_type(day))
             lines = lines.filtered(lambda a: a.week_type == week_type)
