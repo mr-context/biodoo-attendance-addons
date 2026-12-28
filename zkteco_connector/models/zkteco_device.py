@@ -422,15 +422,21 @@ class ZktecoDevice(models.Model):
         return self._notif('Synchro lancée', f'{self.display_name} va envoyer ses utilisateurs.')
 
     def action_enroll_all_employees(self):
-        """Pousse tous les employés Odoo vers le device via ENROLL_USER."""
+        """Écrit sur la pointeuse tous les employés de SA société. Celui dont le numéro y est
+        déjà pris par une autre personne est laissé de côté : il la remplacerait."""
         self.ensure_one()
         employees = self.env['hr.employee'].sudo().search([
-            ('zkteco_pin', '!=', False), ('active', '=', True),
-        ])
+            ('zkteco_pin', '!=', False), ('company_id', '=', self.company_id.id)])
+        skipped = employees.filtered(lambda employee: employee._zkteco_number_taken(self))
+        employees -= skipped
         for emp in employees:
             self._send_command(self._build_enroll_user_cmd(emp))
         employees._zkteco_set_authorized(self)
-        return self._notif('Enrollement', f'{len(employees)} employé(s) → {self.serial_number}')
+        message = f'{len(employees)} employé(s) → {self.display_name}'
+        if skipped:
+            message += ('. Pas envoyés, leur numéro y est déjà pris : %s. Voir « À rattacher à un employé ».'
+                        % ', '.join(skipped.mapped('name')))
+        return self._notif('Enrôlement', message, 'warning' if skipped else 'success')
 
     def action_remove_all_employees(self):
         """Ouvre le wizard de confirmation avant de vider le device."""

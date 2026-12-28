@@ -52,6 +52,9 @@ aucun n'est perdu, ils entrent dans les présences dès le rattachement.
 - Si le numéro est déjà à un autre employé, la personne en reçoit un nouveau.
 - Autoriser un employé sur une pointeuse où son numéro est pris par quelqu'un d'autre
   est refusé : rattachez d'abord cette autre personne.
+- **Pousser tous les employés** (page de la pointeuse) n'envoie que les employés de la
+  société de cette pointeuse. Ceux dont le numéro y est déjà pris ne sont pas envoyés, et
+  leurs noms s'affichent.
 
 ### Quand le numéro change sur la pointeuse
 

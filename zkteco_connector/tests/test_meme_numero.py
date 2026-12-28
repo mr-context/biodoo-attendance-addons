@@ -269,3 +269,29 @@ class TestMemeNumero(AvecPointeuses, TransactionCase):
         self.assertEqual((user.employee_id, user.state), (self.karim, 'mapped'))
         self.b.punch('7100', MATIN)
         self.assertEqual(self._presences(self.karim), 1)
+
+    # ── D53 : « Pousser tous les employés » ──────────────────────────
+
+    def test_pousser_tous_reste_dans_la_societe(self):
+        """La pointeuse de B recevait aussi les employés de A."""
+        machine = self.machine('MEMENUM53B', custom_name='Entrée B', company_id=self.company_b.id)
+        action = machine.device.action_enroll_all_employees()
+        machine.run()
+        self.assertEqual({pin: p['name'] for pin, p in machine.people.items()}, {'7100': 'Karim Haddad'})
+        self.assertIn(machine.device, self.karim.zkteco_authorized_device_ids)
+        self.assertNotIn(machine.device, self.ahmed.zkteco_authorized_device_ids)
+        self.assertIn('1 employé', action['params']['message'])
+
+    def test_pousser_tous_ne_remplace_personne(self):
+        """Un numéro déjà pris par quelqu'un d'autre : l'employé est laissé de côté, et nommé."""
+        samir = self.env['hr.employee'].create({
+            'name': 'Samir Ould', 'zkteco_pin': '7006', 'company_id': self.company_b.id})
+        machine = self.machine('MEMENUM53C', [('7100', 'NADIA CHERIF', DOIGT)], company_id=self.company_b.id)
+        machine.connect()
+        action = machine.device.action_enroll_all_employees()
+        machine.run()
+        self.assertEqual({pin: p['name'] for pin, p in machine.people.items()},
+                         {'7100': 'NADIA CHERIF', '7006': 'Samir Ould'})
+        self.assertIn(machine.device, samir.zkteco_authorized_device_ids)
+        self.assertNotIn(machine.device, self.karim.zkteco_authorized_device_ids)
+        self.assertIn('Karim Haddad', action['params']['message'])

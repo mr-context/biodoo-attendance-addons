@@ -361,7 +361,7 @@
                                         <button name="action_enroll_all_employees"
                                                 type="object"
                                                 class="btn btn-primary btn-sm"
-                                                confirm="Enrôler tous les employés Odoo sur cette pointeuse ?">
+                                                confirm="Enrôler tous les employés de la société sur cette pointeuse ?">
                                             <i class="fa fa-upload me-1"/> Pousser tous les employés
                                         </button>
                                         <button name="action_remove_all_employees"
