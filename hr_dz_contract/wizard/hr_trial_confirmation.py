@@ -1,7 +1,9 @@
 
 from odoo import models, fields, api, _
 from odoo.exceptions import ValidationError
+from odoo.tools import format_date
 from dateutil.relativedelta import relativedelta
+from markupsafe import Markup
 
 
 class HrTrialConfirmationWizard(models.TransientModel):
@@ -82,14 +84,13 @@ class HrTrialConfirmationWizard(models.TransientModel):
         """Confirmer l'employé"""
         self.version_id.confirm_trial_period()
 
-        # Créer un message dans le chatter
-        self.version_id.message_post(
-            body=_('Période d\'essai confirmée le %s.<br/>%s') % (
-                self.confirmation_date,
-                self.reason or '',
-            ),
-            subject=_('Confirmation période d\'essai'),
-        )
+        self._tell(_("Confirmation période d'essai"),
+                   _("Période d'essai confirmée le %s.", format_date(self.env, self.confirmation_date)))
+
+    def _tell(self, subject, message):
+        if self.reason:
+            message += Markup('<br/>') + self.reason
+        self.version_id.message_post(body=message, subject=subject)
 
     def _action_extend(self):
         """Prolonger la période d'essai"""
@@ -117,22 +118,13 @@ class HrTrialConfirmationWizard(models.TransientModel):
             'state': 'applied',
         })
 
-        self.version_id.message_post(
-            body=_('Période d\'essai prolongée de %s mois. Nouvelle fin: %s<br/>%s') % (
-                self.extension_months,
-                self.new_trial_end,
-                self.reason or '',
-            ),
-            subject=_('Prolongation période d\'essai'),
-        )
+        # La fin lue sur le contrat : celle de l'assistant se recalcule après la prolongation.
+        self._tell(_("Prolongation période d'essai"), _(
+            "Période d'essai prolongée de %(months)s mois. Nouvelle fin : %(end)s.",
+            months=self.extension_months, end=format_date(self.env, self.version_id.trial_date_end)))
 
     def _action_fail(self):
         """Période d'essai non concluante"""
         self.version_id.fail_trial_period()
 
-        self.version_id.message_post(
-            body=_('Période d\'essai non concluante.<br/>%s') % (
-                self.reason or '',
-            ),
-            subject=_('Fin de période d\'essai - Non concluante'),
-        )
+        self._tell(_("Fin de période d'essai - Non concluante"), _("Période d'essai non concluante."))
