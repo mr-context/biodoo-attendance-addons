@@ -19,20 +19,19 @@ class TestPrimesSocietes(TransactionCase):
 
     def test_one_company(self):
         line = self.theirs.prime_line_ids
-        for group in ('hr.group_hr_user', 'hr.group_hr_manager'):
-            user = new_test_user(self.env, 'primes_%s' % group[-7:], groups=group,
-                                 company_id=self.here.id, company_ids=[(6, 0, self.here.ids)])
-            self.env.invalidate_all()
-            Line = self.env['hr.version.prime.line'].with_user(user)
-            self.assertEqual(Line.search([('id', 'in', (line | self.mine.prime_line_ids).ids)]), self.mine.prime_line_ids)
-            self.assertFalse(Line._read_group([('id', '=', line.id)], ['version_id'], ['amount:sum']))
-            for act in (lambda: line.with_user(user).read(['amount']), lambda: line.with_user(user).write({'amount': 1})):
-                with self.assertRaises(AccessError):
-                    act()
-            self.mine.prime_line_ids.with_user(user).amount = 6000.0
+        user = new_test_user(self.env, 'primes_une', groups='hr.group_hr_manager',
+                             company_id=self.here.id, company_ids=[(6, 0, self.here.ids)])
+        self.env.invalidate_all()
+        Line = self.env['hr.version.prime.line'].with_user(user)
+        self.assertEqual(Line.search([('id', 'in', (line | self.mine.prime_line_ids).ids)]), self.mine.prime_line_ids)
+        self.assertFalse(Line._read_group([('id', '=', line.id)], ['version_id'], ['amount:sum']))
+        for act in (lambda: line.with_user(user).read(['amount']), lambda: line.with_user(user).write({'amount': 1})):
+            with self.assertRaises(AccessError):
+                act()
+        self.mine.prime_line_ids.with_user(user).amount = 6000.0
 
     def test_both_companies(self):
-        user = new_test_user(self.env, 'primes_deux', groups='hr.group_hr_user',
+        user = new_test_user(self.env, 'primes_deux', groups='hr.group_hr_manager',
                              company_id=self.here.id, company_ids=[(6, 0, (self.here | self.there).ids)])
         lines = (self.mine | self.theirs).prime_line_ids
         Line = self.env['hr.version.prime.line'].with_user(user)

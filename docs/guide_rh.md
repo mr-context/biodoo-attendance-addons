@@ -150,6 +150,11 @@ salaire : ni le montant, ni le motif, ni la pièce signée. Pour lui, « Modific
 n'est pas proposé. Le contrat imprimé, le renouvellement et la simulation de salaire suivent la
 même règle.
 
+Les **primes** et les **indemnités** (transport, panier) aussi, sur le contrat comme dans les primes
+exceptionnelles. Quand ce RH change un poste ou un horaire, elles restent dans le contrat : il ne les
+voit pas, mais il ne les efface pas. Il voit toujours les demandes de prêt. N'écrivez pas le montant
+d'une prime dans le motif d'un avenant « Autre » : ce motif, lui, reste lisible.
+
 **Lieu de travail, renouvellement, autre** : écrivez le motif, il est obligatoire. Une fois
 l'avenant appliqué, la fiche s'ouvre à la bonne période, avec un message qui dit quoi y compléter
 (l'adresse, la nouvelle date de fin…).

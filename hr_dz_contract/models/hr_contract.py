@@ -279,31 +279,38 @@ class HrVersion(models.Model):
     ], string='Type salaire', default='gross',
        groups="hr.group_hr_manager")
 
+    # Même droit que le salaire. Une nouvelle période les copie en droits système : rien ne se perd
+    # quand un RH qui ne les voit pas la prépare.
     transport_allowance_enabled = fields.Boolean(
         string='Indemnité transport activée',
         default=True,
         help='Décocher pour désactiver l\'indemnité de transport sur ce contrat.',
+        groups='hr.group_hr_manager',
     )
     daily_transport_allowance = fields.Float(
         string='Indemnité transport / jour',
         default=200.0,
         help='Montant journalier de l\'indemnité de transport (par jour de présence)',
+        groups='hr.group_hr_manager',
     )
     meal_allowance_enabled = fields.Boolean(
         string='Indemnité panier activée',
         default=True,
         help='Décocher pour désactiver l\'indemnité de panier sur ce contrat.',
+        groups='hr.group_hr_manager',
     )
     daily_meal_allowance = fields.Float(
         string='Indemnité panier / jour',
         default=400.0,
         help='Montant journalier de l\'indemnité de panier (par jour de présence)',
+        groups='hr.group_hr_manager',
     )
     prime_line_ids = fields.One2many(
         'hr.version.prime.line',
         'version_id',
         string='Primes contractuelles',
         copy=True,
+        groups='hr.group_hr_manager',
     )
 
     # =========================================================================

@@ -207,18 +207,18 @@
                                     <!-- wage_type non implémenté : tous les contrats démarrent en salaire de base -->
                                     <field name="wage_type" invisible="1"/>
                                     <field name="structure_type_id" string="Catégorie de rémunération"/>
-                                    <separator string="Indemnités journalières"/>
+                                    <separator string="Indemnités journalières" groups="hr.group_hr_manager"/>
                                     <field name="transport_allowance_enabled" widget="boolean_toggle"/>
-                                    <label for="daily_transport_allowance"
+                                    <label for="daily_transport_allowance" groups="hr.group_hr_manager"
                                            invisible="not transport_allowance_enabled"/>
-                                    <div class="o_row" invisible="not transport_allowance_enabled">
+                                    <div class="o_row" invisible="not transport_allowance_enabled" groups="hr.group_hr_manager">
                                         <field name="daily_transport_allowance" class="o_hr_narrow_field"/>
                                         <span>DA / jour</span>
                                     </div>
                                     <field name="meal_allowance_enabled" widget="boolean_toggle"/>
-                                    <label for="daily_meal_allowance"
+                                    <label for="daily_meal_allowance" groups="hr.group_hr_manager"
                                            invisible="not meal_allowance_enabled"/>
-                                    <div class="o_row" invisible="not meal_allowance_enabled">
+                                    <div class="o_row" invisible="not meal_allowance_enabled" groups="hr.group_hr_manager">
                                         <field name="daily_meal_allowance" class="o_hr_narrow_field"/>
                                         <span>DA / jour</span>
                                     </div>
@@ -253,7 +253,7 @@
                                 </group>
                             </group>
                         </page>
-                        <page string="Primes" name="primes">
+                        <page string="Primes" name="primes" groups="hr.group_hr_manager">
                             <field name="prime_line_ids">
                                 <list editable="bottom">
                                     <field name="sequence" widget="handle"/>

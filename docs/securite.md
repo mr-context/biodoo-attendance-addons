@@ -40,6 +40,7 @@ Un modèle ajouté sans être classé fait échouer les tests.
 | Journal des commandes pointeuse | `zkteco.device.cmd.log` | Gestionnaire pointeuses | Administrateur |
 | Visage enregistré | champ `hr.employee.face_embedding` | Gestionnaire RH | Gestionnaire RH (assistant d'enrôlement) |
 | Points de contrôle et leurs passages | `hr.employee.checkpoint`, `hr.checkpoint.log` | Agent RH | Gestionnaire RH |
+| Salaire, primes et indemnités du contrat, primes exceptionnelles | champs de `hr.version`, `hr.version.prime.line`, `hr.prime.campaign`, `hr.prime.line` | Gestionnaire RH | Gestionnaire RH |
 | Prêts et échéances | `hr.loan`, `hr.loan.line` | Paie | Paie (suppression : responsable paie) |
 | Déclarations DAS, ATS, 301 bis | `hr.dz.das`, `hr.dz.ats`, `hr.dz.301bis` | Paie | Responsable paie |
 | Barèmes IRG | `hr.irg.bareme`, `hr.irg.table` | Agent RH | Responsable paie |

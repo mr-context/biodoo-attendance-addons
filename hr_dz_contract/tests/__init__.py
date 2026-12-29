@@ -8,5 +8,6 @@ from . import test_plus_avenant
 from . import test_avenant_droits
 from . import test_renouvellement
 from . import test_numero_contrat
+from . import test_primes_droits
 from . import test_primes_societes
 from . import test_messages_essai
