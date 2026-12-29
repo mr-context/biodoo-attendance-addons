@@ -1,6 +1,6 @@
 
 from odoo import models, fields, api, _
-from odoo.exceptions import ValidationError
+from odoo.exceptions import AccessError, ValidationError
 from odoo.tools import format_date
 
 # Ancienne valeur affichée et imprimée → champ du contrat.
@@ -90,10 +90,12 @@ class HrContractAvenant(models.Model):
     old_wage = fields.Monetary(
         string='Ancien salaire',
         currency_field='currency_id',
+        groups='hr.group_hr_manager',       # comme le salaire du contrat
     )
     new_wage = fields.Monetary(
         string='Nouveau salaire',
         currency_field='currency_id',
+        groups='hr.group_hr_manager',
     )
     currency_id = fields.Many2one(
         related='version_id.currency_id',
@@ -147,12 +149,17 @@ class HrContractAvenant(models.Model):
     def _old_values(self):
         """Ce que dit le contrat à la date d'effet, avant l'avenant. Le salaire reste vide
         pour qui n'a pas le droit de le lire."""
+        period = self._period_in_force()
+        return {old: period[name] for old, name in OLD_VALUES.items()
+                if period._has_field_access(period._fields[name], 'read')}
+
+    def _period_in_force(self):
+        """La période du contrat à la date d'effet."""
         self.ensure_one()
         period = self.version_id
         if period.employee_id and self.date_effet:
             period = period.employee_id._get_version(self.date_effet)
-        return {old: period[name] for old, name in OLD_VALUES.items()
-                if period._has_field_access(period._fields[name], 'read')}
+        return period
 
     def _store_old_values(self, given=()):
         for avenant in self:
@@ -160,11 +167,36 @@ class HrContractAvenant(models.Model):
             avenant.write(avenant._convert_to_write(values))
 
     # =========================================================================
+    # DROITS
+    # =========================================================================
+    # Un avenant de salaire se lit avec le droit du salaire : sinon son motif, ses messages, sa
+    # pièce signée et son PDF donnaient le montant. Voir aussi la règle d'accès du modèle.
+    def _reads_wage(self):
+        Version = self.env['hr.version']
+        return Version._has_field_access(Version._fields['wage'], 'read')
+
+    @api.model
+    def fields_get(self, allfields=None, attributes=None):
+        """« Modification de salaire » n'est pas proposé à qui ne peut pas lire le salaire."""
+        result = super().fields_get(allfields, attributes)
+        kinds = result.get('avenant_type', {})
+        if kinds.get('selection') and not self._reads_wage():
+            kinds['selection'] = [(key, label) for key, label in kinds['selection'] if key != 'wage']
+        return result
+
+    def _check_wage_type(self, vals):
+        if vals.get('avenant_type') == 'wage' and not self._reads_wage():
+            raise AccessError(_(
+                "Un avenant de salaire est réservé à ceux qui peuvent lire les salaires "
+                "(droit « Employés / Administrateur »)."))
+
+    # =========================================================================
     # CRUD
     # =========================================================================
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
+            self._check_wage_type(vals)
             if not vals.get('name'):
                 company = self.env['hr.version'].browse(vals.get('version_id')).company_id or self.env.company
                 vals['name'] = self.env['ir.sequence'].with_company(company).next_by_code('hr.contract.avenant')
@@ -174,6 +206,7 @@ class HrContractAvenant(models.Model):
         return avenants
 
     def write(self, vals):
+        self._check_wage_type(vals)
         result = super().write(vals)
         if 'version_id' in vals or 'date_effet' in vals:
             self.filtered(lambda a: a.state == 'draft')._store_old_values()

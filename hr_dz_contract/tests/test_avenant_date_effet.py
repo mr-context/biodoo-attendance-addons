@@ -174,7 +174,7 @@ class TestAvenantDateEffet(TransactionCase):
         avenant = self.env['hr.contract.avenant'].with_user(user).create({
             'version_id': self.contract.id, 'avenant_type': 'schedule', 'date_effet': effect,
             'new_resource_calendar_id': self.night.id})
-        self.assertFalse(avenant.old_wage)
+        self.assertNotIn('old_wage', avenant.fields_get())
         self.assertEqual(avenant.old_resource_calendar_id, self.day)
         avenant.action_confirm()
         avenant.action_apply()

@@ -47,7 +47,7 @@
                                     <strong>Réf:</strong> <span t-field="avenant.name"/>
                                 </p>
                                 <p>
-                                    <strong>Contrat:</strong> <span t-field="avenant.version_id.contract_reference"/>
+                                    <strong>Contrat:</strong> <span t-field="avenant.version_id.sudo().contract_reference"/>
                                 </p>
                             </div>
                             <div class="col-6 text-end">
@@ -86,7 +86,7 @@
 
                             <p style="margin: 25px 0;">
                                 <strong>Vu</strong> le contrat de travail en date du
-                                <span t-field="avenant.version_id.contract_date_start" t-options="{'format': 'dd/MM/yyyy'}"/>,
+                                <span t-field="avenant.version_id.sudo().contract_date_start" t-options="{'format': 'dd/MM/yyyy'}"/>,
                             </p>
 
                             <p style="text-align: center; margin: 20px 0;">

@@ -43,6 +43,7 @@ class HrContractRenewalWizard(models.TransientModel):
     new_wage = fields.Monetary(
         string='Nouveau salaire',
         currency_field='currency_id',
+        groups='hr.group_hr_manager',
     )
     currency_id = fields.Many2one(
         related='version_id.currency_id',

@@ -11,6 +11,8 @@
         <field name="print_report_name">'Contrat_%s' % object.name</field>
         <field name="binding_model_id" ref="hr.model_hr_employee"/>
         <field name="binding_type">report</field>
+        <!-- Le contrat porte le salaire -->
+        <field name="group_ids" eval="[(6, 0, [ref('hr.group_hr_manager')])]"/>
     </record>
 
     <!-- Report Action - Print from Contract (hr.version) -->
@@ -23,6 +25,8 @@
         <field name="print_report_name">'Contrat_%s_%s' % (object.employee_id.name, object.contract_reference or 'draft')</field>
         <field name="binding_model_id" ref="hr.model_hr_version"/>
         <field name="binding_type">report</field>
+        <!-- Le contrat porte le salaire -->
+        <field name="group_ids" eval="[(6, 0, [ref('hr.group_hr_manager')])]"/>
     </record>
 
     <!-- Report Template from hr.version -->

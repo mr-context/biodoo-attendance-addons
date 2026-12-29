@@ -103,7 +103,8 @@
                     <!-- Bouton Imprimer -->
                     <button name="action_print_contract" type="object"
                             string="Imprimer" class="btn-secondary"
-                            invisible="state == 'draft'" icon="fa-print"/>
+                            invisible="state == 'draft'" icon="fa-print"
+                            groups="hr.group_hr_manager"/>
                     <!-- Boutons periode essai et renouvellement -->
                     <button name="action_open_trial_wizard" type="object"
                             string="Période d'essai" class="btn-secondary"
@@ -167,7 +168,7 @@
                             <field name="department_id"/>
                             <field name="hr_responsible_id" widget="many2one_avatar_user"/>
                         </group>
-                        <group string="Type de contrat">
+                        <group string="Type de contrat" groups="hr.group_hr_manager">
                             <field name="modele_id" options="{'no_create': True}"
                                    readonly="state not in ('draft', 'pending')"/>
                             <field name="contract_type_id"
@@ -178,7 +179,7 @@
                         </group>
                     </group>
                     <group>
-                        <group string="Dates">
+                        <group string="Dates" groups="hr.group_hr_manager">
                             <field name="date_etablissement"/>
                             <field name="contract_date_start"/>
                             <field name="contract_date_end" invisible="not is_cdd"/>
@@ -199,7 +200,7 @@
                                 <group>
                                     <field name="currency_id" invisible="1"/>
                                     <label for="wage" string="Salaire de base (mensuel)"/>
-                                    <div class="o_row">
+                                    <div class="o_row" groups="hr.group_hr_manager">
                                         <field name="wage" class="o_hr_narrow_field"/>
                                         <span>DA / mois</span>
                                     </div>

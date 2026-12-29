@@ -142,6 +142,12 @@ par le nom de l'employé ou par son numéro.
 Le haut de la fiche montre ensuite une période par date, avec ce qui a changé : « 16 oct. 2026 ·
 Horaire, Poste ». « Salaire » n'apparaît qu'à ceux qui peuvent le lire, et jamais le montant.
 
+**Qui voit les salaires ?** Seul le droit **Employés : Administrateur**. Un RH avec le droit
+« Gestionnaire : Gérer tous les employés » prépare les autres avenants, mais il ne voit pas ceux de
+salaire : ni le montant, ni le motif, ni la pièce signée. Pour lui, « Modification de salaire »
+n'est pas proposé. Le contrat imprimé, le renouvellement et la simulation de salaire suivent la
+même règle.
+
 **Lieu de travail, renouvellement, autre** : écrivez le motif, il est obligatoire. Une fois
 l'avenant appliqué, la fiche s'ouvre à la bonne période, avec un message qui dit quoi y compléter
 (l'adresse, la nouvelle date de fin…).
