@@ -8,10 +8,15 @@ attendance_id/employee_id si le survivant ne les a pas.
 """
 import logging
 
+from odoo.tools.sql import column_exists
+
 _logger = logging.getLogger(__name__)
 
 
 def migrate(cr, version):
+    if not all(column_exists(cr, 'zkteco_device_attlog', column)
+               for column in ('device_id', 'pin', 'timestamp', 'employee_id', 'attendance_id')):
+        return
     # Reporter l'employé / le pointage résolu vers le survivant (plus petit id)
     # quand le survivant ne les porte pas mais qu'un doublon oui.
     cr.execute("""
