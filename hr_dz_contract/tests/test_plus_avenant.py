@@ -80,6 +80,16 @@ class TestPlusAvenant(TransactionCase):
         avenant.action_apply()
         self.assertEqual((period.wage, len(self.employee.version_ids)), (70000.0, 2))
 
+    def test_finding_the_contract_from_the_menu(self):
+        """Avenants → Nouveau : le contrat se cherche par le nom de l'employé ou par son numéro."""
+        self.env['hr.employee'].create({'name': 'Quelqu\'un d\'autre', 'company_id': self.env.company.id})
+        for user in (self.env.user, self.hr_user):
+            Version = self.env['hr.version'].with_user(user)
+            for typed in ('salarié plu', 'PLUS-1'):
+                self.assertEqual([found[0] for found in Version.name_search(typed)], self.contract.ids, typed)
+            self.assertNotIn(self.contract, Version.search([('display_name', 'not ilike', 'PLUS-1')]))
+            self.assertFalse(Version.name_search('introuvable'))
+
     # ── les types sans champ à remplir ──
 
     def test_a_written_reason(self):

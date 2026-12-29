@@ -127,7 +127,8 @@ personne, même si quelqu'un d'autre porte ce numéro depuis.
 Sur la fiche de l'employé, en haut à droite, cliquez sur **+** et choisissez la date. L'avenant
 s'ouvre avec l'employé, le contrat et la date déjà remplis. Choisissez le type, remplissez, puis
 **Confirmer** (l'avenant peut s'imprimer) et **Appliquer au contrat**. Rien ne change avant
-« Appliquer ». Le menu **Employés** → Avenants → Nouveau fait la même chose.
+« Appliquer ». Le menu **Employés** → Avenants → Nouveau fait la même chose : cherchez le contrat
+par le nom de l'employé ou par son numéro.
 
 - Le changement vaut **à partir de la date d'effet**. Les jours d'avant gardent l'ancien
   salaire et l'ancien horaire. Vous pouvez donc appliquer en décembre un avenant de janvier.

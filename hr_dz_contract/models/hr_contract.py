@@ -7,6 +7,7 @@ via hr.version qui contient toutes les informations contractuelles.
 
 from odoo import models, fields, api, _
 from odoo.exceptions import ValidationError
+from odoo.fields import Domain
 from dateutil.relativedelta import relativedelta
 
 
@@ -55,6 +56,17 @@ class HrVersion(models.Model):
                 version.display_name = f"{version.employee_id.name} - {version.date_version}"
             else:
                 version.display_name = version.name or str(version.date_version)
+
+    @api.model
+    def _search_display_name(self, operator, value):
+        """On cherche par ce qu'on lit : le numéro du contrat ou le nom de l'employé. Odoo cherchait
+        dans le nom du modèle de contrat, vide ici : rien ne sortait."""
+        if operator in Domain.NEGATIVE_OPERATORS:
+            return ~self._search_display_name(Domain.NEGATIVE_OPERATORS[operator], value)
+        # sudo : le numéro est réservé aux administrateurs, mais tous les RH le lisent dans le nom.
+        numbered = self.sudo()._search([('contract_reference', operator, value)])
+        return (Domain(super()._search_display_name(operator, value))
+                | Domain('employee_id.name', operator, value) | Domain('id', 'in', numbered))
 
     def action_confirm(self):
         """Confirme le brouillon ou le pending en contrat actif"""
