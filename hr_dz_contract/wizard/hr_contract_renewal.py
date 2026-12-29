@@ -79,6 +79,9 @@ class HrContractRenewalWizard(models.TransientModel):
         # Date de début = lendemain de la fin du contrat actuel
         if self.version_id.contract_date_end:
             self.new_date_start = self.version_id.contract_date_end + relativedelta(days=1)
+            # La date posée ici ne relance pas toujours la ligne du dessous : le salaire de la
+            # première période s'affichait à l'ouverture.
+            self._onchange_keep_same_wage()
 
     @api.depends('new_date_start', 'new_duration_months')
     def _compute_new_date_end(self):
