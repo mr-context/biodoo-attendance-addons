@@ -12,9 +12,11 @@ défaut) : la lecture doit reprendre seule à son retour.
 """
 import asyncio
 import json
+import time
 from types import SimpleNamespace
 
 import psycopg2
+from nats.errors import TimeoutError as NatsTimeout
 
 from odoo.tests.common import TransactionCase, tagged
 from odoo.tools import mute_logger
@@ -52,7 +54,10 @@ class _Abonnement:
         if not self.lots:
             self.svc._running = False
             return []
-        return self.lots.pop(0)
+        lot = self.lots.pop(0)
+        if isinstance(lot, Exception):
+            raise lot
+        return lot
 
 
 @tagged('post_install', '-at_install', 'core_nats')
@@ -133,6 +138,18 @@ class TestDeadLetter(TransactionCase):
         with mute_logger('odoo.addons.core_nats.services.nats_service'):
             asyncio.run(svc._pull_loop('s', sub))
         self.assertTrue(suivant.acked)
+
+    def test_attente_vide_n_est_pas_une_coupure(self):
+        """Rien à lire : nats-py lève sa propre erreur ou, en 2.15, celle d'asyncio (D86)."""
+        svc = self._service((True, None))
+        svc._running = True
+        msg = _Msg({'n': 1})
+        svc._subs['s'] = sub = _Abonnement(svc, asyncio.TimeoutError(), NatsTimeout(), [msg])
+        debut = time.monotonic()
+        with self.assertNoLogs('odoo.addons.core_nats.services.nats_service', 'WARNING'):
+            asyncio.run(svc._pull_loop('s', sub))
+        self.assertTrue(msg.acked)
+        self.assertLess(time.monotonic() - debut, 1, 'aucune pause : le message suivant est lu aussitôt')
 
     def test_malformed_message_is_set_aside_at_once(self):
         svc, msg = self._service((True, None)), _Msg(b'{pas du json', delivered=1)

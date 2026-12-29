@@ -594,11 +594,12 @@ class NatsService:
 
     async def _pull_loop(self, subject: str, psub) -> None:
         """Lit les messages du consommateur partagé tant que le sujet est abonné."""
-        from nats.errors import TimeoutError as NatsTimeout
         while self._running and self._subs.get(subject) is psub:
             try:
                 msgs = await psub.fetch(FETCH_BATCH, timeout=FETCH_TIMEOUT_S)
-            except NatsTimeout:
+            except asyncio.TimeoutError:
+                # Rien à lire. L'erreur de nats-py en hérite ; depuis la 2.15, c'est celle-ci
+                # qu'il laisse passer.
                 continue
             except asyncio.CancelledError:
                 raise
