@@ -309,39 +309,24 @@ class HrContractAvenant(models.Model):
         self.ensure_one()
         self._check_effective_date()
         employee, effect = self.version_id.employee_id, self.date_effet
-        first = employee.version_ids.sorted('date_version')[:1]
-        contract_start = first.sudo().contract_date_start
-        if contract_start and contract_start <= effect < first.date_version:
-            # Fiche saisie après l'embauche : sa première période vaut depuis le début du contrat.
-            first.date_version = contract_start
+        employee._dz_start_with_contract(effect)
         former = employee._get_version(effect)
         before = {name: former[name] for name in vals}
         # Les valeurs s'écrivent après la création : l'intitulé du poste et les heures du mois suivent.
         period = employee.create_version({'date_version': effect})
         later = (period._dz_contract_periods() - period).filtered(lambda v: v.date_version > effect)
         period.write(vals)
-        for name, value in vals.items():
-            for version in later.sorted('date_version'):
-                if version[name] != before[name]:
-                    break
-                version[name] = value
+        later._dz_carry_on(vals, before)
         self._after_apply(period, schedule='resource_calendar_id' in vals)
 
     def _after_apply(self, period, schedule):
         """Date d'effet passée : les jours déjà travaillés suivent le nouvel horaire, et les RH
         savent quels bulletins validés restent à régulariser (ils ne changent pas)."""
         body = _("Appliqué à partir du %s.", format_date(self.env, self.date_effet))
-        if 'hr.dz.day.refresh' in self.env:     # présences installées
-            Refresh = self.env['hr.dz.day.refresh'].sudo()
-            employee, today = period.employee_id, fields.Date.context_today(self)
-            last = max(Refresh._last_day(period.sudo(), today), self.date_effet)
-            months = Refresh.new({
-                'employee_id': employee.id, 'date_from': self.date_effet, 'date_to': last})._closed_months()
-            if months:
-                body += ' ' + _("Bulletins déjà validés, qui ne changent pas : %s. Une régularisation se fait "
-                                "sur le mois suivant.", months)
-            if schedule and self.date_effet <= today:
-                Refresh._start(Refresh._add_days(employee, self.date_effet, last, _("Avenant %s", self.name)))
+        months = period._dz_redo_days(self.date_effet, _("Avenant %s", self.name), redo=schedule)
+        if months:
+            body += ' ' + _("Bulletins déjà validés, qui ne changent pas : %s. Une régularisation se fait "
+                            "sur le mois suivant.", months)
         if schedule and period.dz_typed_info:
             body += ' ' + _("Le contrat garde sa saisie à part : %s.", period.dz_typed_info)
         self.message_post(body=body)

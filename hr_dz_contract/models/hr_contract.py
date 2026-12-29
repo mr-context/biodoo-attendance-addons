@@ -353,6 +353,27 @@ class HrVersion(models.Model):
             return self
         return self | self.employee_id.version_ids.filtered(lambda v: v.sudo().contract_date_start == start)
 
+    def _dz_carry_on(self, vals, before):
+        """Un changement continue dans ces périodes, prévues plus tard, tant qu'elles n'avaient pas
+        déjà modifié la même chose (une autre augmentation, par exemple)."""
+        for name, value in vals.items():
+            for version in self.sorted('date_version'):
+                if version[name] != before[name]:
+                    break
+                version[name] = value
+
+    def _dz_redo_days(self, since, reason, redo):
+        """Les mois déjà validés depuis `since` (« novembre 2026 ») : ils ne changent pas. Avec
+        `redo`, les autres jours déjà travaillés sont recalculés sur cette période."""
+        self.ensure_one()
+        if 'hr.dz.day.refresh' not in self.env:     # sans les présences
+            return False
+        Refresh, today = self.env['hr.dz.day.refresh'].sudo(), fields.Date.context_today(self)
+        last = max(Refresh._last_day(self.sudo(), today), since)
+        if redo and since <= today:
+            Refresh._start(Refresh._add_days(self.employee_id, since, last, reason))
+        return Refresh.new({'employee_id': self.employee_id.id, 'date_from': since, 'date_to': last})._closed_months()
+
     def _dz_one_per_contract(self):
         """Une seule période par contrat, celle d'aujourd'hui si elle y est : une alerte de
         contrat ne se répète pas pour chaque période."""

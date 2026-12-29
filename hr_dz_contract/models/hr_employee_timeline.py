@@ -19,6 +19,13 @@ CHANGES = {
 class HrEmployee(models.Model):
     _inherit = 'hr.employee'
 
+    def _dz_start_with_contract(self, day):
+        """Fiche saisie après l'embauche : sa première période vaut depuis le début du contrat."""
+        first = self.version_ids.sorted('date_version')[:1]
+        start = first.sudo().contract_date_start
+        if start and start <= day < first.date_version:
+            first.date_version = start
+
     def _dz_amendable_period(self, date):
         """La période en vigueur à cette date, si un avenant peut la changer. Le premier jour du
         contrat, il n'y a rien avant : c'est le contrat lui-même qu'on corrige."""

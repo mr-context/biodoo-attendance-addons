@@ -1,7 +1,12 @@
 
+from datetime import date
+
+from dateutil.relativedelta import relativedelta
+from markupsafe import Markup
+
 from odoo import models, fields, api, _
 from odoo.exceptions import ValidationError
-from dateutil.relativedelta import relativedelta
+from odoo.tools import format_date
 
 
 class HrContractRenewalWizard(models.TransientModel):
@@ -71,11 +76,9 @@ class HrContractRenewalWizard(models.TransientModel):
 
     @api.onchange('version_id')
     def _onchange_version_id(self):
-        if self.version_id:
-            # Date de début = lendemain de la fin du contrat actuel
-            if self.version_id.contract_date_end:
-                self.new_date_start = self.version_id.contract_date_end + relativedelta(days=1)
-            self.new_wage = self.version_id.wage
+        # Date de début = lendemain de la fin du contrat actuel
+        if self.version_id.contract_date_end:
+            self.new_date_start = self.version_id.contract_date_end + relativedelta(days=1)
 
     @api.depends('new_date_start', 'new_duration_months')
     def _compute_new_date_end(self):
@@ -87,88 +90,125 @@ class HrContractRenewalWizard(models.TransientModel):
             else:
                 wizard.new_date_end = False
 
-    @api.onchange('keep_same_wage', 'version_id')
+    @api.onchange('keep_same_wage', 'version_id', 'new_date_start')
     def _onchange_keep_same_wage(self):
         if self.keep_same_wage and self.version_id:
-            self.new_wage = self.version_id.wage
+            self.new_wage = self._period_in_force().wage
 
-    def action_renew(self):
-        """Créer le nouveau contrat de renouvellement"""
+    def _period_in_force(self):
+        """La période que le nouveau contrat reprend : celle du jour où il commence, pas forcément
+        celle d'où l'on a cliqué (une augmentation a pu en ouvrir une autre)."""
         self.ensure_one()
+        if not self.new_date_start:
+            return self.version_id
+        return self.version_id.employee_id._get_version(self.new_date_start)
 
-        version = self.version_id
-        contract_type = version.contract_type_id
-
-        # Vérifier les limites de renouvellement
-        if contract_type and contract_type.max_renewals > 0:
-            total_renewals = version.renewal_count + 1
-            if total_renewals > contract_type.max_renewals:
-                raise ValidationError(_(
-                    'Nombre maximum de renouvellements atteint (%s).'
-                ) % contract_type.max_renewals)
-
-        # Vérifier la durée max
-        if contract_type and contract_type.max_duration_months > 0:
-            # Calculer la durée totale approximative
-            total_months = self.new_duration_months + (version.duration_months or 12)
-            if total_months > contract_type.max_duration_months:
-                raise ValidationError(_(
-                    'La durée totale des contrats (%s mois) dépasse la limite légale (%s mois).'
-                ) % (total_months, contract_type.max_duration_months))
-
-        # Déterminer le contrat parent
-        parent_version = version.parent_version_id or version
-
-        # Créer la nouvelle version
-        trial_date_end = False
-        if self.with_trial_period and contract_type and contract_type.has_trial_period:
-            trial_date_end = self.new_date_start + relativedelta(
-                months=contract_type.default_trial_months
-            ) - relativedelta(days=1)
-
-        new_version_vals = {
-            'name': _('%s (Renouvellement %s)') % (
-                version.employee_id.name,
-                version.renewal_count + 1
-            ),
-            'employee_id': version.employee_id.id,
-            'contract_type_id': version.contract_type_id.id if version.contract_type_id else False,
-            'job_id': version.job_id.id if version.job_id else False,
-            'department_id': version.department_id.id if version.department_id else False,
-            'date_version': self.new_date_start,
+    def _new_contract_vals(self, current):
+        """Ce qui appartient à UN contrat, donc jamais repris de l'ancien. Tout le reste suit tout seul,
+        même un champ ajouté plus tard : Odoo recopie la période en vigueur."""
+        kind = current.contract_type_id
+        trial = self.with_trial_period and kind.has_trial_period
+        count = current.renewal_count + 1
+        return {
+            'name': _('%s (Renouvellement %s)') % (current.employee_id.name, count),
             'contract_date_start': self.new_date_start,
             'contract_date_end': self.new_date_end,
             'duration_months': self.new_duration_months,
-            'wage': self.new_wage if not self.keep_same_wage else version.wage,
-            'resource_calendar_id': version.resource_calendar_id.id if version.resource_calendar_id else False,
-            'parent_version_id': parent_version.id,
-            'renewal_count': version.renewal_count + 1,
-            'trial_date_end': trial_date_end,
-            'trial_duration_months': contract_type.default_trial_months if contract_type and self.with_trial_period else 0,
+            'date_etablissement': fields.Date.context_today(self),
+            'parent_version_id': (current.parent_version_id or self.version_id).id,
+            'renewal_count': count,
+            'trial_duration_months': kind.default_trial_months if trial else 0,
+            'trial_date_end': trial and self.new_date_start + relativedelta(
+                months=kind.default_trial_months) - relativedelta(days=1),
+            'trial_state': 'pending',
+            'trial_extension_count': 0,
+            'trial_notified': False,
+            'contract_end_notified': False,
         }
 
-        # Copier les champs spécifiques DZ si présents
-        if hasattr(version, 'work_schedule_type'):
-            new_version_vals['work_schedule_type'] = version.work_schedule_type
-        if hasattr(version, 'is_overnight_shift'):
-            new_version_vals['is_overnight_shift'] = version.is_overnight_shift
+    def _check_renewal(self, current, former):
+        """Tout ce qui empêche de renouveler, dit avant d'écrire quoi que ce soit."""
+        start, end = self.new_date_start, self.new_date_end
+        if not end or end < start:
+            raise ValidationError(_("Indiquez la durée du nouveau contrat, en mois."))
+        if start <= former.contract_date_start:
+            raise ValidationError(_(
+                "Le nouveau contrat doit commencer après le début du contrat actuel (%s).",
+                format_date(self.env, former.contract_date_start)))
+        others = current.employee_id.version_ids.filtered(
+            lambda v: v.contract_date_start and v.contract_date_start != former.contract_date_start
+            and v.contract_date_start <= end and (v.contract_date_end or date.max) >= start)
+        if others:
+            other = others[0]
+            raise ValidationError(_(
+                "Le contrat %(name)s couvre déjà cette période (du %(start)s au %(end)s). "
+                "Le contrat actuel est peut-être déjà renouvelé.",
+                name=other.display_name, start=format_date(self.env, other.contract_date_start),
+                end=format_date(self.env, other.contract_date_end) if other.contract_date_end else '…'))
+        if (former.contract_date_end or date.max) >= start and not self.close_current_contract:
+            raise ValidationError(_(
+                "Le contrat actuel n'est pas fini le %s. Cochez « Clôturer le contrat actuel » : il "
+                "s'arrêtera la veille du nouveau.", format_date(self.env, start)))
 
-        new_version = self.env['hr.version'].create(new_version_vals)
+        kind = current.contract_type_id
+        if 0 < kind.max_renewals <= current.renewal_count:
+            raise ValidationError(_('Nombre maximum de renouvellements atteint (%s).') % kind.max_renewals)
+        # Durée totale approximative
+        total_months = self.new_duration_months + (current.duration_months or 12)
+        if 0 < kind.max_duration_months < total_months:
+            raise ValidationError(_(
+                'La durée totale des contrats (%s mois) dépasse la limite légale (%s mois).'
+            ) % (total_months, kind.max_duration_months))
 
-        # Message dans le chatter de l'ancienne version
-        version.message_post(
-            body=_('Contrat renouvelé. Nouvelle version créée.<br/>%s') % (
-                self.reason or '',
-            ),
-            subject=_('Renouvellement de contrat'),
-        )
+    def action_renew(self):
+        """Nouveau contrat à partir de la période en vigueur, en attente de signature."""
+        self.ensure_one()
+        former, employee, start = self.version_id, self.version_id.employee_id, self.new_date_start
+        employee._dz_start_with_contract(start)
+        current = self._period_in_force()
+        self._check_renewal(current, former)
+        contract_vals, wage, former_start = self._new_contract_vals(current), current.wage, former.contract_date_start
+        periods = former._dz_contract_periods()
+        waiting = periods.avenant_ids.filtered(
+            lambda a: a.state in ('draft', 'confirmed') and a.avenant_type != 'renewal' and a.date_effet >= start)
+        if (former.contract_date_end or date.max) >= start:
+            periods.with_context(sync_contract_dates=True).write({'contract_date_end': start - relativedelta(days=1)})
 
-        # Ouvrir la fiche employé avec la nouvelle version
+        renewed = employee.create_version({
+            'date_version': start, 'contract_date_start': start, 'contract_date_end': self.new_date_end})
+        # Une période déjà prévue pendant le nouveau contrat en fait partie, avec ce qu'elle change.
+        later = employee.version_ids.filtered(
+            lambda v: start < v.date_version <= self.new_date_end
+            and v.contract_date_start in (False, former_start))
+        (renewed | later).with_context(sync_contract_dates=True, dz_same_contract=True).write(dict(
+            contract_vals, state='pending', contract_reference=renewed._generate_contract_reference()))
+        if not self.keep_same_wage and self.new_wage:
+            renewed.wage = self.new_wage
+            later._dz_carry_on({'wage': self.new_wage}, {'wage': wage})
+        waiting.version_id = renewed
+        validated = renewed._dz_redo_days(start, _("Contrat %s", renewed.contract_reference), redo=True)
+        return self._tell(former, renewed, validated)
+
+    def _tell(self, former, renewed, validated):
+        said = _(
+            "Contrat renouvelé : %(name)s, du %(start)s au %(end)s, en attente de signature.",
+            name=renewed.contract_reference, start=format_date(self.env, renewed.contract_date_start),
+            end=format_date(self.env, renewed.contract_date_end))
+        note = said
+        if validated:
+            note += ' ' + _("Bulletins déjà validés, qui ne changent pas : %s.", validated)
+        if self.reason:
+            note += Markup('<br/>') + _("Motif : %s", self.reason)
+        former.message_post(body=note, subject=_('Renouvellement de contrat'))
         return {
-            'type': 'ir.actions.act_window',
-            'name': _('Employé'),
-            'res_model': 'hr.employee',
-            'res_id': version.employee_id.id,
-            'view_mode': 'form',
-            'context': {'version_id': new_version.id},
+            'type': 'ir.actions.client', 'tag': 'display_notification',
+            'params': {
+                'type': 'success', 'sticky': True,
+                'message': said + ' ' + _("Imprimez-le, puis cliquez sur « Signer le contrat » une fois signé."),
+                'next': {
+                    'type': 'ir.actions.act_window', 'name': _('Contrat'), 'res_model': 'hr.version',
+                    'res_id': renewed.id, 'target': 'current', 'context': {'version_id': renewed.id},
+                    'views': [(self.env.ref('hr_dz_contract.hr_version_contract_view_form').id, 'form')],
+                },
+            },
         }

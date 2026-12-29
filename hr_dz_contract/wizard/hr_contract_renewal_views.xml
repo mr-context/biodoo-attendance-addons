@@ -36,6 +36,11 @@
                     </group>
                 </group>
 
+                <p class="text-muted">
+                    Tout le reste est repris de la fiche à cette date : poste, horaire, primes,
+                    indemnités… Pour changer autre chose, faites-le sur le nouveau contrat.
+                </p>
+
                 <group string="Motif du renouvellement">
                     <field name="reason" nolabel="1" placeholder="Motif..."/>
                 </group>

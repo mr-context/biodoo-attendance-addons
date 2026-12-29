@@ -160,6 +160,21 @@ nouvelle période de la fiche, sans avenant.
 Le numéro et le statut du contrat ne changent pas. Une période d'essai prolongée ou
 confirmée l'est pour tout le contrat.
 
+### Renouveler un contrat à durée déterminée
+
+Sur le contrat, cliquez sur **Renouveler**. Choisissez la date de début, la durée et, s'il change,
+le salaire. **Tout le reste est repris** tel qu'il est ce jour-là : poste, département, horaire,
+primes, indemnités, mutuelle, jours et heures saisis à part, articles.
+
+- **Le nouveau contrat a ses propres dates, son numéro et sa signature.** Il est « En attente
+  signature » : imprimez-le, faites-le signer, puis cliquez sur **Signer le contrat**.
+- **La paie suit les dates, pas la signature** : un contrat en brouillon ou en attente est payé. Le
+  contrôle avant clôture cite ces contrats sous « Contrats payés mais pas encore signés ».
+- **Un changement déjà prévu plus tard** reste prévu, et fait partie du nouveau contrat.
+- **Avant la fin du contrat actuel** : laissez « Clôturer le contrat actuel » coché, il s'arrête la
+  veille du nouveau.
+- **Renouvelé en retard** : les jours déjà pointés depuis le début du nouveau contrat sont recalculés.
+
 ### Les jours et heures du mois d'un contrat
 
 Le salaire est divisé par ces nombres pour retenir une journée ou une heure d'absence. Ils sont
