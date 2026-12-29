@@ -1,6 +1,6 @@
 {
     'name': 'HR Algérie - Contrats',
-    'version': '19.0.1.2.0',
+    'version': '19.0.1.3.0',
     'category': 'Human Resources/Localization',
     'summary': 'Gestion des contrats de travail algériens',
     'description': """
@@ -56,6 +56,9 @@ Conforme à:
         'reports/report_contract.xml',
         'reports/report_avenant.xml',
     ],
+    'assets': {
+        'web.assets_backend': ['hr_dz_contract/static/src/**/*'],
+    },
     'installable': True,
     'auto_install': False,
     'application': False,

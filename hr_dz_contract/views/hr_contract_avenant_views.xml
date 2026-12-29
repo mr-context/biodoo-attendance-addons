@@ -16,6 +16,8 @@
                             invisible="state in ('applied', 'cancelled')"/>
                     <button name="action_draft" type="object" string="Remettre en brouillon"
                             invisible="state != 'cancelled'"/>
+                    <button name="action_open_employee" type="object" string="Ouvrir la fiche employé"
+                            invisible="state != 'applied'"/>
                     <field name="state" widget="statusbar"
                            statusbar_visible="draft,confirmed,applied"/>
                 </header>
@@ -75,10 +77,12 @@
                     </group>
 
                     <group string="Motif">
-                        <field name="reason" nolabel="1" readonly="state != 'draft'"/>
+                        <field name="reason" nolabel="1" colspan="2" readonly="state != 'draft'"
+                               placeholder="Ce qui change, et pourquoi."
+                               required="avenant_type in ('workplace', 'renewal', 'other')"/>
                     </group>
                     <group string="Clauses additionnelles">
-                        <field name="notes" nolabel="1" readonly="state != 'draft'"/>
+                        <field name="notes" nolabel="1" colspan="2" readonly="state != 'draft'"/>
                     </group>
                 </sheet>
                 <chatter/>

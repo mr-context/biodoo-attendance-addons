@@ -124,8 +124,10 @@ personne, même si quelqu'un d'autre porte ce numéro depuis.
 
 ### Un salaire, un poste ou un horaire qui change : l'avenant
 
-Menu **Employés** → Avenants → Nouveau. Choisissez le contrat, le type et la **date d'effet**,
-puis **Confirmer** (l'avenant peut s'imprimer) et **Appliquer au contrat**.
+Sur la fiche de l'employé, en haut à droite, cliquez sur **+** et choisissez la date. L'avenant
+s'ouvre avec l'employé, le contrat et la date déjà remplis. Choisissez le type, remplissez, puis
+**Confirmer** (l'avenant peut s'imprimer) et **Appliquer au contrat**. Rien ne change avant
+« Appliquer ». Le menu **Employés** → Avenants → Nouveau fait la même chose.
 
 - Le changement vaut **à partir de la date d'effet**. Les jours d'avant gardent l'ancien
   salaire et l'ancien horaire. Vous pouvez donc appliquer en décembre un avenant de janvier.
@@ -135,6 +137,16 @@ puis **Confirmer** (l'avenant peut s'imprimer) et **Appliquer au contrat**.
 - **Un autre changement est déjà prévu plus tard** : il reste, et l'avenant continue après
   lui. Une augmentation déjà prévue plus tard n'est pas remplacée.
 - La date d'effet doit tomber pendant le contrat.
+
+Le haut de la fiche montre ensuite une période par date, avec ce qui a changé : « 16 oct. 2026 ·
+Horaire, Poste ». « Salaire » n'apparaît qu'à ceux qui peuvent le lire, et jamais le montant.
+
+**Lieu de travail, renouvellement, autre** : écrivez le motif, il est obligatoire. Une fois
+l'avenant appliqué, la fiche s'ouvre à la bonne période, avec un message qui dit quoi y compléter
+(l'adresse, la nouvelle date de fin…).
+
+Sans contrat signé en cours à cette date, ou le premier jour du contrat, le **+** ouvre une
+nouvelle période de la fiche, sans avenant.
 
 Le numéro et le statut du contrat ne changent pas. Une période d'essai prolongée ou
 confirmée l'est pour tout le contrat.

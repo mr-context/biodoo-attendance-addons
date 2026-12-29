@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<templates xml:space="preserve">
+    <t t-name="hr_dz_contract.VersionsTimeline" t-inherit="hr.VersionsTimeline" t-inherit-mode="extension">
+        <xpath expr="//button[@t-ref='datetime-picker-target-version']" position="attributes">
+            <attribute name="title"/>
+            <attribute name="t-att-title">dzPlusTitle</attribute>
+        </xpath>
+    </t>
+</templates>

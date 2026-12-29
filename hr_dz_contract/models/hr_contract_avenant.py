@@ -12,6 +12,14 @@ OLD_VALUES = {
 }
 
 
+# Types sans champ à remplir ici : l'avenant ouvre la période, la fiche dit quoi y compléter.
+TO_COMPLETE = {
+    'workplace': "l'adresse et le lieu de travail (onglet Travail)",
+    'renewal': "la nouvelle date de fin du contrat",
+    'other': "ce que dit le motif",
+}
+
+
 class HrContractAvenant(models.Model):
     _name = 'hr.contract.avenant'
     _description = 'Avenant au contrat'
@@ -176,6 +184,11 @@ class HrContractAvenant(models.Model):
     # =========================================================================
     def action_confirm(self):
         """Confirmer l'avenant"""
+        for avenant in self:
+            if avenant.avenant_type in TO_COMPLETE and not (avenant.reason or '').strip():
+                raise ValidationError(_(
+                    "Avenant %(name)s, « %(type)s » : écrivez le motif. C'est lui qui dit ce qui change.",
+                    name=avenant.name, type=dict(self._fields['avenant_type'].selection)[avenant.avenant_type]))
         self._store_old_values()
         self.write({'state': 'confirmed'})
 
@@ -199,10 +212,46 @@ class HrContractAvenant(models.Model):
             if avenant.avenant_type == 'schedule' and avenant.new_resource_calendar_id:
                 vals['resource_calendar_id'] = avenant.new_resource_calendar_id.id
 
-            if vals:
+            to_complete = avenant.avenant_type in TO_COMPLETE
+            if (vals or to_complete) and not avenant._prolongs_the_contract():
                 avenant._apply_from_effective_date(vals)
-
             avenant.state = 'applied'
+            if to_complete:
+                message = avenant._tell_what_to_complete()
+                if len(self) == 1:      # la fiche s'ouvre, avec ce qu'il reste à y remplir
+                    return {
+                        'type': 'ir.actions.client', 'tag': 'display_notification',
+                        'params': {'message': message, 'type': 'warning', 'sticky': True,
+                                   'next': avenant.action_open_employee()},
+                    }
+
+    def _prolongs_the_contract(self):
+        """Un renouvellement commence après la fin : c'est le contrat entier qui se prolonge, une
+        période ouverte hors du contrat ne serait pas payée."""
+        self.ensure_one()
+        end = self.version_id.sudo().contract_date_end
+        return self.avenant_type == 'renewal' and bool(end) and self.date_effet > end
+
+    def _tell_what_to_complete(self):
+        self.ensure_one()
+        day = format_date(self.env, self.date_effet)
+        where = _("sur cette fiche") if self._prolongs_the_contract() else _("sur cette fiche, période du %s", day)
+        message = _(
+            "Avenant %(name)s, « %(type)s », à partir du %(day)s. À compléter %(where)s : %(what)s. "
+            "Motif : %(reason)s", name=self.name, day=day, where=where, what=TO_COMPLETE[self.avenant_type],
+            type=dict(self._fields['avenant_type'].selection)[self.avenant_type], reason=self.reason)
+        self.version_id.employee_id.message_post(body=message)
+        return message
+
+    def action_open_employee(self):
+        """La fiche employé, à la période de l'avenant."""
+        self.ensure_one()
+        employee = self.version_id.employee_id
+        return {
+            'type': 'ir.actions.act_window', 'name': employee.name, 'res_model': 'hr.employee',
+            'res_id': employee.id, 'views': [(False, 'form')], 'target': 'current',
+            'context': {'version_id': employee._get_version(self.date_effet).id},
+        }
 
     def _apply_from_effective_date(self, vals):
         """Ouvre une période du contrat à la date d'effet, comme le bouton « + » de la fiche

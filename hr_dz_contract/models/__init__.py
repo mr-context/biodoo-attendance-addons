@@ -7,3 +7,4 @@ from . import hr_contract
 from . import hr_contract_month
 from . import hr_contract_avenant
 from . import hr_employee
+from . import hr_employee_timeline
