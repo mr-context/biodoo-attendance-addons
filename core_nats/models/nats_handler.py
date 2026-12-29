@@ -17,8 +17,11 @@ Usage in a connector module:
 The _register_hook auto-registers the model into the NATS handler registry.
 The service picks it up at startup (or immediately if already running).
 """
-from odoo import models, api
+import json
 import logging
+
+from odoo import api, models
+from odoo.exceptions import UserError
 
 _logger = logging.getLogger(__name__)
 
@@ -34,6 +37,11 @@ class NatsHandler(models.AbstractModel):
     # Un message qui ne les a pas est mis à l'écart (« Messages en échec »)
     # au lieu d'être rejoué indéfiniment.
     _nats_schema: dict = {}
+
+    # Sujets qui donnent un état (battement, présence) : seul le dernier message compte.
+    # En échec, il remplace le précédent dans « Messages en échec » au lieu de s'y ajouter
+    # à chaque battement.
+    _nats_state_subjects: list[str] = []
 
     # Questions avec réponse : {sujet: nom de méthode}. La méthode reçoit
     # (subject, payload) et rend un dict, envoyé en réponse (requête-réponse NATS,
@@ -69,6 +77,15 @@ class NatsHandler(models.AbstractModel):
         if not subjects:
             return
         register_handler_subject(self._name, subjects)
+
+    @api.model
+    def _nats_set_aside(self, subject: str, payload: dict, reason: str):
+        """Pour un traitement qui garde ce qu'il a déjà fait (le pointage brut) alors que la
+        suite a échoué : le message va dans « Messages en échec », enregistré avec ce qui est gardé.
+        Relancé depuis cet écran, il y reste."""
+        if self.env.context.get('nats_replay'):
+            raise UserError(reason)
+        self.env['nats.dead.letter'].sudo()._set_aside(subject, json.dumps(payload), reason, 1)
 
     @api.model
     def handle_nats_event(self, subject: str, payload: dict):

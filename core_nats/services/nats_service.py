@@ -19,7 +19,7 @@ from typing import Optional
 
 from psycopg2 import errors as pg_errors
 
-from odoo.exceptions import ConcurrencyError
+from odoo.exceptions import ConcurrencyError, UserError
 
 _logger = logging.getLogger(__name__)
 
@@ -33,6 +33,10 @@ _PG_RETRY_ERRORS = (
 )
 _MAX_NATS_TRIES = 5
 
+# Erreurs qu'un nouvel essai ne change pas : donnée malformée, fiche supprimée, règle
+# métier. Le message va tout de suite dans « Messages en échec », rien n'est écrit.
+_PERMANENT_ERRORS = (KeyError, ValueError, TypeError, AttributeError, UserError)
+
 # {model_name: [subject, ...]}
 _handler_registry: dict[str, list[str]] = {}
 _registry_lock = threading.Lock()
@@ -40,6 +44,12 @@ _registry_lock = threading.Lock()
 # méthode). Un seul worker répond (groupe « odoo-responders »).
 _responder_registry: dict[str, tuple[str, str]] = {}
 RESPONDER_QUEUE = 'odoo-responders'
+
+
+def error_text(exc) -> str:
+    """Ce que « Messages en échec » affiche. Le nom de l'erreur, sauf pour un message
+    écrit pour l'utilisateur : « 'pin' » seul ne dit pas qu'un champ manque."""
+    return str(exc) if isinstance(exc, UserError) else '%s : %s' % (type(exc).__name__, exc)
 
 
 def nats_subject_matches(pattern: str, subject: str) -> bool:
@@ -643,13 +653,7 @@ class NatsService:
         try:
             with self._registry.cursor() as cr:
                 env = api.Environment(cr, SUPERUSER_ID, {})
-                env['nats.dead.letter'].create({
-                    'subject': subject,
-                    # PostgreSQL refuse l'octet nul.
-                    'payload': data.decode(errors='replace').replace('\x00', '\ufffd')[:100000],
-                    'reason': reason[:500],
-                    'deliveries': deliveries,
-                })
+                env['nats.dead.letter']._set_aside(subject, data.decode(errors='replace'), reason, deliveries)
             return True
         except Exception:   # biodoo: except-ok ne doit pas bloquer la lecture ; journalisé avec le contenu
             _logger.exception("NATS : message en échec non enregistré [%s] %s", subject, data[:500])
@@ -731,11 +735,13 @@ class NatsService:
                                            poison or 'Traitement en échec (abonnement simple)', 1)
         return _cb
 
-    def _dispatch(self, actual_subject: str, payload: dict, pattern: str = None) -> bool:
+    def _dispatch(self, actual_subject: str, payload: dict, pattern: str = None) -> tuple:
         """Dispatch payload to all handlers matching pattern/actual_subject.
 
-        Returns True if all handlers succeeded (caller should ack).
-        Returns False if any handler failed (caller should nak for retry).
+        Returns (True, None) if all handlers succeeded (caller should ack),
+        (False, None) if one failed and may succeed later (caller should nak),
+        (False, reason) if retrying is pointless (caller sets the message aside).
+        Nothing is saved unless every handler succeeded.
         """
         # Use the subscription pattern for the lookup; fall back to actual subject
         # or wildcard matching if no exact pattern key is found.
@@ -797,12 +803,20 @@ class NatsService:
                             env[model_name].handle_nats_event(actual_subject, payload)
                         except _PG_RETRY_ERRORS:
                             raise  # concurrence → géré par la boucle de retry
+                        except _PERMANENT_ERRORS as exc:
+                            _logger.error(
+                                "NATS [%s@'%s'] mis à l'écart, rien d'enregistré : %s",
+                                model_name, actual_subject, exc, exc_info=True)
+                            poison = error_text(exc)
+                            success = False
+                            break       # tout est annulé : inutile d'appeler les suivants
                         except Exception as exc:
                             _logger.error(
                                 f"NATS dispatch [{model_name}@'{actual_subject}']: {exc}",
                                 exc_info=True,
                             )
                             success = False
+                            break
                     if success:
                         cr.commit()
                     else:
@@ -846,7 +860,7 @@ class NatsService:
                     self._stat_delta[stat_key] = self._stat_delta.get(stat_key, 0) + delta
                 _logger.debug("NATS : statistiques reportées pour %s : %s", stat_key, exc)
 
-        return success, None
+        return success, poison
 
     async def _publish(self, subject: str, data: bytes) -> None:
         if self._nc and not self._nc.is_closed:

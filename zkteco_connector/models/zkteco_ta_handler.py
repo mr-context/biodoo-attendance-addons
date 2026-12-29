@@ -4,10 +4,7 @@ import re
 import unicodedata
 from datetime import datetime, timedelta, timezone
 
-from psycopg2 import OperationalError
-
 from odoo import models, api, fields
-from odoo.exceptions import ConcurrencyError, MissingError, ValidationError, UserError
 
 _logger = logging.getLogger(__name__)
 
@@ -64,6 +61,8 @@ class ZktecoTaHandler(models.AbstractModel):
         'zkteco.ta.presence.>',
     ]
 
+    _nats_state_subjects = ['zkteco.ta.device.>', 'zkteco.ta.presence.>']
+
     @api.model
     def _nats_validate(self, subject, payload):
         """Un pointage qu'Odoo ne saura pas enregistrer est rangé dans « Messages en
@@ -84,44 +83,17 @@ class ZktecoTaHandler(models.AbstractModel):
 
     @api.model
     def handle_nats_event(self, subject: str, payload: dict):
-        try:
-            if '.presence.' in subject: self._process_presence(subject, payload)
-            elif 'attphoto'   in subject: self._process_attphoto(subject, payload)
-            elif 'attendance'  in subject: self._process_attendance(subject, payload)
-            elif 'device'      in subject: self._process_device_event(subject, payload)
-            elif 'userinfo'    in subject: self._process_userinfo(subject, payload)
-            elif 'operlog'     in subject: self._process_operlog(subject, payload)
-            elif 'biodata'     in subject: self._process_biodata(subject, payload)
-            elif 'errorlog'    in subject: self._process_errorlog(subject, payload)
-            elif 'cmdresult'   in subject: self._process_cmdresult(subject, payload)
-        except (OperationalError, ConcurrencyError):
-            # Erreurs de concurrence/sérialisation (verrou FK sur zkteco_device
-            # pendant un heartbeat concurrent) : on les laisse remonter pour que
-            # le dispatcher NATS retente proprement la transaction.
-            raise
-        except (KeyError, ValueError, TypeError, AttributeError) as exc:
-            # Payload « poison » : une donnée malformée qui ne réussira JAMAIS,
-            # même rejouée. On logue et on avale (ack) pour ne pas boucler en
-            # redelivery à l'infini.
-            _logger.error(f"[zkteco_ta] payload invalide sur '{subject}' — ignoré: {exc}",
-                          exc_info=True)
-        except (MissingError, ValidationError, UserError) as exc:
-            # Erreurs ORM DÉTERMINISTES (record supprimé/inexistant, contrainte
-            # métier, garde utilisateur) : rejouer le même message donnera TOUJOURS
-            # la même erreur → nak = tempête de redelivery infinie (bug observé sur
-            # ATTLOG). On logue avec la trace complète et on ack. Le pointage brut
-            # est déjà persisté côté attlog (_stage) → la journée reste ré-résoluble
-            # (mapping PIN, cron _cron_resolve_recent) une fois la cause corrigée.
-            _logger.error(f"[zkteco_ta] erreur déterministe ({type(exc).__name__}) sur "
-                          f"'{subject}' — ackée pour éviter la boucle: {exc}",
-                          exc_info=True)
-        except Exception:
-            # Erreur inattendue (infra/transitoire) : on la laisse remonter pour
-            # que le dispatcher rollback + nak → JetStream redélivre. Avaler ici
-            # acquittait un message en échec = perte silencieuse (l'ancien bug).
-            _logger.error(f"[zkteco_ta] erreur inattendue sur '{subject}' — redelivery",
-                          exc_info=True)
-            raise
+        """Une erreur remonte au bus : rien n'est enregistré, il réessaie ou range le message
+        dans « Messages en échec » (voir NatsService._dispatch)."""
+        if '.presence.' in subject: self._process_presence(subject, payload)
+        elif 'attphoto'   in subject: self._process_attphoto(subject, payload)
+        elif 'attendance'  in subject: self._process_attendance(subject, payload)
+        elif 'device'      in subject: self._process_device_event(subject, payload)
+        elif 'userinfo'    in subject: self._process_userinfo(subject, payload)
+        elif 'operlog'     in subject: self._process_operlog(subject, payload)
+        elif 'biodata'     in subject: self._process_biodata(subject, payload)
+        elif 'errorlog'    in subject: self._process_errorlog(subject, payload)
+        elif 'cmdresult'   in subject: self._process_cmdresult(subject, payload)
 
     # ── device heartbeat ──────────────────────────────────────────
 
@@ -192,7 +164,9 @@ class ZktecoTaHandler(models.AbstractModel):
             _logger.warning(f"[zkteco_ta] Timestamp invalide '{ts_raw}'")
             return
 
-        self.env['zkteco.device.attlog']._store_or_process(sn, pin, ts, status, verify)
+        error = self.env['zkteco.device.attlog']._store_or_process(sn, pin, ts, status, verify)
+        if error:
+            self._nats_set_aside(subject, payload, error)
 
     # ── operlog — BIOPHOTO et autres enregistrements ──────────────
 

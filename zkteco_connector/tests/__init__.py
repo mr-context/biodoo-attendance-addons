@@ -26,3 +26,4 @@ from . import test_renumeroter
 from . import test_numero_redonne
 from . import test_liste_attendue
 from . import test_reprise_mise_a_jour
+from . import test_message_en_echec

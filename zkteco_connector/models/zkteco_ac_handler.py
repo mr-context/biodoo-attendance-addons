@@ -32,6 +32,8 @@ class ZktecoAcHandler(models.AbstractModel):
         'zkteco.ac.presence.>',
     ]
 
+    _nats_state_subjects = _nats_subjects
+
     @api.model
     def handle_nats_event(self, subject: str, payload: dict):
         if '.device.' in subject:

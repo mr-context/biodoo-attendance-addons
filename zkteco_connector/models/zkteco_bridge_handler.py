@@ -20,16 +20,14 @@ class ZktecoBridgeHandler(models.AbstractModel):
     _description = 'ZKTeco Bridge Lifecycle NATS Handler'
 
     _nats_subjects = ['zkteco.ta.bridge.online']
+    _nats_state_subjects = _nats_subjects
 
     @api.model
     def handle_nats_event(self, subject, payload):
-        try:
-            fp = payload.get('fingerprint') if isinstance(payload, dict) else None
-            _logger.info("[zkteco_bridge] bridge online (fp=%s) → réconciliation des slots", fp)
-            Device = self.env['zkteco.device'].sudo()
-            Device._license_reconcile_all()
-            # Le bridge est de retour : rejouer les commandes RH mises en outbox
-            # pendant qu'il/NATS était indisponible (voir _send_command soft).
-            Device._republish_pending_commands()
-        except Exception as exc:
-            _logger.error("[zkteco_bridge] erreur réconciliation '%s': %s", subject, exc, exc_info=True)
+        fp = payload.get('fingerprint')
+        _logger.info("[zkteco_bridge] bridge online (fp=%s) → réconciliation des slots", fp)
+        Device = self.env['zkteco.device'].sudo()
+        Device._license_reconcile_all()
+        # Le bridge est de retour : rejouer les commandes RH mises en outbox
+        # pendant qu'il/NATS était indisponible (voir _send_command soft).
+        Device._republish_pending_commands()

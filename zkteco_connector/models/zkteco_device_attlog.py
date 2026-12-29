@@ -6,6 +6,9 @@ import psycopg2
 import pytz
 
 from odoo import models, fields, api
+from odoo.exceptions import ConcurrencyError
+
+from odoo.addons.core_nats.services.nats_service import error_text
 
 from .zkteco_device import RATTRAPAGE_JOURS
 
@@ -261,6 +264,8 @@ class ZktecoDeviceAttlog(models.Model):
         """Stocke TOUJOURS le pointage brut, puis :
           - personne rattachée → résout la journée concernée (brut → hr.attendance)
           - sinon              → il attend que le RH dise qui c'est (« À rattacher »)
+        Si la journée ne peut pas être calculée, le pointage brut reste « En attente », la
+        tâche des 15 min la refait, et l'erreur est rendue (rien sinon).
         """
         device = self.env['zkteco.device'].sudo().search(
             [('serial_number', '=', serial_number)], limit=1)
@@ -278,7 +283,7 @@ class ZktecoDeviceAttlog(models.Model):
             return
 
         if log and not log._deja_traite_recemment():
-            log._resolve_days_for_logs()
+            return log._resolve_days_guarded()
 
     def _deja_traite_recemment(self):
         """Pointage renvoyé par la pointeuse, déjà traité, dans la fenêtre que la
@@ -363,8 +368,8 @@ class ZktecoDeviceAttlog(models.Model):
     #  RÉSOLUTION — brut → hr.attendance
     # ══════════════════════════════════════════════════════════════════
 
-    def _resolve_days_for_logs(self):
-        """Regroupe self par (employé, jour local) et résout chaque journée."""
+    def _days_to_resolve(self):
+        """{(employé, jour local)} des journées que ces pointages touchent."""
         to_resolve = set()
         for log in self:
             if not log.employee_id:
@@ -373,9 +378,30 @@ class ZktecoDeviceAttlog(models.Model):
             # Un pointage du soir peut déplacer la frontière du lendemain (nuit
             # réellement faite) : la journée suivante est résolue aussi.
             to_resolve.update({(log.employee_id.id, day), (log.employee_id.id, day + timedelta(days=1))})
+        return sorted(to_resolve)
+
+    def _resolve_days_for_logs(self):
+        """Résout chaque journée que ces pointages touchent. Une erreur arrête tout : à un
+        écran, le RH la voit."""
         Employee = self.env['hr.employee'].sudo()
-        for emp_id, day in to_resolve:
+        for emp_id, day in self._days_to_resolve():
             self._resolve_one_day(Employee.browse(emp_id), day)
+
+    def _resolve_days_guarded(self):
+        """La même chose sans personne devant l'écran : une journée en erreur est annulée tout
+        entière, ses pointages restent « En attente » et les autres journées se font. Rend le
+        texte de la première erreur."""
+        Employee, error = self.env['hr.employee'].sudo(), None
+        for emp_id, day in self._days_to_resolve():
+            try:
+                with self.env.cr.savepoint():
+                    self._resolve_one_day(Employee.browse(emp_id), day)
+            except (psycopg2.OperationalError, ConcurrencyError):
+                raise       # passager : toute la transaction est refaite
+            except Exception as exc:  # biodoo: except-ok rendue à l'appelant, affichée dans « Messages en échec »
+                _logger.exception("[zkteco] journée du %s non calculée (employé %s)", day, emp_id)
+                error = error or error_text(exc)
+        return error
 
     @api.model
     def _calendar_on(self, employee, day):
@@ -852,7 +878,7 @@ class ZktecoDeviceAttlog(models.Model):
             ('employee_id', '!=', False),
             ('timestamp', '>=', since),
         ])
-        recent._resolve_days_for_logs()
+        recent._resolve_days_guarded()
         self.env['zkteco.device.user'].sudo()._zkteco_follow_all_numbers()
         self.env['zkteco.device']._zkteco_ask_missing_lists()
         try:
