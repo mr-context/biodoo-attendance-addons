@@ -139,6 +139,27 @@ puis **Confirmer** (l'avenant peut s'imprimer) et **Appliquer au contrat**.
 Le numéro et le statut du contrat ne changent pas. Une période d'essai prolongée ou
 confirmée l'est pour tout le contrat.
 
+### Les jours et heures du mois d'un contrat
+
+Le salaire est divisé par ces nombres pour retenir une journée ou une heure d'absence. Ils sont
+sur le contrat, onglet **Salaire**, et viennent **toujours du planning** : 22 jours pour 5 jours
+par semaine, 26 pour 6. Le contrat écrit en toutes lettres « Une journée d'absence : salaire ÷
+22 jours ».
+
+- **Vous changez le planning** (le samedi en plus, par exemple) : tous ses contrats suivent. Le
+  changement vaut aussi pour les mois dont la paie n'est pas validée ; un bandeau le rappelle
+  pendant la saisie. Pour partir d'une date précise, créez un autre planning et faites un avenant.
+- **Un accord particulier avec un salarié** : remplissez « Jours saisis à part » ou « Heures
+  saisies à part ». Le contrat affiche alors « 24 jours saisis à part, le planning en donne
+  22 ». Remettez 0 pour suivre de nouveau le planning.
+- **Contrat sans planning** : les nombres réglés pour la société.
+
+**Après la mise à jour**, un contrat peut avoir un ancien nombre différent de celui de son
+planning. Menu **Employés** → Configuration → Algérie → **Jours et heures à vérifier** : la liste
+montre les deux nombres, et ce que coûte une journée d'absence avec chacun. Cochez les contrats,
+puis **Suivre le planning** ou **Garder l'ancien chiffre**. La paie de ces salariés ne peut pas
+être validée avant ce choix. Un bulletin déjà validé ne change pas.
+
 ### L'horaire d'une équipe de nuit
 
 Menu **Employés** → Configuration → Horaires de travail. Ouvrez l'horaire et activez
@@ -268,6 +289,14 @@ jour porte ce bandeau et ne se confirme pas ; le contrôle avant clôture le cit
 sur « Charger prestations » puis « Calculer le bulletin », ou, dans le lot, sur
 « Préparer tous les bulletins ». Vérifiez le net, puis confirmez. Un bulletin calculé avant
 la mise à jour qui apporte ce contrôle n'est pas surveillé tant qu'il n'est pas recalculé.
+
+**« Le planning ou les jours du contrat ont changé depuis le calcul ».** Même principe : le
+salaire a été divisé par un nombre qui n'est plus le bon. Recalculez, vérifiez le net, puis
+confirmez. Le bulletin garde le nombre qui a servi (« 22 jours, 173,33 h »).
+
+**« Jours et heures du mois à vérifier ».** Ce point bloquant n'arrive qu'après la mise à jour.
+**Vérifier les jours et heures** ouvre la liste des contrats de ce lot ; voir « Les jours et
+heures du mois d'un contrat », au chapitre 2.
 
 **Les états à imprimer** (Présences → Contrôle des pointages) :
 

@@ -247,6 +247,8 @@ class HrContractAvenant(models.Model):
                                 "sur le mois suivant.", months)
             if schedule and self.date_effet <= today:
                 Refresh._start(Refresh._add_days(employee, self.date_effet, last, _("Avenant %s", self.name)))
+        if schedule and period.dz_typed_info:
+            body += ' ' + _("Le contrat garde sa saisie à part : %s.", period.dz_typed_info)
         self.message_post(body=body)
 
     def _check_effective_date(self):

@@ -53,6 +53,11 @@
                 <filter name="filter_drafts" string="Brouillons"
                         domain="[('state', '=', 'draft')]"/>
                 <separator/>
+                <filter name="filter_month_to_check" string="Jours et heures à vérifier"
+                        domain="[('dz_month_review', '=', 'to_check')]" groups="hr.group_hr_user"/>
+                <filter name="filter_month_typed" string="Jours ou heures saisis à part"
+                        domain="['|', ('dz_days_typed', '!=', 0), ('dz_hours_typed', '!=', 0)]" groups="hr.group_hr_user"/>
+                <separator/>
                 <filter name="filter_active" string="Actifs"
                         domain="[('state', '=', 'active')]"/>
                 <filter name="filter_pending" string="En attente"
@@ -133,6 +138,20 @@
                             invisible="trial_warning_level != 'warning'"/>
                     <widget name="web_ribbon" title="Essai à traiter !" bg_color="text-bg-danger"
                             invisible="trial_warning_level != 'danger'"/>
+                    <field name="dz_month_review" invisible="1"/>
+                    <div class="alert alert-warning" role="alert" invisible="dz_month_review != 'to_check' or (dz_days_before == dz_days_schedule and dz_hours_before == dz_hours_schedule)">
+                        <strong>Jours et heures du mois à vérifier.</strong>
+                        Avant la mise à jour, ce contrat comptait <field name="dz_days_before" nolabel="1" class="d-inline"/>
+                        jours et <field name="dz_hours_before" nolabel="1" class="d-inline"/> h par mois. Son planning donne
+                        <field name="dz_days_schedule" nolabel="1" class="d-inline"/> jours et
+                        <field name="dz_hours_schedule" nolabel="1" class="d-inline"/> h.
+                        <div class="mt-2">
+                            <button name="action_dz_follow_schedule" type="object" string="Suivre le planning"
+                                    class="btn-primary me-2" groups="hr.group_hr_manager"/>
+                            <button name="action_dz_keep_old_numbers" type="object" string="Garder l'ancien chiffre"
+                                    class="btn-secondary" groups="hr.group_hr_manager"/>
+                        </div>
+                    </div>
                     <div class="oe_title">
                         <label for="contract_reference"/>
                         <h1>
@@ -204,9 +223,32 @@
                                     </div>
                                 </group>
                                 <group>
+                                    <separator string="Jours et heures du mois"/>
                                     <field name="resource_calendar_id"/>
-                                    <field name="working_days_per_month"/>
-                                    <field name="monthly_hours"/>
+                                    <label for="working_days_per_month"/>
+                                    <div class="o_row">
+                                        <field name="working_days_per_month" class="fw-bold o_hr_narrow_field"/>
+                                        <span>jours</span>
+                                    </div>
+                                    <label for="monthly_hours"/>
+                                    <div class="o_row">
+                                        <field name="monthly_hours" class="fw-bold o_hr_narrow_field"/>
+                                        <span>heures</span>
+                                    </div>
+                                    <label for="dz_days_typed"/>
+                                    <div class="o_row">
+                                        <field name="dz_days_typed" class="o_hr_narrow_field"/>
+                                        <span class="text-muted">0 : suit le planning</span>
+                                    </div>
+                                    <label for="dz_hours_typed"/>
+                                    <div class="o_row">
+                                        <field name="dz_hours_typed" class="o_hr_narrow_field"/>
+                                        <span class="text-muted">0 : suit le planning</span>
+                                    </div>
+                                    <div class="alert alert-warning mb-0" role="status" colspan="2"
+                                         invisible="not dz_typed_info">
+                                        <field name="dz_typed_info" nolabel="1"/>
+                                    </div>
                                 </group>
                             </group>
                         </page>
@@ -248,6 +290,48 @@
                 </sheet>
                 <chatter/>
             </form>
+        </field>
+    </record>
+
+    <!-- Contrats dont l'ancien nombre de jours n'est pas celui du planning (mise à jour) -->
+    <record id="hr_version_month_view_list" model="ir.ui.view">
+        <field name="name">hr.version.month.list</field>
+        <field name="model">hr.version</field>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <list string="Jours et heures à vérifier" create="0" delete="0" default_order="employee_id, date_version">
+                <header>
+                    <button name="action_dz_follow_schedule" type="object" string="Suivre le planning"
+                            class="btn-primary" groups="hr.group_hr_manager"/>
+                    <button name="action_dz_keep_old_numbers" type="object" string="Garder l'ancien chiffre"
+                            groups="hr.group_hr_manager"/>
+                </header>
+                <field name="dz_month_review" column_invisible="1"/>
+                <field name="employee_id" readonly="1"/>
+                <field name="resource_calendar_id" string="Planning" readonly="1"/>
+                <field name="date_version" string="Depuis le" readonly="1" optional="hide"/>
+                <field name="dz_days_before" string="Jours avant" width="85px"/>
+                <field name="dz_days_schedule" string="Jours planning" width="105px"/>
+                <field name="dz_hours_before" string="Heures avant" width="95px"/>
+                <field name="dz_hours_schedule" string="Heures planning" width="115px"/>
+                <field name="dz_day_amount_before" string="Retenue 1 j avant" width="125px" optional="show"/>
+                <field name="dz_day_amount_schedule" string="Retenue 1 j planning" width="145px" optional="show"/>
+                <field name="dz_old_number_hint" optional="show" width="235px"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="hr_version_month_action" model="ir.actions.act_window">
+        <field name="name">Jours et heures à vérifier</field>
+        <field name="res_model">hr.version</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('dz_month_review', '=', 'to_check')]</field>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('hr_version_month_view_list')}),
+            (0, 0, {'view_mode': 'form', 'view_id': ref('hr_version_contract_view_form')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Rien à vérifier</p>
+            <p>Les jours et heures du mois de chaque contrat viennent de son planning.</p>
         </field>
     </record>
 

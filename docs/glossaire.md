@@ -47,4 +47,6 @@ termes interdits dans les vues, les menus et les textes affichés par le code.
 | IRG au barème / IRG à taux fixe sur prime | **IRG** / **IRG libératoire** |
 | Travailleurs handicapés et retraités (art. 104 CIDTA) | **régime IRG** « handicapé » / « retraité » |
 | Indemnités exonérées de cotisations | **indemnités non cotisables** (transport, panier) |
+| Le nombre qui divise le salaire pour une absence | **jours et heures du mois** (lus dans le planning) |
+| Un nombre du contrat différent de celui du planning, voulu par les RH | **saisi à part** |
 | Fin de mois | **contrôle avant clôture**, puis **validation du lot** |

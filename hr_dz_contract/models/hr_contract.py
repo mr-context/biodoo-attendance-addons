@@ -310,39 +310,10 @@ class HrVersion(models.Model):
         help="Ex. 22h - 6h. Pour information : aucun calcul ne le lit.",
         groups="hr.group_hr_manager",
     )
-    working_days_per_month = fields.Integer(
-        string='Jours ouvrables / mois',
-        compute='_compute_working_schedule',
-        store=True,
-        readonly=False,
-        default=22,
-        help='Jours ouvrables mensuels déduits du calendrier (22 pour 5j/sem, 26 pour 6j/sem)',
-    )
-    monthly_hours = fields.Float(
-        string='Heures mensuelles',
-        compute='_compute_working_schedule',
-        store=True,
-        readonly=False,
-        digits=(8, 2),
-        default=173.33,
-        help='Heures mensuelles moyennes déduites du calendrier (heures/sem × 52 / 12)',
-    )
 
     # =========================================================================
     # METHODES COMPUTE
     # =========================================================================
-    @api.depends('resource_calendar_id')
-    def _compute_working_schedule(self):
-        for version in self:
-            calendar = version.resource_calendar_id
-            if calendar:
-                days_per_week = calendar._get_days_per_week()
-                version.working_days_per_month = round(days_per_week * 52 / 12)
-                version.monthly_hours = round(calendar.hours_per_week * 52 / 12, 2)
-            else:
-                version.working_days_per_month = 22
-                version.monthly_hours = 173.33
-
     @api.depends('contract_type_id', 'contract_type_id.is_cdd')
     def _compute_is_cdd(self):
         for version in self:

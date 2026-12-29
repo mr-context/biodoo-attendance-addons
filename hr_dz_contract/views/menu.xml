@@ -28,6 +28,13 @@
               action="hr_contract_type_action"
               sequence="60"/>
 
+    <!-- Après une mise à jour : ancien nombre de jours différent du planning -->
+    <menuitem id="menu_hr_version_month"
+              name="Jours et heures à vérifier"
+              parent="hr_dz_base.menu_hr_dz_config_root"
+              action="hr_version_month_action"
+              sequence="62"/>
+
     <!-- Modèles de contrat -->
     <menuitem id="menu_hr_contract_modele"
               name="Modèles de contrat"
