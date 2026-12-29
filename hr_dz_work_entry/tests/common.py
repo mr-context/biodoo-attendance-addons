@@ -42,7 +42,7 @@ class OvertimeCase(TransactionCase):
             'attendance_ids': [(5, 0, 0)] + [
                 (0, 0, {'name': name, 'dayofweek': line[0], 'hour_from': line[1], 'hour_to': line[2],
                         'day_period': line[3] if len(line) > 3 else 'morning' if line[1] < 12 else 'afternoon'})
-                for line in lines]}, **vals))
+                for line in lines]}, **vals)).with_env(cls.env)      # Odoo le rend avec un contexte de création
 
     @classmethod
     def _employee(cls, name, calendar, **version):

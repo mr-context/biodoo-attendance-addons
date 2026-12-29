@@ -91,19 +91,102 @@ class HrAttendance(models.Model):
                 merged[employee] |= days
         return merged
 
+    # ── Heures supplémentaires ───────────────────────────────────────────────
+    # Calculées ici, par journée de travail (`date`), et non par Odoo : au fil de la 19.0 il
+    # s'est mis à couper les nuits à minuit, à lire les jours de repos sur l'horaire de la
+    # société et à ne plus passer par les règles de hr_attendance_overtime_rule.py. Une mise à
+    # jour d'Odoo ne doit pas changer une paie (D89).
+
+    def _get_overtimes_to_update_domain(self):
+        """Les semaines de travail de ces présences. Vaut pour les présences comme pour les
+        heures sup. : les deux portent `date` et `employee_id`."""
+        if not self:
+            return Domain.FALSE
+        first, last = self._get_week_date_range()
+        return Domain([('date', '>=', first), ('date', '<=', last), ('employee_id', 'in', self.employee_id.ids)])
+
     def _update_overtime(self, attendance_domain=None):
-        """Odoo supprime puis recrée les heures sup. de la semaine. Les prestations ne
-        sont refaites qu'une fois le remplacement terminé : entre les deux, le jour
-        paraît sans heures sup. et un droit à récupération serait annulé à tort."""
-        Line = self.env['hr.attendance.overtime.line']
+        """Supprime puis recrée les heures sup. de la semaine. Les prestations ne sont
+        refaites qu'une fois le remplacement terminé : entre les deux, le jour paraît sans
+        heures sup. et un droit à récupération serait annulé à tort."""
+        Line = self.env['hr.attendance.overtime.line'].with_context(dz_overtime_rebuild=True)
         own = self._get_overtimes_to_update_domain()
-        domain = attendance_domain or own
-        touched = Domain.OR([domain, own])
-        before = Line.search(touched)._dz_days()
-        res = super(HrAttendance, self.with_context(dz_overtime_rebuild=True))._update_overtime(domain)
-        self.env['hr.dz.work.entry.engine'].sync_days(
-            self._dz_merge(before, Line.search(touched)._dz_days()))
-        return res
+        domain = Domain.OR([attendance_domain or own, own])
+        former = Line.search(domain)
+        before = former._dz_days()
+        former.unlink()
+        attendances = (self | self.search(domain)).filtered('check_out')
+        lines = Line.create(attendances._dz_overtime_vals())
+        attendances.invalidate_recordset(['linked_overtime_ids'])
+        for name in ('overtime_hours', 'validated_overtime_hours', 'overtime_status', 'expected_hours'):
+            self.env.add_to_compute(self._fields[name], attendances)
+        self.env['hr.dz.work.entry.engine'].sync_days(self._dz_merge(before, lines._dz_days()))
+
+    def _dz_overtime_vals(self):
+        """Les heures sup. de ces présences, selon le contrat en vigueur chaque jour. Celui-ci
+        est lu jour par jour : _get_versions_by_employee_and_date d'Odoo n'avance que d'une
+        version par date et s'arrête à la deuxième."""
+        Rule, versions = self.env['hr.attendance.overtime.rule'], {}
+        for att in self:
+            days = versions.setdefault(att.employee_id, {})
+            for day in (att.date, *Rule._get_period_keys(att.date).values()):
+                if day not in days:
+                    days[day] = att.employee_id.sudo()._get_version(day)
+
+        def ruleset(att):
+            """Aucun avant la semaine de l'embauche."""
+            version = versions[att.employee_id][att.date]
+            hired = version.date_version <= Rule._get_period_keys(att.date)['week'] if version else False
+            return version.ruleset_id if hired else self.env['hr.attendance.overtime.ruleset']
+
+        return [vals for (employee, rules), attendances in
+                self.grouped(lambda att: (att.employee_id, ruleset(att))).items()
+                for vals in rules.rule_ids._generate_overtime_vals(employee, attendances, versions)]
+
+    def _linked_overtimes(self):
+        return self.env['hr.attendance.overtime.line'].search([
+            ('date', 'in', self.mapped('date')), ('employee_id', 'in', self.employee_id.ids)])
+
+    def _dz_lines_by_day(self):
+        return self._linked_overtimes().grouped(lambda line: (line.employee_id, line.date))
+
+    def _compute_linked_overtime_ids(self):
+        lines = self._dz_lines_by_day()
+        for att in self:
+            att.linked_overtime_ids = lines.get((att.employee_id, att.date), False)
+
+    @api.depends('overtime_hours')
+    def _compute_overtime_status(self):
+        lines = self._dz_lines_by_day()
+        for att in self:
+            statuses = {line.status for line in lines.get((att.employee_id, att.date), ())}
+            att.overtime_status = (
+                False if not statuses else statuses.pop() if len(statuses) == 1 else 'to_approve')
+
+    def _compute_overtime_hours(self):
+        shares = self._dz_share_by_attendance(lambda line: line.duration)
+        for att in self:
+            att.overtime_hours = shares.get(att, 0.0)
+
+    @api.depends('overtime_hours', 'overtime_status')
+    def _compute_validated_overtime_hours(self):
+        shares = self._dz_share_by_attendance(lambda line: line.manual_duration if line.status == 'approved' else 0.0)
+        for att in self:
+            att.validated_overtime_hours = shares.get(att, 0.0)
+
+    def _dz_share_by_attendance(self, hours):
+        """Les heures sup. d'une journée, réparties sur ses présences en partant de la dernière."""
+        lines, shares = self._dz_lines_by_day(), {}
+        if not lines:
+            return shares
+        day_mates = self | self.search([
+            ('date', 'in', self.mapped('date')), ('employee_id', 'in', self.employee_id.ids)])
+        for key, attendances in day_mates.grouped(lambda att: (att.employee_id, att.date)).items():
+            left = sum(hours(line) for line in lines.get(key, ()))
+            for att in attendances.sorted('check_in', reverse=True):
+                shares[att] = min(left, att.worked_hours)
+                left -= shares[att]
+        return shares
 
     def _dz_hours_changed(self):
         """Les heures ont changé sans que l'entrée ni la sortie bougent (pause saisie,
@@ -160,6 +243,11 @@ class HrAttendanceOvertimeLine(models.Model):
     dz_decision_id = fields.Many2one(
         'hr.attendance.overtime.decision', string='Décision des RH', readonly=True, copy=False,
         index='btree_not_null', ondelete='set null')
+
+    def _linked_attendances(self):
+        """Toutes les présences de la journée, comme _dz_share_by_attendance."""
+        return self.env['hr.attendance'].search([
+            ('date', 'in', self.mapped('date')), ('employee_id', 'in', self.employee_id.ids)])
 
     def _dz_days(self):
         days = defaultdict(set)

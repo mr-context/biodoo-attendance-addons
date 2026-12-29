@@ -52,6 +52,12 @@ class ResourceCalendarLeaves(models.Model):
                 for holiday in self.sudo()
                 if not holiday.resource_id and (holiday.work_entry_type_id or holiday.time_type == 'leave')}
 
+    def _get_attendance_domain(self):
+        """Odoo recalcule aussitôt les heures sup. de toute la société. Un férié passe déjà par
+        _dz_refresh_holidays, en arrière-plan pour un grand effectif ; il ne reste à Odoo que
+        les indisponibilités d'une personne."""
+        return super(ResourceCalendarLeaves, self.filtered('resource_id'))._get_attendance_domain()
+
     @api.model
     def _dz_refresh_holidays(self, before, after):
         """Refait les jours déjà passés de chaque férié qui a changé : ceux qu'il quitte

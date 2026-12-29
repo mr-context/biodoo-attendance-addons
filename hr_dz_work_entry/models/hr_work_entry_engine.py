@@ -42,6 +42,7 @@ import pytz
 
 from odoo.exceptions import UserError
 from odoo import SUPERUSER_ID, _, api, fields, models
+from odoo.tools import float_compare
 
 _logger = logging.getLogger(__name__)
 
@@ -904,6 +905,11 @@ class HrDzWorkEntryEngine(models.AbstractModel):
 
         kept = WorkEntry.browse()
         for wtype, duration, name in desired:
+            # Odoo refuse une prestation de 0 h (férié travaillé un jour de repos) ou de plus de
+            # 24 h (sortie oubliée) : toute la journée était abandonnée, heures sup. comprises.
+            duration = min(duration, 24.0)
+            if float_compare(duration, 0.0, precision_digits=3) <= 0:
+                continue
             current = by_type.pop(wtype.id, WorkEntry.browse())
             entry, duplicates = current[:1], current[1:]
             duplicates.unlink()

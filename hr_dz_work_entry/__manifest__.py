@@ -1,6 +1,6 @@
 {
     'name': 'Algérie - Prestations Travail',
-    'version': '19.0.1.13.1',
+    'version': '19.0.1.14.0',
     'category': 'Human Resources/Payroll',
     'summary': 'Génération automatique des prestations depuis les présences',
     'description': """
@@ -32,6 +32,7 @@ Flux:
         'hr_work_entry',
         'hr_attendance',
         'hr_holidays',
+        'hr_holidays_attendance',
         'mail',
     ],
     'data': [

@@ -13,3 +13,4 @@ from . import test_equipe_pas_commencee
 from . import test_jours_du_planning
 from . import test_horaires_en_francais
 from . import test_nuit_une_ligne
+from . import test_calcul_heures_sup

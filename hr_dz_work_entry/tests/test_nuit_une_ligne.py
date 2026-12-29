@@ -367,7 +367,7 @@ class TestSaisie(UneLigneCase):
 
     def test_nights_typed_before_the_button(self):
         """Saisie en cours, pas encore enregistrée : elle est reprise aussi, sur une ou deux semaines."""
-        weeks = self.jour.copy({'name': 'Deux semaines'})
+        weeks = self.jour.copy({'name': 'Deux semaines'}).with_env(self.env)
         weeks.switch_calendar_type()
         for calendar, evening, morning, count in (
                 (self.jour, 'attendance_ids', 'attendance_ids', 6),

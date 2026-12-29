@@ -21,12 +21,12 @@ class TestHorairesEnFrancais(TransactionCase):
         for english in ("Define Amount of Hours", "2 Week", "Switch to", "Do you confirm", "Required Full Time",
                         "Working Hours"):
             self.assertNotIn(english, arch)
-        self.assertIn("Saisir un nombre d'heures par jour", arch)
+        self.assertRegex(arch, "nombre d['’]heures par jour")       # notre traduction, ou celle d'Odoo
 
     def test_the_fields(self):
         described = self.Calendar.fields_get(['schedule_type', 'duration_based', 'attendance_ids_1st_week'])
-        self.assertEqual(described['schedule_type']['string'], "Type d'horaire")
-        self.assertEqual(dict(described['schedule_type']['selection'])['fully_fixed'], 'Horaires fixes')
+        self.assertRegex(described['schedule_type']['string'], "^Type d['’]horaire$")
+        self.assertRegex(dict(described['schedule_type']['selection'])['fully_fixed'], 'fixe')
         self.assertNotIn('Attendance', described['duration_based']['string'])
         self.assertNotIn('Week', described['attendance_ids_1st_week']['string'])
 
