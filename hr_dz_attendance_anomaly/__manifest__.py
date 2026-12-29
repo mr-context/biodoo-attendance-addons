@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'HR DZ — Anomalies & Absences de présence',
-    'version': '19.0.1.7.0',
+    'version': '19.0.1.7.1',
     'category': 'Human Resources/Attendances',
     'summary': "Détection d'anomalies de pointage (retard, départ anticipé...), "
                "déductions paie et tableau des absences — connecteur-agnostique",
@@ -18,6 +18,7 @@
     ],
     'data': [
         'security/ir.model.access.csv',
+        'security/hr_dz_attendance_anomaly_multisociete.xml',
         'data/attendance_anomaly_types.xml',
         'data/ir_cron_data.xml',
         'views/hr_attendance_anomaly_type_views.xml',

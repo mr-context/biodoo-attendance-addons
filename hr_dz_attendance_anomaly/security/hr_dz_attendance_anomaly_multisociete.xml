@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Même règle que pour la présence (Odoo : hr.attendance) -->
+    <record id="rule_hr_attendance_deduction_company" model="ir.rule">
+        <field name="name">Retenues de présence : sociétés de l'utilisateur</field>
+        <field name="model_id" ref="model_hr_attendance_deduction"/>
+        <field name="domain_force">['|', ('employee_id.company_id', '=', False), ('employee_id.company_id', 'in', company_ids)]</field>
+    </record>
+</odoo>

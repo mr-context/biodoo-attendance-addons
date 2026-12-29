@@ -5,4 +5,14 @@
         <field name="model_id" ref="model_hr_face_attempt"/>
         <field name="domain_force">[('company_id', 'in', company_ids)]</field>
     </record>
+    <record id="rule_hr_employee_checkpoint_company" model="ir.rule">
+        <field name="name">Lieux de pointage d'un employé : sociétés de l'utilisateur</field>
+        <field name="model_id" ref="model_hr_employee_checkpoint"/>
+        <field name="domain_force">['|', ('employee_id.company_id', '=', False), ('employee_id.company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_hr_checkpoint_log_company" model="ir.rule">
+        <field name="name">Passages aux lieux de pointage : sociétés de l'utilisateur</field>
+        <field name="model_id" ref="model_hr_checkpoint_log"/>
+        <field name="domain_force">['|', ('employee_id.company_id', '=', False), ('employee_id.company_id', 'in', company_ids)]</field>
+    </record>
 </odoo>

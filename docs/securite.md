@@ -5,7 +5,9 @@ Cette matrice est **vérifiée automatiquement** par
 
 1. tout modèle créé par biodoo a des droits d'accès déclarés ;
 2. tout modèle qui porte une société a une règle multi-société
-   (`company_id in company_ids`, ou vide = partagé) ;
+   (`company_id in company_ids`, ou vide = partagé), et tout modèle lié à un
+   bulletin, un contrat, un employé, une présence, un congé ou une prestation
+   aussi, moteur de paie (`payroll`) compris ;
 3. les données sensibles ci-dessous ne sont ouvertes ni à « tout employé
    interne » (`base.group_user`) ni au portail ;
 4. le visage enregistré (`hr.employee.face_embedding`) est protégé au niveau
@@ -63,11 +65,25 @@ quand un enregistrement sans société est partagé (référentiels : paramètre
 légaux, modèles de contrat, barèmes). Les modèles du connecteur prennent la
 société de leur pointeuse (`zkteco.device.company_id`).
 
+Les lignes suivent la société de **leur fiche**, jamais la leur : cacher le
+bulletin ne cache pas ses lignes, chaque modèle a besoin de sa propre règle.
+
+| Lignes | Suivent la société de |
+|---|---|
+| Lignes, jours travaillés et saisies d'un bulletin | leur bulletin (`slip_id`, `payslip_id`) |
+| Primes et articles d'un contrat | leur contrat (`version_id`) |
+| Retenues de présence, points de contrôle et leurs passages | leur employé (`employee_id`) |
+
+Le champ « société » d'une ligne de bulletin vient de la règle de paie : il ne
+dit pas à qui est le bulletin. Le bridge et les tâches automatiques passent par
+le compte système : ces règles ne les arrêtent pas.
+
 ## Avant d'ajouter un modèle
 
 1. Ajouter ses lignes dans `security/ir.model.access.csv` (jamais `base.group_user`
    pour une donnée personnelle, de santé, de salaire ou biométrique).
-2. S'il a un `company_id`, ajouter sa règle multi-société.
+2. S'il a un `company_id`, ou s'il est lié à un employé, un contrat ou un
+   bulletin, ajouter sa règle multi-société.
 3. S'il contient une donnée sensible, l'ajouter à la liste `SENSITIVE` du test
    et à ce document.
 4. Lancer `outils/tester.sh`.
