@@ -1,5 +1,6 @@
 """D66 : une nuit se saisit en une ligne (dimanche 22:00 → lundi 06:00) et donne partout le
 même résultat qu'en deux lignes ; les congés, qu'Odoo coupait à minuit, deviennent justes."""
+from collections import Counter
 from datetime import date, datetime, timedelta
 
 import pytz
@@ -95,15 +96,18 @@ class TestMemeResultat(UneLigneCase):
 
 @tagged('post_install', '-at_install', 'dz_nuit', 'dz_une_ligne')
 class TestCongesDeNuit(UneLigneCase):
+    """Une nuit donne le même congé, saisie en une ou en deux lignes (D73)."""
+    horaires = ('une', 'une_pause')
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        cls.simple, cls.avec_pause = (getattr(cls, name) for name in cls.horaires)
         cls.types = {unit: cls.env['hr.leave.type'].create({
             'name': 'Congé %s' % unit, 'requires_allocation': False, 'request_unit': unit,
             'leave_validation_type': 'no_validation', 'company_id': cls.company.id})
             for unit in ('day', 'half_day', 'hour')}
-        cls.veilleur = cls._employee('Veilleur', cls.une)
+        cls.veilleur = cls._employee('Veilleur', cls.simple)
 
     def _leave(self, first, last=None, employee=None, unit='day', **vals):
         return self.env['hr.leave'].create(dict({
@@ -131,7 +135,7 @@ class TestCongesDeNuit(UneLigneCase):
         self._leave(LUNDI)      # la nuit suivante reste libre : pas de chevauchement
 
     def test_a_night_with_a_pause(self):
-        guard = self._employee('Gardien', self.une_pause)
+        guard = self._employee('Gardien', self.avec_pause)
         self.assertEqual(self._duration(DIMANCHE, employee=guard), (1, 7))
         self.assertEqual(self._duration(LUNDI, employee=guard), (1, 7))
         self.assertEqual(self._duration(DIMANCHE, JEUDI, employee=guard), (5, 35))
@@ -139,14 +143,26 @@ class TestCongesDeNuit(UneLigneCase):
     def test_half_a_night(self):
         first = self._leave(DIMANCHE, unit='half_day', request_date_from_period='am', request_date_to_period='am')
         second = self._leave(LUNDI, unit='half_day', request_date_from_period='pm', request_date_to_period='pm')
-        self.assertEqual([(leave.number_of_days, leave.number_of_hours) for leave in first | second], [(0.5, 4)] * 2)
+        self.assertEqual([(leave.number_of_days, round(leave.number_of_hours, 2)) for leave in first | second],
+                         [(0.5, 4)] * 2)
         self.assertEqual((first.date_from, first.date_to), (at(DIMANCHE, 22), at(DIMANCHE, 26)))
         self.assertEqual((second.date_from, second.date_to), (at(LUNDI, 26), at(LUNDI, 30)))
+
+    def test_whole_nights_counted_in_halves(self):
+        """Congé « par demi-journée » pris en entier, planning en deux lignes d'avant le 1.12 compris
+        (1 jour pour 0 h - 6 h et 0,5 pour 22 h - 24 h, soit 1,5 jour par nuit)."""
+        guard = self._employee('Gardien', self.avec_pause)
+        self.simple.attendance_ids.filtered(lambda line: line.hour_from == 0).duration_days = 1
+        whole = {'unit': 'half_day', 'request_date_from_period': 'am', 'request_date_to_period': 'pm'}
+        self.assertEqual(self._duration(DIMANCHE, **whole), (1, 8))
+        self.assertEqual(self._duration(DIMANCHE, JEUDI, **whole), (5, 40))
+        self.assertEqual(self._duration(DIMANCHE, employee=guard, **whole), (1, 7))
+        self.assertEqual(self._duration(DIMANCHE, employee=guard, **dict(whole, request_date_to_period='am')), (0.5, 4))
 
     def test_a_few_hours_across_midnight(self):
         leave = self._leave(DIMANCHE, unit='hour', request_hour_from=23, request_hour_to=2)
         self.assertEqual((leave.date_from, leave.date_to), (at(DIMANCHE, 23), at(DIMANCHE, 26)))
-        self.assertEqual(leave.number_of_hours, 3)
+        self.assertEqual((leave.number_of_days, round(leave.number_of_hours, 2)), (0.375, 3))
         day = self._employee('De jour', self.jour)
         # Un poste de jour ne passe pas minuit : Odoo refuse, comme avant.
         with mute_logger('odoo.sql_db'), self.assertRaises(CheckViolation), self.cr.savepoint():
@@ -163,19 +179,72 @@ class TestCongesDeNuit(UneLigneCase):
         self._leave(LUNDI)
         statuses = {fact['day']: fact['status'] for fact in self.engine.day_facts(self.veilleur, DIMANCHE, SAMEDI)}
         self.assertEqual([statuses[DIMANCHE], statuses[LUNDI], statuses[MARDI]], ['absent', 'leave', 'absent'])
-        self.assertEqual([self.engine._expected_hours(self.veilleur, self.une, day)
+        self.assertEqual([self.engine._expected_hours(self.veilleur, self.simple, day)
                           for day in (DIMANCHE, LUNDI, MARDI)], [8.0, 0.0, 8.0])
         self.engine.sync(self.veilleur, DIMANCHE, SAMEDI)
         self.assertEqual(sum(self._entries(self.veilleur, LUNDI).values()), 8.0)
         self.assertNotIn(self.types['day'].work_entry_type_id.code, self._entries(self.veilleur, MARDI))
 
-    def test_day_and_two_line_schedules_do_not_move(self):
-        """Ce que ces horaires donnaient avant : la saisie en deux lignes reste celle d'Odoo."""
-        day, night = self._employee('De jour', self.jour), self._employee('Deux lignes', self.nuit)
-        self.assertEqual(self._duration(DIMANCHE, JEUDI, employee=day), (5, 40))
-        self.assertEqual([self._duration(*days, employee=night) for days in (
-            (DIMANCHE, DIMANCHE), (LUNDI, LUNDI), (DIMANCHE, JEUDI), (VENDREDI, VENDREDI))],
-            [(1, 2), (1, 8), (5, 34), (1, 6)])
+    def test_two_weeks_of_leave(self):
+        """Du 4 au 15 : dix nuits, pas onze jours."""
+        self.assertEqual(self._duration(DIMANCHE, DIMANCHE + timedelta(days=11)), (10, 80))
+
+    def test_the_morning_after_the_last_night_is_free(self):
+        with self.assertRaises(ValidationError):    # « pas censé travailler pendant cette période »
+            self._leave(VENDREDI)
+
+    def test_the_schedule_changes_the_next_day(self):
+        """Dernière nuit avant de passer de jour : elle finit le lendemain, mais elle est de l'ancien horaire."""
+        self.veilleur.version_id.contract_date_start = DIMANCHE - timedelta(days=60)
+        self.veilleur.create_version({'date_version': LUNDI, 'resource_calendar_id': self.jour.id})
+        leave = self._leave(DIMANCHE)
+        self.assertEqual((leave.resource_calendar_id, leave.number_of_days, round(leave.number_of_hours, 2)),
+                         (self.simple, 1, 8))
+
+    def test_a_leave_granted_before_does_not_move(self):
+        """Accordé quand Odoo coupait à minuit (lundi 0 h à 24 h) : il garde ses chiffres, et la nuit
+        de dimanche reste libre."""
+        old = self._leave(LUNDI)
+        self.env.flush_all()
+        self.env.cr.execute("UPDATE hr_leave SET date_from = %s, date_to = %s, number_of_hours = 7 WHERE id = %s",
+                            (at(LUNDI, 0), at(LUNDI, 24), old.id))
+        self.env.invalidate_all()
+        self.assertEqual(self._duration(DIMANCHE), (1, 8))
+        self.assertEqual((old.date_from, old.date_to, old.number_of_hours), (at(LUNDI, 0), at(LUNDI, 24), 7))
+        with self.assertRaises(ValidationError):
+            self._leave(DIMANCHE, LUNDI)
+
+    def test_who_does_not_punch(self):
+        """Dispensé de pointage : prestations créées par Odoo d'après l'horaire et les congés."""
+        self.veilleur.version_id.work_entry_source = 'calendar'
+        self._holiday(MERCREDI)
+        self._leave(LUNDI)
+        self.veilleur.generate_work_entries(DIMANCHE, SAMEDI)
+        # Odoo range ces heures par jour de calendrier (2 h dimanche, 6 h lundi) : le total est juste.
+        total = Counter()
+        for day in (DIMANCHE + timedelta(days=n) for n in range(7)):
+            total.update(self._entries(self.veilleur, day))
+        found = {code: round(hours, 1) for code, hours in total.items()}
+        self.assertEqual(found, {'WORK100': 24, self.types['day'].work_entry_type_id.code: 8, 'FERIE': 8})
+
+
+@tagged('post_install', '-at_install', 'dz_nuit', 'dz_une_ligne', 'dz_conge_deux_lignes')
+class TestCongesDeNuitDeuxLignes(TestCongesDeNuit):
+    allow_inherited_tests_method = True
+    horaires = ('nuit', 'deux_pause')
+
+    def test_schedules_that_do_not_cross_midnight(self):
+        """Ce qu'ils donnaient avant ne bouge pas, poste qui finit à minuit pile compris."""
+        evening = self._calendar('16 h - minuit', [(day, 16, 24) for day in DIMANCHE_JEUDI])
+        guard, always = (self._calendar('24 h', [(str(day), 0, 24) for day in days]) for days in (DIMANCHE_JEUDI, range(7)))
+        for calendar, hours in ((self.jour, 8), (evening, 8), (guard, 24), (always, 24)):
+            self.assertFalse(calendar._dz_has_nights(), calendar.name)
+            employee = self._employee(calendar.name, calendar)
+            self.assertEqual(self._duration(DIMANCHE, JEUDI, employee=employee), (5, 5 * hours), calendar.name)
+            self.assertEqual(self._duration(LUNDI, employee=employee), (1, hours), calendar.name)
+        first = datetime.combine(LUNDI, datetime.min.time())
+        self.assertEqual(always._get_unusual_days(first, first + timedelta(days=1)), {
+            str(LUNDI): False, str(MARDI): False})
 
 
 @tagged('post_install', '-at_install', 'dz_nuit', 'dz_une_ligne')
@@ -219,9 +288,10 @@ class TestLectureParOdoo(UneLigneCase):
 
     def test_days_off(self):
         """Le matin où finit la dernière nuit n'est pas un jour travaillé."""
-        off = self.une._get_unusual_days(datetime.combine(VENDREDI, datetime.min.time()),
-                                         datetime.combine(VENDREDI + timedelta(days=3), datetime.min.time()))
-        self.assertEqual([off[str(VENDREDI + timedelta(days=n))] for n in range(3)], [True, True, False])
+        for calendar in (self.une, self.nuit, self.une_pause, self.deux_pause):
+            off = calendar._get_unusual_days(datetime.combine(VENDREDI, datetime.min.time()),
+                                             datetime.combine(VENDREDI + timedelta(days=3), datetime.min.time()))
+            self.assertEqual([off[str(VENDREDI + timedelta(days=n))] for n in range(3)], [True, True, False], calendar.name)
 
 
 @tagged('post_install', '-at_install', 'dz_nuit', 'dz_une_ligne')

@@ -151,12 +151,13 @@ Le jour de fin (lundi) s'affiche tout seul.
 - **Pause pendant la nuit** : trois lignes, avec leur vrai jour. Dimanche 22:00 – 02:00, puis
   lundi 02:00 – 03:00 avec la période « Pause », puis lundi 03:00 – 06:00. La colonne
   « Compte pour » rappelle que ces heures du lundi sont celles de la nuit de dimanche.
-- **Congés** : avec une ligne par nuit, la nuit de dimanche vaut 1 jour et 8 h, et la semaine
-  5 jours et 40 h. Une demi-journée est une moitié de la nuit. En deux lignes, le dernier
-  jour d'un congé s'arrête à minuit : 2 h seulement pour la nuit de dimanche.
+- **Congés** : la nuit de dimanche vaut 1 jour et 8 h, et la semaine 5 jours et 40 h. Une
+  demi-journée est une moitié de la nuit. Le matin où finit la dernière nuit n'est pas un
+  jour de congé.
 
-Pointages, retards, heures supplémentaires et paie sont les mêmes des deux façons. Un
-horaire que vous ne touchez pas ne change pas.
+Congés, pointages, retards, heures supplémentaires et paie sont les mêmes, en une ligne ou
+en deux. Un horaire que vous ne touchez pas ne change pas, et un congé déjà accordé garde
+sa durée.
 
 ## 3. Les demandes des salariés
 

@@ -6,7 +6,7 @@ import pytz
 from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError
 from odoo.fields import Command, Domain
-from odoo.tools import date_utils, format_date, format_duration
+from odoo.tools import date_utils, float_round, format_date, format_duration
 from odoo.tools.date_utils import localized
 from odoo.tools.intervals import Intervals
 
@@ -33,6 +33,19 @@ class ResourceCalendar(models.Model):
     def _dz_night_lines(self):
         """Lignes qui passent minuit. Une fin à 24 h pile reste une ligne ordinaire d'Odoo."""
         return self.attendance_ids.filtered(lambda line: line.hour_to > 24 and not line.display_type)
+
+    def _dz_has_nights(self):
+        """Un poste de cet horaire finit-il le lendemain, saisi en une ligne (22 h - 30 h) ou en deux
+        (22 h - 24 h, puis 0 h - 6 h) ? Finir à minuit pile, ou tourner de 0 h à 24 h, n'en est pas un."""
+        self.ensure_one()
+        if not any(line.hour_to >= 24 for line in self.attendance_ids):
+            return False
+        engine = self.env['hr.dz.work.entry.engine']
+        for day in (MONDAY + timedelta(days=n) for n in range(14 if self.two_weeks_calendar else 7)):
+            spans = engine._usual_intervals(self, day)
+            if spans and spans[0][0].time() > time.min and spans[-1][1] > datetime.combine(day + timedelta(days=1), time.min):
+                return True
+        return False
 
     # ── Saisie : une ligne par nuit ──────────────────────────────────────────
 
@@ -138,7 +151,7 @@ class ResourceCalendar(models.Model):
         """Un férié couvre des nuits entières : de la fin de celle de la veille à la fin de la
         sienne, comme dans les prestations."""
         result = super()._leave_intervals_batch(start_dt, end_dt, resources, domain, tz)
-        if len(self) != 1 or not self._dz_night_lines():
+        if len(self) != 1 or not self._dz_has_nights():
             return result
 
         engine = self.env['hr.dz.work.entry.engine']
@@ -172,11 +185,32 @@ class ResourceCalendar(models.Model):
         across = line.hour_to > 24 and line.dayofweek != str(day.weekday())
         return day - timedelta(days=1) if across or line in tail else day
 
+    def _get_attendance_intervals_days_data(self, attendance_intervals):
+        """Jours d'un congé par demi-journée ou en heures. Odoo additionne les lignes : une nuit en
+        deux lignes valait 1,5 jour, et sa première moitié 0,667. Une nuit vaut un jour, partagé
+        entre ce qui précède et ce qui suit la pause."""
+        result = super()._get_attendance_intervals_days_data(attendance_intervals)
+        if len(self) != 1 or self.flexible_hours or not self._dz_has_nights():
+            return result
+        engine, days = self.env['hr.dz.work.entry.engine'], 0.0
+        for start, stop, lines in attendance_intervals:
+            hours, moment = (stop - start).total_seconds() / 3600, start.replace(tzinfo=None)
+            day = self._dz_shift_day(start, lines[:1])
+            spans, following = engine._usual_intervals(self, day), day + timedelta(days=1)
+            if spans and spans[-1][1] > datetime.combine(following, time.min):
+                night = engine._day_lines(self, day) - engine._night_tail(self, day) | engine._night_tail(self, following)
+                span = next(((begin, end) for begin, end in spans if begin <= moment < end), spans[0])
+                days += (min(1.0, sum(night.mapped('duration_days'))) / len(spans)
+                         * hours / ((span[1] - span[0]).total_seconds() / 3600))
+            else:
+                days += sum(lines.mapped('duration_days')) * hours / sum(lines.mapped('duration_hours'))
+        return dict(result, days=float_round(days, precision_rounding=0.001))
+
     def _get_hours_for_date(self, target_date, day_period=None):
         """Début et fin du poste qui commence ce jour-là ; 30 = 6 h le lendemain. Une
         demi-journée de congé est une moitié de la nuit."""
         self.ensure_one()
-        if self.flexible_hours or not target_date or not self._dz_night_lines():
+        if self.flexible_hours or not target_date or not self._dz_has_nights():
             return super()._get_hours_for_date(target_date, day_period)
         engine = self.env['hr.dz.work.entry.engine']
         midnight = datetime.combine(target_date, time.min)
@@ -199,7 +233,7 @@ class ResourceCalendar(models.Model):
     def _get_unusual_days(self, start_dt, end_dt, company_id=False):
         """Le matin où finit la nuit de la veille n'est pas un jour travaillé."""
         result = super()._get_unusual_days(start_dt, end_dt, company_id)
-        if self and not self.flexible_hours and self._dz_night_lines():
+        if self and not self.flexible_hours and self._dz_has_nights():
             first = start_dt.date()
             if not self.env['hr.dz.work.entry.engine']._usual_intervals(self, first):
                 result[fields.Date.to_string(first)] = True
@@ -238,11 +272,11 @@ class ResourceMixin(models.AbstractModel):
     _inherit = 'resource.mixin'
 
     def _list_work_time_per_day(self, from_datetime, to_datetime, calendar=None, domain=None):
-        """Congé d'une nuit coupée par une pause : un jour, pas deux."""
+        """Congé d'une nuit coupée par minuit ou par une pause : un jour, pas deux."""
         result = super()._list_work_time_per_day(from_datetime, to_datetime, calendar, domain)
         for record in self:
             schedule = calendar or record.resource_calendar_id or record.company_id.resource_calendar_id
-            if not schedule or schedule.flexible_hours or not schedule._dz_night_lines():
+            if not schedule or schedule.flexible_hours or not schedule._dz_has_nights():
                 continue
             hours = defaultdict(float)
             for start, stop, line in schedule._work_intervals_batch(
