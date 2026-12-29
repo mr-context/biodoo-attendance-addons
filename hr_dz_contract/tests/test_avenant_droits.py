@@ -6,6 +6,7 @@ from dateutil.relativedelta import relativedelta
 from odoo import fields
 from odoo.exceptions import AccessError
 from odoo.tests import Form, TransactionCase, new_test_user, tagged
+from odoo.tools import html2plaintext
 
 
 @tagged('post_install', '-at_install', 'dz_contract', 'dz_avenant_droits')
@@ -57,6 +58,21 @@ class TestSalaireDansLAvenant(AvenantCase):
     def _print(avenant, user):
         report = avenant.env['ir.actions.report'].with_user(user)
         return report._render_qweb_html('hr_dz_contract.report_avenant_document', avenant.ids)[0].decode()
+
+    def test_the_currency_is_printed_once(self):
+        """« 66 000,00 DA DA » sur le papier que le salarié signe."""
+        dinar = self.env.ref('base.DZD')
+        dinar.active = True
+        self.contract.company_id = self.env['res.company'].create({'name': 'Société en dinars', 'currency_id': dinar.id})
+        avenant = self._avenant('wage', self.env.user, new_wage=77777.0)
+        papers = [self._print(avenant, self.env.user)] + [
+            self.env['ir.actions.report']._render_qweb_html(report.report_name, record.ids)[0].decode()
+            for report, record in ((self.env.ref('hr_dz_contract.action_report_contract'), self.contract.employee_id),
+                                   (self.env.ref('hr_dz_contract.action_report_contract_version'), self.contract))]
+        for paper in papers:
+            text = ' '.join(html2plaintext(paper).split())
+            self.assertIn('DA', text)
+            self.assertNotIn('DA DA', text.replace('*', ''))
 
     def test_the_former_wage_on_another_type(self):
         """L'ancien salaire est gardé sur tous les avenants, même celui d'un horaire."""

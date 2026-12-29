@@ -202,7 +202,7 @@
                                     <label for="wage" string="Salaire de base (mensuel)"/>
                                     <div class="o_row" groups="hr.group_hr_manager">
                                         <field name="wage" class="o_hr_narrow_field"/>
-                                        <span>DA / mois</span>
+                                        <span>/ mois</span>
                                     </div>
                                     <!-- wage_type non implémenté : tous les contrats démarrent en salaire de base -->
                                     <field name="wage_type" invisible="1"/>

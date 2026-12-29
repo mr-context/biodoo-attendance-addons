@@ -100,8 +100,8 @@
                                     <p>
                                         À compter du <strong t-field="avenant.date_effet" t-options="{'format': 'dd/MM/yyyy'}"/>,
                                         la rémunération mensuelle de l'Employé(e) est portée de
-                                        <strong t-field="avenant.old_wage"/> DA
-                                        à <strong t-field="avenant.new_wage"/> DA.
+                                        <strong t-field="avenant.old_wage"/>
+                                        à <strong t-field="avenant.new_wage"/>.
                                     </p>
                                 </div>
                             </t>

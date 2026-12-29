@@ -442,7 +442,7 @@
                                     </p>
                                     <p>
                                         En contrepartie de ses services, l'Employé(e) percevra une rémunération
-                                        mensuelle de <strong t-field="version.wage"/> DA.
+                                        mensuelle de <strong t-field="version.wage"/>.
                                     </p>
                                 </div>
                             </t>
