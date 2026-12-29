@@ -112,13 +112,19 @@
                                     <p><strong>Article 1 - Changement de poste</strong></p>
                                     <p>
                                         À compter du <strong t-field="avenant.date_effet" t-options="{'format': 'dd/MM/yyyy'}"/>,
-                                        l'Employé(e) exercera les fonctions de
-                                        <strong t-field="avenant.new_job_id.name"/>
-                                        <t t-if="avenant.new_department_id">
-                                            au sein du département <span t-field="avenant.new_department_id.name"/>
-                                        </t>,
-                                        en lieu et place de son poste précédent de
-                                        <span t-field="avenant.old_job_id.name"/>.
+                                        <t t-if="avenant.new_job_id">
+                                            l'Employé(e) exercera les fonctions de
+                                            <strong t-field="avenant.new_job_id.name"/>
+                                            <t t-if="avenant.new_department_id">
+                                                au sein du département <span t-field="avenant.new_department_id.name"/>
+                                            </t><t t-if="avenant.old_job_id">,
+                                                en lieu et place de son poste précédent de
+                                                <span t-field="avenant.old_job_id.name"/></t>.
+                                        </t>
+                                        <t t-else="">
+                                            l'Employé(e) est affecté(e) au département
+                                            <strong t-field="avenant.new_department_id.name"/>.
+                                        </t>
                                     </p>
                                 </div>
                             </t>

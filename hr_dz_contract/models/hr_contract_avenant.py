@@ -12,6 +12,13 @@ OLD_VALUES = {
 }
 
 
+# Type → (nouvelle valeur → champ du contrat, ce qu'il faut remplir).
+NEW_VALUES = {
+    'wage': ({'new_wage': 'wage'}, "le nouveau salaire"),
+    'job': ({'new_job_id': 'job_id', 'new_department_id': 'department_id'},
+            "le nouveau poste ou le nouveau département"),
+    'schedule': ({'new_resource_calendar_id': 'resource_calendar_id'}, "le nouvel horaire"),
+}
 # Types sans champ à remplir ici : l'avenant ouvre la période, la fiche dit quoi y compléter.
 TO_COMPLETE = {
     'workplace': "l'adresse et le lieu de travail (onglet Travail)",
@@ -222,6 +229,7 @@ class HrContractAvenant(models.Model):
                 raise ValidationError(_(
                     "Avenant %(name)s, « %(type)s » : écrivez le motif. C'est lui qui dit ce qui change.",
                     name=avenant.name, type=dict(self._fields['avenant_type'].selection)[avenant.avenant_type]))
+            avenant._changes()
         self._store_old_values()
         self.write({'state': 'confirmed'})
 
@@ -231,20 +239,7 @@ class HrContractAvenant(models.Model):
             if avenant.state != 'confirmed':
                 raise ValidationError(_('L\'avenant doit être confirmé avant d\'être appliqué.'))
 
-            vals = {}
-
-            if avenant.avenant_type == 'wage' and avenant.new_wage:
-                vals['wage'] = avenant.new_wage
-
-            if avenant.avenant_type == 'job' and avenant.new_job_id:
-                vals['job_id'] = avenant.new_job_id.id
-
-            if avenant.new_department_id:
-                vals['department_id'] = avenant.new_department_id.id
-
-            if avenant.avenant_type == 'schedule' and avenant.new_resource_calendar_id:
-                vals['resource_calendar_id'] = avenant.new_resource_calendar_id.id
-
+            vals = avenant._changes()
             to_complete = avenant.avenant_type in TO_COMPLETE
             if (vals or to_complete) and not avenant._prolongs_the_contract():
                 avenant._apply_from_effective_date(vals)
@@ -257,6 +252,24 @@ class HrContractAvenant(models.Model):
                         'params': {'message': message, 'type': 'warning', 'sticky': True,
                                    'next': avenant.action_open_employee()},
                     }
+
+    def _changes(self):
+        """Ce que l'avenant écrit sur le contrat : les champs de son type, ceux qu'on voit à l'écran.
+        Refuse celui qui ne changerait rien : il passait à « Appliqué » sans que personne le sache."""
+        self.ensure_one()
+        if self.avenant_type not in NEW_VALUES:
+            return {}
+        fields_of_type, missing = NEW_VALUES[self.avenant_type]
+        filled = {name: self[new] for new, name in fields_of_type.items() if self[new]}
+        if not filled:
+            raise ValidationError(_("Avenant %(name)s : indiquez %(missing)s.", name=self.name, missing=missing))
+        period = self._period_in_force()
+        if all(period[name] == value for name, value in filled.items()):
+            raise ValidationError(_(
+                "Avenant %(name)s : le contrat a déjà cette valeur au %(day)s, il n'y a rien à changer. "
+                "Vérifiez %(missing)s, ou la date d'effet.",
+                name=self.name, day=format_date(self.env, self.date_effet), missing=missing))
+        return period._convert_to_write(filled)
 
     def _prolongs_the_contract(self):
         """Un renouvellement commence après la fin : c'est le contrat entier qui se prolonge, une

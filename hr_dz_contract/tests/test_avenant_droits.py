@@ -1,10 +1,11 @@
-"""D76 : dans un avenant, le salaire se lit avec le même droit que sur le contrat."""
+"""D76 : dans un avenant, le salaire se lit avec le même droit que sur le contrat.
+D77 : un avenant qui ne change rien ne se confirme pas."""
 from datetime import timedelta
 
 from dateutil.relativedelta import relativedelta
 
 from odoo import fields
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, ValidationError
 from odoo.tests import Form, TransactionCase, new_test_user, tagged
 from odoo.tools import html2plaintext
 
@@ -122,3 +123,49 @@ class TestSalaireDansLAvenant(AvenantCase):
         self.assertFalse(Wizard.with_user(self.rh).has_access('create'))
         self.assertTrue(Wizard.with_user(self.manager).has_access('create'))
         self.assertEqual(Wizard._fields['new_wage'].groups, 'hr.group_hr_manager')
+
+
+class TestAvenantSansChangement(AvenantCase):
+
+    def _refused(self, avenant, words):
+        with self.assertRaisesRegex(ValidationError, words):
+            avenant.action_confirm()
+        self.assertEqual(avenant.state, 'draft')
+
+    def test_nothing_filled_in(self):
+        for kind, words in (('wage', 'nouveau salaire'), ('job', 'nouveau poste'), ('schedule', 'nouvel horaire')):
+            self._refused(self._avenant(kind), words)
+
+    def test_the_value_already_in_force(self):
+        for kind, vals in (('wage', {'new_wage': 54321.0}), ('job', {'new_job_id': self.job.id}),
+                           ('job', {'new_job_id': self.job.id, 'new_department_id': self.department.id}),
+                           ('schedule', {'new_resource_calendar_id': self.calendar.id})):
+            self._refused(self._avenant(kind, **vals), 'déjà')
+
+    def test_one_change_is_enough(self):
+        for vals in ({'new_department_id': self.other_department.id},
+                     {'new_job_id': self.job.id, 'new_department_id': self.other_department.id},
+                     {'new_job_id': self.other_job.id}):
+            avenant = self._avenant('job', **vals)
+            avenant.action_confirm()
+            self.assertEqual(avenant.state, 'confirmed')
+
+    def test_in_force_means_on_the_effective_date(self):
+        """Une augmentation prévue dans 5 jours : la même valeur est un changement aujourd'hui, pas après."""
+        self.contract.employee_id.create_version({'date_version': self.today + timedelta(days=5)}).wage = 60000.0
+        self._avenant('wage', new_wage=60000.0).action_confirm()
+        self._refused(self._avenant('wage', days=6, new_wage=60000.0), 'déjà')
+
+    def test_an_empty_one_confirmed_before_the_update(self):
+        avenant = self._avenant('schedule')
+        avenant.state = 'confirmed'
+        with self.assertRaisesRegex(ValidationError, 'nouvel horaire'):
+            avenant.action_apply()
+
+    def test_only_what_is_shown_is_applied(self):
+        """Un département choisi, puis le type changé : le champ n'est plus à l'écran."""
+        avenant = self._avenant('wage', new_wage=60000.0, new_department_id=self.other_department.id)
+        avenant.action_confirm()
+        avenant.action_apply()
+        period = self.contract.employee_id._get_version(self.today)
+        self.assertEqual((period.wage, period.department_id), (60000.0, self.department))

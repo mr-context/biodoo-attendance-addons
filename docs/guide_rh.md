@@ -138,6 +138,8 @@ par le nom de l'employé ou par son numéro.
 - **Un autre changement est déjà prévu plus tard** : il reste, et l'avenant continue après
   lui. Une augmentation déjà prévue plus tard n'est pas remplacée.
 - La date d'effet doit tomber pendant le contrat.
+- **« Confirmer » refuse un avenant qui ne change rien** : aucune nouvelle valeur, ou celle que le
+  contrat a déjà à cette date. Le message dit quoi remplir.
 
 Le haut de la fiche montre ensuite une période par date, avec ce qui a changé : « 16 oct. 2026 ·
 Horaire, Poste ». « Salaire » n'apparaît qu'à ceux qui peuvent le lire, et jamais le montant.
