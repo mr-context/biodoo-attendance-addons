@@ -1,7 +1,9 @@
 """Nouveau client : ses pointeuses sont déjà remplies, chacune à sa façon. La liste montre chaque
 personne avec l'employé proposé et son nouveau numéro ; rien ne change avant la validation."""
+from datetime import timedelta
 from unittest.mock import patch
 
+from odoo import fields
 from odoo.exceptions import AccessError, UserError
 from odoo.tests import TransactionCase, new_test_user, tagged
 
@@ -63,6 +65,9 @@ class TestRenumeroter(AvecPointeuses, TransactionCase):
             '71001': ('Karim Haddad', [(1, 6, 0)]), '71002': ('Nadia Chérif', [(1, 5, 0)]), '71003': ('Samir Ould', []),
             '7': ('S.OULD', [])}, "Samir pointe avec un code, que la pointeuse ne donne pas : l'ancien reste")
         [waiting] = self.samir.zkteco_device_user_ids.filtered('renumber_note')
+        self.env['zkteco.device.cmd.log'].search([('result_at', '!=', False)]).result_at = (
+            fields.Datetime.now() - timedelta(hours=1))
+        self.env.invalidate_all()
         self.assertIn('Donnez-lui son code sous le 71003', waiting.renumber_note)
         self.assertEqual(self._presences(self.karim), 1, 'les pointages qui attendaient')
 

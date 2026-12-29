@@ -19,9 +19,10 @@ class TestChangementNumero(AvecPointeuses, TransactionCase):
         super().setUp()
         self.karim = self.env['hr.employee'].create({'name': 'Karim Haddad', 'zkteco_pin': '100055'})
 
-    def _entry(self, bio, card='', **vals):
+    def _entry(self, bio, card='', like_v5l=False, **vals):
         """Une pointeuse remplie avant biodoo : Karim y est sous le 55."""
         machine = self.machine('NUMERO0001', [('55', 'KARIM HADDAD', bio)], custom_name='Entrée', **vals)
+        machine.like_v5l = like_v5l
         machine.people['55']['card'] = card
         machine.connect()
         self.old = self.env['zkteco.device.user'].search([
@@ -33,6 +34,11 @@ class TestChangementNumero(AvecPointeuses, TransactionCase):
         self.env['zkteco.device.cmd.log'].search([('result_at', '!=', False)]).result_at = (
             fields.Datetime.now() - timedelta(hours=1))
         self.env.invalidate_all()
+
+    def _task(self):
+        """La tâche des 15 minutes, une fois les réponses arrivées."""
+        self._later()
+        self.env['zkteco.device.user']._zkteco_follow_all_numbers()
 
     def _map(self):
         self.old._do_map(self.karim)
@@ -85,7 +91,85 @@ class TestChangementNumero(AvecPointeuses, TransactionCase):
         self.assertFalse(self.orders('DELETE_USER'))
         entry.run()
         self.assertEqual(entry.people['100055']['card'], '0012345')
+        self.assertIn('55', entry.people, "« OK » sans rien envoyer : une empreinte est peut-être encore en route")
+        self._task()
+        entry.run()
         self.assertNotIn('55', entry.people)
+
+    # ── La pointeuse qui ne donne les empreintes qu'avec la personne (D87) ──
+
+    def test_empreintes_donnees_avec_la_personne(self):
+        """Vu sur la SpeedFace-V5L : « OK » à QUERY_BIODATA, et rien. Le changement ne finissait pas."""
+        entry = self._entry({INDEX_D: DOIGT}, like_v5l=True)
+        self._map()
+        entry.run()
+        self.assertEqual(entry.fingers('100055'), [INDEX_D])
+        self.assertNotIn('55', entry.people, "l'ancien numéro est effacé tout seul")
+        self.assertEqual(self.karim.zkteco_enrollment, 'enrolled')
+
+    def test_empreinte_gardee_mais_pas_reconnue(self):
+        """Vu sur la SpeedFace-V5L (D88) : l'empreinte copiée en BIODATA revient à la relecture,
+        mais le doigt est refusé. L'ancien numéro effacé, la personne ne pouvait plus pointer."""
+        entry = self._entry({INDEX_D: DOIGT}, like_v5l=True)
+        entry.old_bridge = True
+        self._map()
+        entry.run()
+        entry.connect()
+        self._task()
+        entry.run()
+        self.assertFalse(entry.fingers('100055'))
+        self.assertEqual(entry.fingers('55'), [INDEX_D], 'Karim peut toujours pointer')
+        self.assertIn('Pas confirmé sous le 100055 : Index D', self.old.renumber_note)
+
+    def test_preuve_gardee_si_elle_revient_aussi_en_biodata(self):
+        """La même empreinte peut revenir des deux façons, dans n'importe quel ordre."""
+        entry = self._entry({INDEX_D: DOIGT}, like_v5l=True)
+        self._map()
+        entry.run(steps=3)
+        entry.send_bio('100055')
+        entry.run()
+        self.assertNotIn('55', entry.people)
+
+    def test_message_ecarte_par_le_bus(self):
+        """Relue dans les deux minutes, une empreinte identique n'arrive pas à Odoo."""
+        entry = self._entry({INDEX_D: DOIGT}, like_v5l=True)
+        entry.dedup = True
+        entry.delivered.clear()
+        entry.connect()
+        self._map()
+        entry.run()
+        self.assertIn('55', entry.people)
+        self._task()
+        entry.run()
+        self.assertNotIn('55', entry.people)
+        self.assertEqual(entry.fingers('100055'), [INDEX_D])
+
+    def test_reponse_lue_avant_les_donnees(self):
+        """Odoo lit chaque sujet à part : le doigt qu'il ne connaît pas peut arriver après le « OK »."""
+        entry = self._entry({}, card='0012345', like_v5l=True)
+        entry.answer_first = True
+        entry.people['55']['bio'][POUCE_D] = AUTRE
+        self._map()
+        entry.run()
+        self.assertEqual(entry.fingers('100055'), [POUCE_D], 'le doigt inconnu a suivi')
+        self.assertNotIn('55', entry.people)
+
+    def test_ok_sans_donnee_ne_prouve_rien(self):
+        entry = self._entry({INDEX_D: DOIGT}, like_v5l=True)
+        entry.forget = True
+        self._map()
+        entry.run()
+        self._task()
+        entry.run()
+        self.assertEqual(entry.fingers('55'), [INDEX_D], 'Karim peut toujours pointer')
+        self.assertIn('Pas confirmé sous le 100055 : Index D', self.old.renumber_note)
+
+    def test_relire_les_empreintes(self):
+        entry = self._entry({INDEX_D: DOIGT}, like_v5l=True)
+        entry.people['55']['bio'][POUCE_D] = AUTRE
+        self.old.action_refresh_biodata()
+        entry.run()
+        self.assertEqual(self.old.biodata_count, 2)
 
     # ── Ce qui ne passe pas est signalé ──────────────────────────────
 
@@ -138,6 +222,7 @@ class TestChangementNumero(AvecPointeuses, TransactionCase):
         self._map()
         entry.run()
         self.assertIn('55', entry.people)
+        self._later()
         self.assertIn('code', self.old.renumber_note)
         self.old.action_drop_old_number()
         entry.run()

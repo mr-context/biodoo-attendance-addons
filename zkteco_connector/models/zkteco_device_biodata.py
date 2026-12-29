@@ -42,6 +42,11 @@ class ZktecoDeviceBiodata(models.Model):
     # Faux : la pointeuse l'a effacé avec la personne. Odoo le garde pour le recopier, et attend
     # qu'elle le renvoie pour dire qu'elle l'a.
     on_device    = fields.Boolean(string='Sur la pointeuse', default=True, readonly=True)
+    # Dernière ligne du journal des ordres quand la pointeuse l'a donné (_zkteco_heard_since).
+    heard_order  = fields.Integer(readonly=True, copy=False)
+    # Comment la pointeuse l'a donné. La SpeedFace-V5L renvoie en BIODATA une empreinte qu'elle
+    # garde sans la reconnaître ; celles qu'elle reconnaît viennent en ligne FP (D88).
+    given_as     = fields.Selection([('fp', 'FP'), ('biodata', 'BIODATA')], readonly=True, copy=False)
     format_code  = fields.Integer(string='Format')
     major_ver    = fields.Integer(string='Version algo majeure', default=0)
     minor_ver    = fields.Integer(string='Version algo mineure', default=0)
@@ -65,6 +70,12 @@ class ZktecoDeviceBiodata(models.Model):
     def _zkteco_key(self):
         self.ensure_one()
         return self.bio_type, self.finger_id, self.template_index
+
+    def _zkteco_proves(self, old):
+        """Ce gabarit, relu sous un nouveau numéro, marche-t-il comme `old` sous l'ancien ? Pour
+        une empreinte : seulement si la pointeuse la donne en FP, ou de la même façon que l'ancienne."""
+        return self.valid and self.on_device and self._zkteco_key() == old._zkteco_key() and (
+            self.bio_type != '1' or self.given_as == 'fp' or self.given_as == old.given_as == 'biodata')
 
     def _zkteco_order(self, pin):
         """Début de l'ordre de copie : il désigne ce gabarit dans le journal."""
@@ -112,7 +123,7 @@ class ZktecoDeviceBiodata(models.Model):
     @api.model
     def _upsert(self, serial_number: str, pin: str, bio_type: int,
                 finger_id: int, template_b64, valid: bool, fmt: int,
-                major_ver: int = 0, minor_ver: int = 0, template_index: int = 0):
+                major_ver: int = 0, minor_ver: int = 0, template_index: int = 0, given_as: str = 'biodata'):
         DeviceUser = self.env['zkteco.device.user'].sudo()
         device_user = DeviceUser.search([
             ('device_id.serial_number', '=', serial_number),
@@ -142,6 +153,7 @@ class ZktecoDeviceBiodata(models.Model):
         vals = {
             'valid':       valid,
             'on_device':   device_user.state != 'deleted',
+            'heard_order': device_user._zkteco_current_order(),
             'format_code': fmt,
             'major_ver':   major_ver,
             'minor_ver':   minor_ver,
@@ -157,6 +169,9 @@ class ZktecoDeviceBiodata(models.Model):
         biodata = self.sudo().search([(name, '=', value) for name, value in key.items()], limit=1)
         # Le même gabarit renvoyé une fois de plus n'est pas à recopier.
         known = biodata.on_device and biodata.valid and biodata.template and biodata.template.decode() == vals['template']
+        if biodata.on_device and biodata.given_as == 'fp':
+            given_as = 'fp'
+        vals['given_as'] = given_as
         if biodata:
             biodata.write(vals)
         else:
@@ -184,6 +199,7 @@ class ZktecoDeviceBiophoto(models.Model):
     photo       = fields.Binary(string='Photo JPEG', attachment=True)
     filename    = fields.Char()
     captured_at = fields.Datetime(default=fields.Datetime.now)
+    heard_order = fields.Integer(readonly=True, copy=False)
 
     @api.model
     def _upsert(self, serial_number: str, pin: str, filename: str, content_b64: str):
@@ -217,13 +233,15 @@ class ZktecoDeviceBiophoto(models.Model):
             ('filename',       '=', filename),
         ], limit=1)
 
+        heard = device_user._zkteco_current_order()
         if existing:
-            existing.write({'photo': photo_b64})
+            existing.write({'photo': photo_b64, 'heard_order': heard})
         else:
             self.sudo().create({
                 'device_user_id': device_user.id,
                 'filename':       filename,
                 'photo':          photo_b64,
+                'heard_order':    heard,
             })
             _logger.info(f"[zkteco] biophoto stockée: PIN={pin} {filename} sur {serial_number}")
         device_user._zkteco_follow_number()

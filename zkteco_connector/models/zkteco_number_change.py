@@ -4,8 +4,10 @@
 La pointeuse ne sait pas renommer un numéro : il faut créer le nouveau, y copier les
 empreintes et le visage, puis effacer l'ancien. Effacer avant d'être sûr de la copie ferait
 perdre les empreintes : l'ancien numéro reste donc jusqu'à ce que la pointeuse ait renvoyé
-chacune sous le nouveau. Si elle ne le fait pas, il reste, et l'écran le dit."""
+chacune sous le nouveau, d'une façon qui prouve qu'elle la reconnaît (_zkteco_proves). Si elle
+ne le fait pas, il reste, et l'écran le dit."""
 import logging
+from datetime import timedelta
 
 from odoo import api, fields, models
 from odoo.tools.misc import groupby
@@ -14,6 +16,10 @@ from .hr_employee import COPY_CONFIRM_DELAY
 from .zkteco_device_user import FACE_TYPES
 
 _logger = logging.getLogger(__name__)
+
+# Odoo lit chaque sujet du bus à part : le « OK » d'une pointeuse peut passer avant les
+# empreintes qu'elle a envoyées. Rien n'est effacé pendant ce délai.
+DATA_LATE = timedelta(minutes=1)
 
 
 class ZktecoDeviceOldPin(models.Model):
@@ -106,6 +112,18 @@ class ZktecoDeviceUser(models.Model):
         self.search([('renumbered_to_id', '!=', False), ('state', '!=', 'deleted'),
                      ('renumber_dropped', '=', False)])._zkteco_follow_number()
 
+    # ── relire une personne ──────────────────────────────────────────
+
+    def _zkteco_current_order(self):
+        return self.env['zkteco.device.cmd.log'].sudo().search([], order='id desc', limit=1).id
+
+    def _zkteco_heard_since(self, order):
+        """La pointeuse a-t-elle donné une empreinte ou un visage de cette personne depuis cet
+        ordre ? Son « OK » ne le dit pas : elle le répond aussi quand elle n'a rien envoyé."""
+        self.ensure_one()
+        given = [*self.biodata_ids.filtered('on_device'), *self.biophoto_ids]
+        return bool(order) and any(record.heard_order >= order.id for record in given)
+
     def _zkteco_last_order(self, command, exact=True):
         """Le dernier ordre de ce changement, et la réponse de la pointeuse."""
         return self.env['zkteco.device.cmd.log'].sudo().search([
@@ -129,10 +147,12 @@ class ZktecoDeviceUser(models.Model):
 
         read = self._zkteco_last_order(f'QUERY_BIODATA PIN={self.pin}')
         asked = self._zkteco_last_order(f'QUERY_BIODATA PIN={new.pin}')
+        # Sait-on tout ce qu'elle a sous l'ancien numéro ?
+        known = answered(read) and (
+            self._zkteco_heard_since(read) or read.result_at < fields.Datetime.now() - DATA_LATE)
         templates = self.biodata_ids.filtered('valid')
         kept = new.biodata_ids.filtered(lambda biodata: biodata.valid and biodata.on_device)
-        keys = {biodata._zkteco_key() for biodata in kept}
-        left = templates.filtered(lambda biodata: biodata._zkteco_key() not in keys)
+        left = templates.filtered(lambda old: not any(biodata._zkteco_proves(old) for biodata in kept))
         if templates:
             missing = ', '.join(sorted(set(left.mapped('finger_label'))))
         elif self.biophoto_ids:
@@ -140,12 +160,12 @@ class ZktecoDeviceUser(models.Model):
         elif self.card:
             enrolled = self._zkteco_last_order(f'ENROLL_USER PIN={new.pin}', exact=False)
             missing = '' if answered(enrolled) else 'Badge'
-        elif answered(read):
+        elif known:
             return False, ("Ni empreinte, ni visage, ni badge à copier : cette personne pointe peut-être avec un code. "
                            f"Donnez-lui son code sous le {new.pin}, puis effacez l'ancien numéro.")
         else:
             missing = ''
-        if answered(read) and not missing and (templates or self.biophoto_ids or self.card):
+        if known and not missing and (templates or self.biophoto_ids or self.card):
             return True, ''
 
         orders = read | asked
@@ -154,7 +174,8 @@ class ZktecoDeviceUser(models.Model):
         failed = any(log.state == 'expired' or (log.state == 'error' and not answered(log)) for log in orders)
         late = all(log.result_at and log.result_at < fields.Datetime.now() - COPY_CONFIRM_DELAY for log in orders)
         if refused or failed or late:
-            what = f'Pas passé sous le {new.pin} : {missing}.' if missing else 'La pointeuse ne répond pas.'
+            what = (f"Pas {'passé' if refused else 'confirmé'} sous le {new.pin} : {missing}." if missing
+                    else 'La pointeuse ne répond pas.')
             return False, f"{what} L'ancien numéro marche toujours. Cliquez « Recopier », ou faites reposer le doigt."
         return False, f'Copie en cours vers le {new.pin}.'
 

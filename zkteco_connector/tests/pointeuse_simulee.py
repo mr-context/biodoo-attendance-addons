@@ -15,12 +15,19 @@ def parse(cmd):
 
 
 class PointeuseSimulee:
-    """`refuse` : rend une erreur aux gabarits reçus. `forget` : dit OK sans les garder."""
+    """`refuse` : rend une erreur aux gabarits reçus. `forget` : dit OK sans les garder.
+
+    `like_v5l` : comme la SpeedFace-V5L (Ver 3.4.9), ne donne les empreintes qu'avec la personne,
+    en `operlog` (ligne FP). `old_bridge` : l'ancien bridge ne demande pas la personne et écrit
+    l'empreinte en BIODATA ; la V5L la garde et la renvoie en `biodata`, mais refuse le doigt.
+    `answer_first` : Odoo lit sa réponse avant ses données. `dedup` : le bus écarte pendant deux
+    minutes un message identique à un autre."""
 
     def __init__(self, env, serial, people=(), algo=ALGO_10, **vals):
         self.env, self.serial = env, serial
         self.people, self.queue = {}, []
-        self.refuse = self.forget = False
+        self.refuse = self.forget = self.like_v5l = self.old_bridge = self.answer_first = self.dedup = False
+        self.unrecognized, self.delivered = set(), set()
         for pin, name, bio in people:
             self.people[pin] = {'name': name, 'card': '', 'bio': dict(bio), 'photo': ''}
         self.device = env['zkteco.device'].create({
@@ -29,7 +36,10 @@ class PointeuseSimulee:
         self.handler = env['zkteco.ta.handler']
 
     def fingers(self, pin):
-        return sorted(self.people[pin]['bio']) if pin in self.people else None
+        """Les doigts qu'elle reconnaît sous ce numéro."""
+        if pin not in self.people:
+            return None
+        return sorted(key for key in self.people[pin]['bio'] if (pin, *key) not in self.unrecognized)
 
     # ── ce qu'elle envoie ────────────────────────────────────────────
 
@@ -43,6 +53,35 @@ class PointeuseSimulee:
             self.handler._process_biodata('biodata', {
                 'SerialNumber': self.serial, 'PIN': pin, 'Type': kind, 'No': number, 'Index': index,
                 'Template': template, 'Valid': True, 'Format': 0})
+
+    def _deliver(self, method, payload):
+        """Un message du bus ; identique à un autre, il n'arrive pas si `dedup`."""
+        if self.dedup and (method, repr(payload)) in self.delivered:
+            return
+        self.delivered.add((method, repr(payload)))
+        getattr(self.handler, method)('sujet', payload)
+
+    def send_person(self, pin):
+        """La personne avec ses empreintes ; rien du tout si elle n'a pas ce numéro."""
+        person = self.people.get(pin)
+        if not person:
+            return
+        self._deliver('_process_userinfo', {
+            'SerialNumber': self.serial, 'PIN': pin, 'Name': person['name'], 'Card': person['card']})
+        for (kind, number, index), template in person['bio'].items():
+            if (pin, kind, number, index) in self.unrecognized or kind != 1:
+                self._deliver('_process_biodata', {
+                    'SerialNumber': self.serial, 'PIN': pin, 'Type': kind, 'No': number, 'Index': index,
+                    'Template': template, 'Valid': True, 'Format': 0})
+            else:
+                self._deliver('_process_operlog', {'SerialNumber': self.serial, 'Type': 'FP', 'Fields': {
+                    'pin': pin, 'fid': str(number), 'tmp': template, 'valid': '1'}})
+
+    def reread(self, pin):
+        if self.like_v5l:
+            self.send_person(pin)
+        else:
+            self.send_bio(pin)
 
     def announce(self):
         """Sa fiche d'identité, avec le nombre de personnes qu'elle contient."""
@@ -58,7 +97,7 @@ class PointeuseSimulee:
         self.send_users()
         self.confirm_users()
         for pin in list(self.people):
-            self.send_bio(pin)
+            self.reread(pin)
 
     def punch(self, pin, when, status=255):
         self.handler._process_attendance('attendance', {
@@ -84,9 +123,19 @@ class PointeuseSimulee:
                 if self.refuse or pin not in self.people:
                     code = -1002
                 elif not self.forget:
-                    self.people[pin]['bio'][int(args['TYPE']), int(args['NO']), int(args['INDEX'])] = args['TMP']
+                    key = int(args['TYPE']), int(args['NO']), int(args['INDEX'])
+                    self.people[pin]['bio'][key] = args['TMP']
+                    if self.like_v5l and self.old_bridge and key[0] == 1:
+                        self.unrecognized.add((pin, *key))
+                    else:
+                        self.unrecognized.discard((pin, *key))
             elif verb == 'QUERY_BIODATA':
-                self.send_bio(pin)
+                if self.answer_first:
+                    self._answer(log, wire)
+                    self.reread(pin)
+                    continue
+                if not (self.like_v5l and self.old_bridge):
+                    self.reread(pin)
             elif verb == 'QUERY_USERS':
                 self.send_users()
             elif verb == 'DELETE_USER':

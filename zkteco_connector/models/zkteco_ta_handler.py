@@ -217,7 +217,7 @@ class ZktecoTaHandler(models.AbstractModel):
             valid     = str(flds.get('valid', '1')) == '1'
             if pin and template:
                 self.env['zkteco.device.biodata']._upsert(
-                    sn, pin, 1, finger_id, template, valid, 0)
+                    sn, pin, 1, finger_id, template, valid, 0, given_as='fp')
                 self._push_enroll_result(sn, pin, 1, finger_id, valid)
 
         elif rec_type == 'FACE':
