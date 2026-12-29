@@ -17,6 +17,12 @@
         <field name="model_id" ref="model_hr_contract_avenant"/>
         <field name="domain_force">['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]</field>
     </record>
+    <!-- Même règle que pour le contrat (Odoo : hr.version) -->
+    <record id="rule_hr_version_prime_line_company" model="ir.rule">
+        <field name="name">Primes du contrat : sociétés de l'utilisateur</field>
+        <field name="model_id" ref="model_hr_version_prime_line"/>
+        <field name="domain_force">[('version_id.company_id', 'in', company_ids)]</field>
+    </record>
 
     <!-- Avenant de salaire : même droit que le salaire du contrat, pièces jointes et messages compris -->
     <record id="rule_hr_contract_avenant_rh" model="ir.rule">
