@@ -7,15 +7,8 @@ de nuit des prestations revoit de toute façon. Une paie validée n'est jamais m
 
 En « end » : tous les modules sont chargés, donc les anomalies, les prestations et la
 paie suivent comme pour un pointage reçu normalement."""
-from datetime import timedelta
-
-from odoo import SUPERUSER_ID, api, fields
+from odoo import SUPERUSER_ID, api
 
 
 def migrate(cr, version):
-    env = api.Environment(cr, SUPERUSER_ID, {})
-    today = fields.Date.today()
-    start = (today.replace(day=1) - timedelta(days=1)).replace(day=1)
-    env['zkteco.device.attlog'].search([
-        ('state', '=', 'anomaly'), ('attendance_id', '=', False),
-        ('employee_id', '!=', False), ('timestamp', '>=', start)])._resolve_days_for_logs()
+    api.Environment(cr, SUPERUSER_ID, {})['zkteco.device.attlog']._rebuild_lost_exits()

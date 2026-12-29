@@ -855,3 +855,21 @@ class ZktecoDeviceAttlog(models.Model):
         recent._resolve_days_for_logs()
         self.env['zkteco.device.user'].sudo()._zkteco_follow_all_numbers()
         self.env['zkteco.device']._zkteco_ask_missing_lists()
+        try:
+            with self.env.cr.savepoint():
+                self._rebuild_lost_exits()
+        except Exception:   # biodoo: except-ok les pointages du jour priment ; journalisé, retenté dans 15 min
+            _logger.exception("[zkteco] oublis de sortie d'avant la mise à jour non repris")
+
+    @api.model
+    def _rebuild_lost_exits(self):
+        """Oublis de sortie dont l'ancienne version avait effacé la présence (D18). Noté par la
+        mise à jour 19.0.3.4.0, fait à sa fin, ou ici si elle a été coupée avant (D84)."""
+        params = self.env['ir.config_parameter'].sudo()
+        start = params.get_param('zkteco_connector.lost_exits_from')
+        if not start:
+            return
+        self.sudo().search([
+            ('state', '=', 'anomaly'), ('attendance_id', '=', False),
+            ('employee_id', '!=', False), ('timestamp', '>=', start)])._resolve_days_for_logs()
+        params.set_param('zkteco_connector.lost_exits_from', False)
