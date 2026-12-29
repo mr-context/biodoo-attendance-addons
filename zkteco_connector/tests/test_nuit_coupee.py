@@ -112,8 +112,9 @@ class TestNuitCoupeePointee(ResolutionCase):
                     (0, 0, {'name': 'Soir', 'dayofweek': day, 'hour_from': start, 'hour_to': stop,
                             'day_period': 'afternoon'}) for day in '60123']}).id}
             for start, stop in ((16, 24), (14, 22))])
-        both_weeks = evenings[1].copy({'name': 'Du soir, deux semaines'})
-        both_weeks.resource_calendar_id = evenings[1].resource_calendar_id.copy()
+        both_weeks = self.env['hr.employee'].create({
+            'name': 'Du soir, deux semaines', 'tz': 'Africa/Algiers',
+            'resource_calendar_id': evenings[1].resource_calendar_id.copy().id})
         both_weeks.resource_calendar_id.switch_calendar_type()      # ajoute un titre à 0 h le lundi
         # La même nuit en une ligne (22-30), sans pause puis coupée par une pause à 2 h.
         after = {day: str((int(day) + 1) % 7) for day in '60123'}
