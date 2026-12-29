@@ -8,3 +8,4 @@ from . import hr_contract_month
 from . import hr_contract_avenant
 from . import hr_employee
 from . import hr_employee_timeline
+from . import ir_sequence

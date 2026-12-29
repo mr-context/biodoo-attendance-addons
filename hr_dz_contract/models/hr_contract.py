@@ -75,7 +75,7 @@ class HrVersion(models.Model):
                 vals = {'state': 'active'}
                 # Generer le numero de contrat si pas encore fait
                 if not version.contract_reference:
-                    vals['contract_reference'] = self._generate_contract_reference()
+                    vals['contract_reference'] = version._generate_contract_reference()
                 version.write(vals)
 
     def action_set_pending(self):
@@ -84,7 +84,7 @@ class HrVersion(models.Model):
         for version in self:
             vals = {'state': 'pending'}
             if not version.contract_reference:
-                vals['contract_reference'] = self._generate_contract_reference()
+                vals['contract_reference'] = version._generate_contract_reference()
             version.write(vals)
 
     def action_sign(self):
@@ -518,49 +518,39 @@ class HrVersion(models.Model):
             ('state', 'not in', ('draft', False))], order='date_version desc', limit=1)
 
     def _generate_contract_reference(self, vals=None):
-        """Genere le numero de contrat selon la configuration de la societe
+        """Le prochain numéro, à la forme réglée sur la société de l'employé. Un numéro déjà porté par
+        un contrat de cette société (repris d'un ancien logiciel, par exemple) est sauté."""
+        vals = vals or {}
+        employee = self.env['hr.employee'].browse(vals.get('employee_id'))
+        company = (self.env['res.company'].browse(vals.get('company_id')) or employee.sudo().company_id
+                   or self.company_id or self.env.company)
+        kind = self.env['hr.contract.type'].browse(vals.get('contract_type_id')) or self.contract_type_id
+        Contract = self.env['hr.version'].sudo().with_context(active_test=False)
+        while True:
+            number = self._dz_next_number(company, kind)
+            if not Contract.search_count([
+                    ('contract_reference', '=', number), ('company_id', 'in', (company.id, False))], limit=1):
+                return number
 
-        Si une sequence est configuree sur la societe, elle est utilisee telle quelle
-        (la sequence gere elle-meme son format avec prefixe/suffixe).
-        Sinon, on utilise le pattern configure.
-        """
-        from datetime import date
-
-        company = self.env['res.company'].browse(
-            vals.get('company_id', self.env.company.id) if vals else self.company_id.id or self.env.company.id
-        )
-
-        # Si une sequence specifique est configuree, l'utiliser directement
+    def _dz_next_number(self, company, kind):
+        # Séquence choisie par le client : utilisée telle quelle, elle a sa propre forme.
         if company.contract_sequence_id:
             return company.contract_sequence_id._next()
-
-        # Sinon, utiliser la sequence par defaut avec le pattern configure
-        sequence = self.env['ir.sequence'].with_company(company).next_by_code('hr.contract.dz') or '00001'
-
-        pattern = company.contract_pattern or 'seq_only'
-        separator = company.contract_separator or '-'
-        prefix = company.contract_prefix or 'CTR'
-
-        if pattern == 'prefix_seq':
-            # Format: Prefixe-Annee-Sequence (ex: CTR-2024-00001)
-            year = fields.Date.context_today(self).year
-            return f"{prefix}{separator}{year}{separator}{sequence}"
-        elif pattern == 'year_seq':
-            # Format: Annee/Sequence (ex: 2024/00001)
-            year = fields.Date.context_today(self).year
-            return f"{year}{separator}{sequence}"
-        elif pattern == 'type_seq':
-            # Format: Type-Sequence (ex: CDI-00001)
-            contract_type = None
-            if vals and vals.get('contract_type_id'):
-                contract_type = self.env['hr.contract.type'].browse(vals['contract_type_id'])
-            elif self.contract_type_id:
-                contract_type = self.contract_type_id
-            type_code = contract_type.code if contract_type and contract_type.code else 'CTR'
-            return f"{type_code}{separator}{sequence}"
-        else:
-            # seq_only ou fallback - juste la sequence
-            return sequence
+        Sequence = self.env['ir.sequence'].sudo()
+        code = 'hr.contract.dz'
+        sequence = Sequence.search(
+            [('code', '=', code), ('company_id', 'in', (company.id, False))], order='company_id', limit=1)
+        if not sequence:
+            sequence = Sequence.create({'name': 'Contrat de travail', 'code': code, 'company_id': False})
+        # La société donne la forme, la séquence ne donne que le compte : son préfixe se doublait.
+        count = sequence.with_context(dz_number_only=True)._next()
+        year = str(fields.Date.context_today(self).year)
+        parts = {
+            'prefix_seq': [company.contract_prefix or 'CTR', year],
+            'year_seq': [year],
+            'type_seq': [kind.code or 'CTR'],
+        }.get(company.contract_pattern, [])
+        return (company.contract_separator or '-').join(parts + [count])
 
     # =========================================================================
     # ACTIONS

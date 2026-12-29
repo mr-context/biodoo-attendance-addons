@@ -175,6 +175,12 @@ primes, indemnités, mutuelle, jours et heures saisis à part, articles.
   veille du nouveau.
 - **Renouvelé en retard** : les jours déjà pointés depuis le début du nouveau contrat sont recalculés.
 
+### Le numéro des contrats
+
+Chaque contrat reçoit son numéro à la confirmation : « CTR-2026-00042 ». La forme se règle sur la
+fiche de la société (préfixe, format, séparateur). Changer la forme ne touche pas aux numéros déjà
+donnés, et le compte continue. Un numéro déjà porté par un contrat de la société est sauté.
+
 ### Les jours et heures du mois d'un contrat
 
 Le salaire est divisé par ces nombres pour retenir une journée ou une heure d'absence. Ils sont

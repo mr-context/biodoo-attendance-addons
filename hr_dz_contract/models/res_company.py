@@ -15,7 +15,7 @@ class ResCompany(models.Model):
     )
     contract_pattern = fields.Selection([
         ('prefix_seq', 'Préfixe-Séquence (ex: CTR-2024-00001)'),
-        ('year_seq', 'Année/Séquence (ex: 2024/00001)'),
+        ('year_seq', 'Année-Séquence (ex: 2024-00001)'),
         ('type_seq', 'Type-Séquence (ex: CDI-00001)'),
         ('seq_only', 'Séquence seule (ex: 00001)'),
     ], string='Format N° Contrat', default='prefix_seq',
