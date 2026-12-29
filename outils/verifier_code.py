@@ -29,15 +29,28 @@
   R7  Fenêtre ouverte par le code (`ir.actions.act_window`) sans `name` : Odoo lui
       met alors son propre nom, « Odoo », en titre (défaut D36).
 
-Usage : python3 outils/verifier_code.py [--liste]
+  R8  Texte et balises HTML mélangés sans protection (défaut D83). Un message ou
+      une note s'écrit `Markup('… <b>%s</b>') % valeur` : sans `Markup`, Odoo
+      montre les balises (message) ou garde celles que l'employé a tapées
+      (note d'activité). `Markup('…' % valeur)` ne protège rien : la valeur est
+      déjà mélangée. Un tableau calculé dans un champ `…_html` peut rester une
+      chaîne, si les noms y passent par `escape()`.
+      `# biodoo: html-ok <raison>` le justifie.
+
+Usage : python3 outils/verifier_code.py [dossier du dépôt…]
 """
 import ast
+import os
 import re
 import sys
 from pathlib import Path
 
-BASE = Path(__file__).resolve().parents[2]          # odooVx/odoo19
-ROOTS = [BASE / 'biodoo_attendance', BASE / 'biodoo_payroll_dz']
+HERE = Path(__file__).resolve().parents[1]
+BASE = HERE.parent                                  # odooVx/odoo19
+# Ce dépôt, quel que soit le nom de son dossier, et son voisin. D'autres dossiers
+# (branche rangée ailleurs) : les donner en arguments.
+ROOTS = [Path(arg).resolve() for arg in sys.argv[1:] if not arg.startswith('--')] or [
+    HERE, BASE / 'biodoo_payroll_dz']
 EXCLUDED = {'payroll', 'web_enterprise', 'web_map', 'ai', 'ai_fields', 'bridge',
             'contrat_recurence', '__pycache__', 'outils', 'node_modules'}
 TIME_UTIL = {'dztime.py'}
@@ -193,6 +206,51 @@ def check_r7(tree):
     return issues
 
 
+TAG = re.compile(r'</?(?:a|b|br|code|div|em|h[1-6]|hr|i|img|li|ol|p|small|span|strong|table|tbody|td|th|thead|tr|u|ul)'
+                 r'(?:\s[^<>]*)?/?>', re.I)
+SAFE = {'Markup', 'escape', 'html_escape'}
+TYPED = {'name', 'display_name', 'reason', 'description', 'note', 'notes', 'message'}
+
+
+def _called(node):
+    func = node.func if isinstance(node, ast.Call) else None
+    return getattr(func, 'attr', getattr(func, 'id', ''))
+
+
+def _mixes(node):
+    """Une valeur est-elle glissée dans ce texte (%, +, format, f-string) ?"""
+    return any(isinstance(n, ast.FormattedValue) or _called(n) == 'format'
+               or isinstance(n, ast.BinOp) and isinstance(n.op, (ast.Mod, ast.Add))
+               and not isinstance(n.right, (ast.Constant, ast.JoinedStr)) for n in ast.walk(node))
+
+
+def check_r8(tree, lines):
+    issues = set()
+
+    def visit(node, safe, builds_html, slipped=False):
+        called = _called(node)
+        if called == 'Markup' and node.args and _mixes(node.args[0]):
+            issues.add((node.lineno, 'R8 valeur mélangée avant Markup : écrire Markup(texte) % valeur'))
+        if isinstance(node, ast.FunctionDef):
+            builds_html = any(isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store)
+                              and n.attr.endswith('_html') for n in ast.walk(node))
+        slipped = slipped or isinstance(node, ast.FormattedValue)
+        if builds_html and slipped and not safe and isinstance(node, ast.Attribute) and node.attr in TYPED:
+            issues.add((node.lineno, 'R8 nom affiché en HTML sans escape()'))
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and not (safe or builds_html):
+            tag = TAG.search(node.value)
+            if tag:
+                issues.add((node.lineno, 'R8 balises sans Markup : %s' % tag.group()))
+        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant):
+            return                                  # documentation
+        for child in ast.iter_child_nodes(node):
+            # Dans un tableau « …_html », seuls les textes glissés dans une chaîne comptent.
+            visit(child, safe or called in SAFE, builds_html, slipped)
+
+    visit(tree, False, False)
+    return sorted(i for i in issues if 'biodoo: html-ok' not in lines[i[0] - 1])
+
+
 def check_r6_xml(text):
     blank = lambda match: re.sub(r'[^\n]', ' ', match.group())
     text = re.sub(r'<!--.*?-->', blank, text, flags=re.S)
@@ -223,6 +281,10 @@ def check_r6():
 
 def main():
     issues = []
+    missing = [str(root) for root in ROOTS if not any(root.glob('*/__manifest__.py'))]
+    if missing:                                     # « Total : 0 » sur un dossier vide ne prouve rien
+        print('Aucun module trouvé dans : %s' % ', '.join(missing))
+        return 2
     for path in python_files():
         text = path.read_text(encoding='utf-8')
         lines = text.splitlines()
@@ -232,12 +294,12 @@ def main():
             issues.append((path, exc.lineno or 0, 'syntaxe : %s' % exc.msg))
             continue
         for line, msg in check_r1(path, tree, lines) + check_r2(path, lines) + check_r3(path, lines) + \
-                check_r6_python(tree) + check_r7(tree):
+                check_r6_python(tree) + check_r7(tree) + check_r8(tree, lines):
             issues.append((path, line, msg))
     issues += check_r4()
     issues += check_r6()
     for path, line, msg in sorted(issues, key=lambda i: (str(i[0]), i[1])):
-        print('%s:%s: %s' % (path.relative_to(BASE), line, msg))
+        print('%s:%s: %s' % (os.path.relpath(path, BASE), line, msg))
     counts = {}
     for _p, _l, msg in issues:
         counts[msg.split()[0]] = counts.get(msg.split()[0], 0) + 1

@@ -16,6 +16,8 @@
 | R3 | `str(e)` renvoyé à l'utilisateur par un contrôleur | message métier en français ; le détail va au journal |
 | R5 | `try/except` dans une règle salariale | les codes valent 0 par défaut ; une erreur doit arrêter le calcul |
 | R6 | anglais ou double sens dans un texte affiché (« device », « slot », « Anomalies à traiter ») | le glossaire |
+| R7 | une fenêtre ouverte par le code sans `name` | lui donner un titre : sinon Odoo affiche « Odoo » |
+| R8 | des balises HTML mélangées à une valeur sans protection | `Markup('… <b>%s</b>') % valeur`, jamais `Markup('…' % valeur)` ; un cas assumé se justifie par `# biodoo: html-ok <raison>` |
 
 ## Règles de conception
 

@@ -128,6 +128,13 @@ class TestEnrolement(TransactionCase):
         self.assertEqual(self.employee.zkteco_enrollment, 'none')
         self.assertIn('Aucune biométrie', self.employee.biometric_matrix_html)
 
+    def test_le_nom_de_la_pointeuse_reste_du_texte(self):
+        """D83 : « Atelier <Nord> » perdait sa fin dans le tableau de la fiche."""
+        self.a.custom_name = 'Atelier <Nord> & Sud'
+        self.employee.zkteco_authorized_device_ids = self.a
+        self._finger(self.a)
+        self.assertIn('Atelier &lt;Nord&gt; &amp; Sud', self.employee.biometric_matrix_html)
+
     # ── D12, D13 : l'assistant ───────────────────────────────────────
 
     def test_assistant_montre_l_employe_et_propose_l_index_droit(self):

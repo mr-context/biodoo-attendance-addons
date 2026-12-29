@@ -6,6 +6,7 @@ from datetime import timedelta
 from itertools import chain
 
 import pytz
+from markupsafe import escape
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
@@ -381,7 +382,7 @@ class HrEmployee(models.Model):
                     '<tr style="border-top:1px solid #f1f5f9">'
                     '<td style="padding:4px 8px;font-size:12px;white-space:nowrap">'
                     '<i class="fa fa-clock-o" style="color:#94a3b8;margin-right:4px"></i>'
-                    f'{du.device_id.display_name or ""}</td>'
+                    f'{escape(du.device_id.display_name or "")}</td>'
                     + cells +
                     '<td style="text-align:center;font-size:11px;font-weight:600;'
                     f'color:#15803d">{du.biodata_count}</td>'
